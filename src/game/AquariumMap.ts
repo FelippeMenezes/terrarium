@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import { ELEVATORS, FLOORS, ROOMS, ROOMS_PER_FLOOR } from '../sim/map';
-import { gradientTexture, HOUSE_ABOVE, HOUSE_DEPTH, HOUSE_SIDE, houseTexture } from './house';
+import { gradientTexture } from './house';
 import {
   CAP_SIZE, CAP_SURFACE, FLAT_EYE_DISTANCE, FLAT_EYE_Y, FLOOR_HEIGHT, floorY, GRAVEL_HEIGHT, MAP_HEIGHT,
   MAP_WIDTH, ROOM_WIDTH, SHAFT_WIDTH, VIEW_RESOLUTION,
@@ -143,21 +143,13 @@ export class AquariumMap {
     texture.refresh();
   }
 
-  /** Parede da casa e a moldura de metal que prende o aquário nela. */
+  /** A parede da casa e a moldura de metal que prende o aquário nela. */
   private addHouse(): void {
     const { scene } = this;
     const bottom = MAP_HEIGHT + GRAVEL_HEIGHT;
-    const wall = {
-      left: -HOUSE_SIDE, top: -HOUSE_ABOVE, depth: HOUSE_DEPTH,
-      width: MAP_WIDTH + HOUSE_SIDE * 2, height: MAP_HEIGHT + HOUSE_ABOVE * 2,
-    };
-    const house = houseTexture(scene, 'house');
-    if (this.canvasMode) {
-      scene.add.image(wall.left, wall.top, 'house').setOrigin(0).setDepth(-3)
-        .setDisplaySize(wall.width, wall.height);
-    } else {
-      this.scenery = new Scenery3D(scene.game.canvas, { ...wall, image: house.canvas });
-    }
+    // Sem placa de vídeo, a parede é só a cor de fundo da página (#game, em style.css):
+    // desenhar uma a cada quadro custaria caro.
+    if (!this.canvasMode) this.scenery = new Scenery3D(scene.game.canvas);
 
     const strip = (key: string, x: number, y: number, width: number, height: number, depth = 30) =>
       scene.add.image(x, y, key).setOrigin(0).setDepth(depth).setDisplaySize(width, height);
@@ -170,11 +162,7 @@ export class AquariumMap {
     gradientTexture(scene, 'frame-right', false, flipped);
     gradientTexture(scene, 'frame-top', true, metal);
     gradientTexture(scene, 'frame-bottom', true, flipped);
-    gradientTexture(scene, 'shadow-left', false, [[0, 'rgba(0,0,0,0)'], [1, 'rgba(0,0,0,0.45)']]);
-    gradientTexture(scene, 'shadow-right', false, [[0, 'rgba(0,0,0,0.45)'], [1, 'rgba(0,0,0,0)']]);
     const SIZE = 58;
-    strip('shadow-left', -SIZE - 110, -SIZE, 110, bottom + SIZE * 2 + 40, -2);
-    strip('shadow-right', MAP_WIDTH + SIZE, -SIZE, 180, bottom + SIZE * 2 + 40, -2);
     strip('frame-left', -SIZE, -SIZE, SIZE, bottom + SIZE * 2);
     strip('frame-right', MAP_WIDTH, -SIZE, SIZE, bottom + SIZE * 2);
     strip('frame-top', -SIZE, -SIZE, MAP_WIDTH + SIZE * 2, SIZE, 31);
