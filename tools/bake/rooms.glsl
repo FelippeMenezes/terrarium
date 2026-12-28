@@ -9,6 +9,12 @@ uniform vec2 uSize;      // tamanho da imagem, em unidades do jogo
 uniform float uScale;    // pixels por unidade
 uniform vec2 uOffset;    // canto do ladrilho, em pixels
 uniform int uPiece;      // 0 dormitório, 1 festa, 2 cozinha, 3 poço, 4 frente do cano, 5 cascalho
+uniform float uHalf;     // salas: do meio até o lado de dentro da parede
+uniform float uAt[12];   // onde fica cada móvel: ver furnitureOf, em bake-rooms.mjs
+uniform vec3 uAmbient;   // luz da sala: ver roomLights.ts
+uniform vec3 uLampAt[3];
+uniform vec3 uLampTint[3];
+uniform float uLampReach[3];
 uniform float uAisle;    // piso livre na frente dos móveis (0 nas peças avulsas)
 uniform vec2 uEye;       // posição da câmera: lado e altura
 uniform highp int uMode;       // 0 = foto, 1 = campo de distância dos móveis, 2 = textura da malha
@@ -20,7 +26,8 @@ flat in int vShell;      // modo 2: 1 = casca da sala, 0 = móvel
 out vec4 color;
 
 int room;
-const float W = 440., H = 166., SLAB = 40., BACK = -150., FRONT = 14.;
+#define W uHalf
+const float H = 190., SLAB = 40., BACK = -150., FRONT = 14.;
 const float EYE_Z = 600.;
 /** Porta lateral: distância do vidro, meia largura e altura. Ver rooms.ts. */
 const vec3 DOOR_AT = vec3(100., 34., 98.);
@@ -73,11 +80,11 @@ vec3 glassColor(vec3 p) {
     return side > 1. ? mix(vec3(.83, .85, .87), vec3(.48, .53, .55), y) : vec3(.14, .16, .18);
   }
   // Reflexos inclinados, longe das emendas entre uma foto e outra
-  float u = p.x - p.y;
-  float at = mod(u + 420., 230.);
+  float along = p.x - p.y + W, at = mod(along, 230.);
+  bool whole = along - at + 133. < 2. * W;
   float shine = smoothstep(60., 63., at) * smoothstep(98., 90., at) * .3
     + smoothstep(122., 125., at) * smoothstep(133., 130., at) * .2;
-  if (uPiece < 3 && abs(p.x) < 400.) c = mix(c, vec3(1), shine);
+  if (uPiece < 3 && whole) c = mix(c, vec3(1), shine);
   return c;
 }
 
@@ -91,7 +98,7 @@ void shell(inout vec2 m, vec3 p) {
   add(m, max(max(max(-x, x - 20.), p.z - uAisle), -gap), WALL);
   add(m, max(max(5. - x, x - 9.), gap), DOOR);
   add(m, max(max(max(-1.5 - x, x), gap - 5.), -gap), WOOD);
-  add(m, box(vec3(x - 10., p.y - 80., p.z - uAisle), vec3(12., 110., 3.), 1.2), WOOD);
+  add(m, box(vec3(x - 10., p.y - H * .5, p.z - uAisle), vec3(12., H * .5 + 27., 3.), 1.2), WOOD);
   float back = -160., middle = (back + FRONT + uAisle) * .5, deep = FRONT + uAisle - middle;
   add(m, box(p - vec3(0, -SLAB * .5, middle), vec3(900., SLAB * .5, deep), 1.6), FLOOR);
   glassBand(m, p, FRONT + uAisle);
@@ -126,7 +133,7 @@ vec3 pipeColor(vec3 p) {
 }
 void shaft(inout vec2 m, vec3 p) {
   add(m, p.z + 75., WALL);
-  add(m, max(48. - abs(p.x), p.z + 40.), WOOD);
+  add(m, max(58. - abs(p.x), p.z + 40.), WOOD);
   float slab = box(p - vec3(0, -SLAB * .5, -80.), vec3(900., SLAB * .5, 80. + FRONT), 1.6);
   add(m, slab, FLOOR);
   float back = max(pipe(p), p.z);
@@ -148,50 +155,73 @@ void matchboxBed(inout vec2 m, vec3 p) {
   float cover = box(p - vec3(17., 25. , 1.), vec3(39., 7. , 27.5), 5.) - fold * .5;
   add(m, max(cover, 14. - p.y + fold * 1.5) * .8, CLOTH);
 }
+/** O mais próximo entre `count` móveis iguais, a partir da posição `first` de uAt. */
+int nearest(float x, int first, int count) {
+  int best = first;
+  for (int i = first + 1; i < first + count; i++) if (abs(x - uAt[i]) < abs(x - uAt[best])) best = i;
+  return best;
+}
+// Dormitório
+#define CANDLE uAt[nearest(p.x, 6, 2)]
+#define WINDOW vec2(uAt[8], 124.)
+#define STAMPS uAt[9]
+#define SHELF vec2(uAt[10], 116.)
+#define PICTURE uAt[11]
+// Festa
+#define BALL vec3(uAt[nearest(p.x, 2, 2)], 150., -62.)
+#define DISC uAt[nearest(p.x, 4, 2)]
+#define PHONE vec2(uAt[6], 84.)
+#define DRINK uAt[7]
+#define BUTTONS uAt[8]
+// Cozinha
+#define FRIDGE uAt[0]
+#define SINK uAt[1]
+#define TABLE nearest(p.x, 2, 2)
+#define CUTLERY uAt[4]
+#define PLANT uAt[5]
+
 void dormitory(inout vec2 m, vec3 p) {
-  float side = sign(p.x);
-  vec3 s = vec3(abs(p.x), p.yz);
-  // Camas: duas de cada lado
-  float bx = s.x > 235. ? 325. : s.x > 67. ? 135. : 0.;
-  matchboxBed(m, vec3(p.x - side * bx, p.y, p.z + 100.));
+  matchboxBed(m, vec3(p.x - uAt[nearest(p.x, 0, 6)], p.y, p.z + 100.));
+  float candle = CANDLE;
   // Dado de criado-mudo com vela de aniversário
-  vec3 d = s - vec3(230., 13., -112.);
+  vec3 d = p - vec3(candle, 13., -112.);
   d.xz = rot(.35) * d.xz;
   float dice = box(d, vec3(13.), 3.5);
   add(m, dice, DICE);
-  vec3 c = s - vec3(230., 26., -112.);
+  vec3 c = p - vec3(candle, 26., -112.);
   add(m, cyl(c - vec3(0, 9., 0), 9., 3., .8), WAX);
   add(m, torus(c - vec3(0, .8, 0), 5., 1.2), METAL);
   add(m, ell(c - vec3(0, 23.5, 0), vec3(2., 5., 2.)), FLAME);
   // Janela redonda (tampinha) à esquerda e selos à direita
-  vec3 w = p - vec3(-232., 112., BACK);
+  vec3 w = p - vec3(WINDOW, BACK);
   add(m, torus(w.xzy, 27., 4.), METAL);
   add(m, cylz(w, 1., 26., .3), NIGHT);
   add(m, box(w, vec3(26., 1.1, 2.6), .5), METAL);
   add(m, box(w, vec3(1.1, 26., 2.6), .5), METAL);
   for (int i = 0; i < 3; i++) {
-    vec3 k = p - vec3(195. + float(i) * 40., 112. + sin(float(i) * 2.) * 6., BACK + 1.);
+    vec3 k = p - vec3(STAMPS + float(i - 1) * 40., 124. + sin(float(i) * 2.) * 6., BACK + 1.);
     k.xy = rot(.09 * (float(i) - 1.)) * k.xy;
     add(m, box(k, vec3(15., 19., .9), .3), PAPER);
   }
   // Régua como prateleira, com livrinhos
-  vec3 r = p - vec3(90., 104., BACK + 11.);
+  vec3 r = p - vec3(SHELF, BACK + 11.);
   add(m, box(r, vec3(48., 1.8, 11.), .6), SPONGE + 100.);
   float bk = clamp(floor((r.x + 40.) / 7.), 0., 9.);
   float bh = 9. + hash(vec2(bk, 3.)) * 7.;
   add(m, box(r - vec3(-36.5 + bk * 7., bh + 1.8, 0), vec3(3., bh, 7.5), .7) * .8, STRIPE);
-  add(m, box(p - vec3(-105., 116., BACK + 1.), vec3(24., 17., 1.), .4), PAPER);
+  add(m, box(p - vec3(PICTURE, 128., BACK + 1.), vec3(24., 17., 1.), .4), PAPER);
   // Tapete acolchoado, onde os Reds deitam
-  vec3 t = vec3(mod(p.x, 98.) - 49., p.y, p.z + 13.);
+  float rug = 2. * W / floor(W / 49. + .5);
+  vec3 t = vec3(mod(p.x + W, rug) - rug * .5, p.y, p.z + 13.);
   float puff = .9 * sin(t.x * .2) * sin(t.z * .2);
-  if (s.x < 441.) add(m, (box(t - vec3(0, .2, 0), vec3(46., 2.4, 22.), 2.) - puff * .4) * .8, MAT);
+  if (abs(p.x) < W + 1.) add(m, (box(t - vec3(0, .2, 0), vec3(rug * .5 - 3., 2.4, 22.), 2.) - puff * .4) * .8, MAT);
 }
 
 // ---------- Sala de festa ----------
 void party(inout vec2 m, vec3 p) {
-  vec3 s = vec3(abs(p.x), p.yz);
-  // Caixas de som
-  vec3 k = s - vec3(372., 50., -96.);
+  // Caixas de som: a segunda é espelhada, para as duas olharem para o meio da sala
+  int box_ = nearest(p.x, 0, 2);
+  vec3 k = vec3(box_ == 0 ? uAt[0] - p.x : p.x - uAt[1], p.y - 50., p.z + 96.);
   k.xz = rot(-.28) * k.xz;
   float y = k.y > 14. ? 29. : -16.;
   float r = k.y > 14. ? 12. : 21.;
@@ -203,30 +233,30 @@ void party(inout vec2 m, vec3 p) {
   add(m, max(abs(bowl) - .8, c.z), CONE);
   add(m, ell(c - vec3(0, 0, -r * .34), vec3(r * .34, r * .34, r * .2)), CONE);
   // Bolas de Natal espelhadas
-  vec3 b = s - vec3(165., 128., -62.);
+  vec3 b = p - BALL;
   add(m, length(b) - 21., MIRROR);
   add(m, cyl(b - vec3(0, 22.5, 0), 3., 5., 1.), METAL);
   add(m, cap(b, vec3(0, 25., 0), vec3(0, 42., 0), .7), METAL);
   // Pisca-pisca em varal
   float seg = 110., u = mod(p.x, seg) - seg * .5;
-  float line = 138. + 20. * (u * u) / (seg * seg * .25) - 4.;
+  float line = 160. + 20. * (u * u) / (seg * seg * .25) - 4.;
   add(m, length(vec2((p.y - line) * .82, p.z - BACK - 5.)) - .9, BLACK);
   float cell = clamp(floor(u / 18.3 + .5), -2., 2.);
-  float ux = cell * 18.3, ly = 138. + 20. * (ux * ux) / (seg * seg * .25) - 4.;
+  float ux = cell * 18.3, ly = 160. + 20. * (ux * ux) / (seg * seg * .25) - 4.;
   vec3 l = vec3(u - ux, p.y - ly, p.z - BACK - 5.);
   add(m, cap(l, vec3(0, -1., 0), vec3(0, -4., 0), 2.), BLACK);
   add(m, ell(l - vec3(0, -9., 0), vec3(3.1, 5.2, 3.1)) * .9, BULB);
   // CDs como pista de dança
-  vec3 cd = s - vec3(190., .8, -62.);
+  vec3 cd = p - vec3(DISC, .8, -62.);
   float disc = max(cyl(cd, .8, 74., .4), 11. - length(cd.xz));
   add(m, disc, CD);
   // Celular como telão
-  vec3 t = p - vec3(0, 76., BACK + 7.);
+  vec3 t = p - vec3(PHONE, BACK + 7.);
   t.yz = rot(.05) * t.yz;
   add(m, box(t, vec3(66., 34., 4.), 3.8), BLACK);
   add(m, box(t - vec3(0, 0, 3.4), vec3(58., 30., 1.), .4), SCREEN);
   // Copo com cano e pilha de botões
-  vec3 g = p - vec3(262., 0., -118.);
+  vec3 g = p - vec3(DRINK, 0., -118.);
   float rr = 19. + g.y * .1;
   float cup = (abs(length(g.xz) - rr) - 1.) * .95;
   cup = max(cup, abs(g.y - 32.) - 32.);
@@ -235,7 +265,7 @@ void party(inout vec2 m, vec3 p) {
   add(m, torus(g - vec3(0, 64., 0), 25.4, 1.6), COTTON);
   add(m, cap(g, vec3(-6., 20., 0), vec3(15., 96., 4.), 3.2), STRIPE + 100.);
   for (int i = 0; i < 4; i++) {
-    vec3 q = p - vec3(-88. + sin(float(i) * 3.) * 2., 3.5 + float(i) * 6.6, -112.);
+    vec3 q = p - vec3(BUTTONS + sin(float(i) * 3.) * 2., 3.5 + float(i) * 6.6, -112.);
     float bt = min(cyl(q, 2.6, 17., 1.6), torus(q - vec3(0, 1.8, 0), 14.6, 1.8));
     vec2 h = abs(q.xz) - 4.;
     add(m, max(bt, 2. - length(h)), BUTTON);
@@ -261,13 +291,13 @@ void strawberry(inout vec2 m, vec3 p) {
 }
 void kitchen(inout vec2 m, vec3 p) {
   // Geladeira de latinha
-  vec3 c = p - vec3(-368., 0, -98.);
+  vec3 c = p - vec3(FRIDGE, 0, -98.);
   float r = 34. - 5. * smoothstep(92., 102., c.y) - 4. * smoothstep(6., 0., c.y);
   add(m, max(length(c.xz) - r, abs(c.y - 52.) - 51.) * .8, CAN);
   add(m, torus(c - vec3(0, 103., 0), 28., 1.8), METAL);
   add(m, box(vec3(c.x - 21., c.y - 62., c.z - 31.), vec3(2., 15., 2.4), 1.8), METAL);
   // Balcão no fundo, com dedal de pia
-  vec3 b = p - vec3(-218., 0, -124.);
+  vec3 b = p - vec3(SINK, 0, -124.);
   add(m, box(b - vec3(0, 24., 0), vec3(96., 24., 22.), 2.), COUNTER);
   add(m, box(b - vec3(0, 50., 1.), vec3(100., 3., 26.), 1.4), WOOD);
   float dx = clamp(floor(b.x / 48.), -2., 1.) * 48. + 24.;
@@ -283,10 +313,10 @@ void kitchen(inout vec2 m, vec3 p) {
   add(m, ell(b - vec3(-48., 73., 0), vec3(17., 4., 17.)), METAL);
   add(m, length(b - vec3(-48., 78.5, 0)) - 2.8, BLACK);
   // Mesas de carretel e comida gigante
-  float side = p.x < 80. ? -1. : 1.;
-  vec3 t = p - vec3(side < 0. ? -30. : 190., 0, -84.);
+  int table = TABLE;
+  vec3 t = p - vec3(uAt[table], 0, -84.);
   spoolTable(m, t);
-  if (side < 0.) {
+  if (table == 2) {
     strawberry(m, t - vec3(-26., 63., 4.));
     vec3 q = t - vec3(24., 59., 0);
     q.xz = rot(.5) * q.xz;
@@ -305,7 +335,7 @@ void kitchen(inout vec2 m, vec3 p) {
     add(m, mug, DICE + 100.);
   }
   // Luminárias de tampinha
-  vec3 s = vec3(p.x < 80. ? p.x + 30. : p.x - 190., p.yz) - vec3(0, 137., -70.);
+  vec3 s = p - vec3(uAt[table], 161., -70.);
   float a = atan(s.z, s.x);
   float sr = 24. + 1.2 * sin(a * 21.) * smoothstep(3., -6., s.y);
   float shade = max(length(s.xz) - sr + 5. * smoothstep(-4., 7., s.y), abs(s.y) - 7.);
@@ -314,7 +344,7 @@ void kitchen(inout vec2 m, vec3 p) {
   add(m, length(s - vec3(0, -3., 0)) - 6.5, LAMP);
   add(m, cap(s, vec3(0, 7., 0), vec3(0, 40., 0), .8), BLACK);
   // Colher e garfo pendurados, prateleira de palito com potes
-  vec3 k = p - vec3(322., 92., BACK + 4.);
+  vec3 k = p - vec3(CUTLERY - 17., 104., BACK + 4.);
   float spoon = smin(cap(k, vec3(0, -34., 0), vec3(0, 24., 0), 2.2), ell(k - vec3(0, 36., 0), vec3(11., 16., 3.4)), 6.);
   add(m, spoon, METAL);
   vec3 f = k - vec3(34., 0, 0);
@@ -323,7 +353,7 @@ void kitchen(inout vec2 m, vec3 p) {
   fork = min(fork, cap(f, vec3(tine, 26., 0), vec3(tine, 50., 0), 1.7));
   add(m, fork, METAL);
   // Vasinho de tampa de creme com planta de aquário
-  vec3 v = p - vec3(388., 0, -104.);
+  vec3 v = p - vec3(PLANT, 0, -104.);
   add(m, cyl(v - vec3(0, 13., 0), 13., 20., 3.), DICE + 100.);
   for (int i = 0; i < 7; i++) {
     float an = float(i) * 2.4, h = 48. + 28. * hash(vec2(float(i), 1.));
@@ -408,7 +438,7 @@ vec3 fabric(float seed) {
   return i < 1. ? vec3(.62, .13, .12) : i < 2. ? vec3(.1, .34, .36) : i < 3. ? vec3(.7, .42, .1) : vec3(.3, .16, .42);
 }
 
-float bedIndex(float x) { return abs(x) < 67. ? 3. : (abs(x) > 235. ? 1. : 0.) + (x < 0. ? 2. : 0.); }
+float bedIndex(float x) { return float(nearest(x, 0, 6)); }
 
 /** Cor, brilho, reflexo e luz própria de cada material. */
 vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out vec3 glow) {
@@ -436,14 +466,14 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
       vec2 f = fract(u / vec2(34., 34.)) - .5;
       return c + vec3(.12, .05, .05) * smoothstep(.13, .1, abs(f.x) + abs(f.y)) * (1. - s);
     }
-    if (p.y < 98.) {
+    if (p.y < 112.) {
       gloss = .45;
       vec2 cell = floor(u / 16.), f = abs(fract(u / 16.) - .5);
       float grout = smoothstep(.485, .46, max(f.x, f.y));
       vec3 c = mod(cell.x + cell.y, 2.) < 1. ? vec3(.68, .6, .46) : vec3(.33, .47, .42);
       return mix(vec3(.3, .25, .19), c * (.9 + .16 * hash(cell)), grout);
     }
-    if (p.y < 102.) return vec3(.42, .22, .1);
+    if (p.y < 116.) return vec3(.42, .22, .1);
     float s = step(.5, fract(u.x / 26.));
     return mix(vec3(.62, .4, .17), vec3(.7, .5, .25), s);
   }
@@ -478,7 +508,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
   if (id == SPONGE) {
     if (alt > .5) { // régua
       gloss = .25;
-      float tick = step(fract(p.x / 4.), .16) * step(abs(p.y - 104.), mod(floor(p.x / 4.), 5.) < 1. ? 2. : .8);
+      float tick = step(fract(p.x / 4.), .16) * step(abs(p.y - SHELF.y), mod(floor(p.x / 4.), 5.) < 1. ? 2. : .8);
       return mix(vec3(.75, .56, .2), vec3(.1), tick * step(.5, n.z));
     }
     return vec3(.82, .62, .18) * (.62 + .45 * smoothstep(.25, .55, noise(p.xy * .75 + p.z * .6)));
@@ -499,8 +529,8 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
   }
   if (id == DICE) {
     gloss = .5;
-    if (alt > .5) return room == 2 && p.x > 300. ? vec3(.2, .42, .5) : (p.y > 64. && n.y > .8 ? vec3(.14, .06, .03) : vec3(.72, .2, .14));
-    vec3 d = vec3(abs(p.x), p.yz) - vec3(230., 13., -112.);
+    if (alt > .5) return room == 2 && abs(p.x - PLANT) < 22. && p.z < -80. ? vec3(.2, .42, .5) : (p.y > 64. && n.y > .8 ? vec3(.14, .06, .03) : vec3(.72, .2, .14));
+    vec3 d = p - vec3(CANDLE, 13., -112.);
     d.xz = rot(.35) * d.xz;
     vec2 f = abs(d.z) > 12.5 ? d.xy : abs(d.x) > 12.5 ? d.zy : d.xz;
     float pip = min(length(abs(f) - 6.5), length(f));
@@ -510,15 +540,16 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
   if (id == FLAME) { glow = vec3(3.2, 1.7, .5); return vec3(1); }
   if (id == PAPER) {
     vec2 u = p.xy * .11;
-    vec3 a = fabric(floor(p.x / 40.) + 3.) * 1.2;
-    float hill = step(p.y - 104., 7. * sin(p.x * .13) + 1.);
-    vec3 c = mix(mix(vec3(.75, .55, .35), vec3(.4, .55, .65), clamp((p.y - 100.) / 24., 0., 1.)), a, hill);
-    float cx = p.x > 0. ? 195. + clamp(floor((p.x - 175.) / 40.), 0., 2.) * 40. : -105.;
-    float half_ = p.x > 0. ? 12. : 21.;
-    return abs(p.x - cx) > half_ || abs(p.y - (p.x > 0. ? 112. : 116.)) > (p.x > 0. ? 15. : 14.) ? vec3(.82, .78, .68) : c;
+    bool stamp = abs(p.x - STAMPS) < 60.;
+    vec3 a = fabric(floor((p.x - STAMPS) / 40. + .5) + 5.) * 1.2;
+    float hill = step(p.y - 116., 7. * sin(p.x * .13) + 1.);
+    vec3 c = mix(mix(vec3(.75, .55, .35), vec3(.4, .55, .65), clamp((p.y - 112.) / 24., 0., 1.)), a, hill);
+    float cx = stamp ? STAMPS + clamp(floor((p.x - STAMPS) / 40. + .5), -1., 1.) * 40. : PICTURE;
+    float half_ = stamp ? 12. : 21.;
+    return abs(p.x - cx) > half_ || abs(p.y - (stamp ? 124. : 128.)) > (stamp ? 15. : 14.) ? vec3(.82, .78, .68) : c;
   }
   if (id == NIGHT) {
-    vec2 w = p.xy - vec2(-232., 112.);
+    vec2 w = p.xy - WINDOW;
     float moon = smoothstep(8.5, 7.8, length(w - vec2(8., 8.))) * smoothstep(7., 8., length(w - vec2(12., 10.)));
     float st = step(.965, hash(floor(w / 2.2)));
     glow = mix(vec3(.04, .1, .26), vec3(.1, .2, .42), clamp(.5 - w.y / 50., 0., 1.)) + moon * vec3(1.1, 1.05, .8) + st * .5;
@@ -529,7 +560,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
   if (id == CONE) { gloss = .2; return vec3(.12, .11, .15) ; }
   if (id == BULB) { glow = bulbColor(p.x) * 1.5; return bulbColor(p.x); }
   if (id == MIRROR) {
-    vec3 b = vec3(abs(p.x), p.yz) - vec3(165., 128., -62.);
+    vec3 b = p - BALL;
     vec2 u = vec2(atan(b.x, b.z) * 6.5, asin(clamp(b.y / 21., -1., 1.)) * 6.5);
     vec2 f = abs(fract(u) - .5);
     float line = smoothstep(.49, .42, max(f.x, f.y));
@@ -539,7 +570,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     return mix(vec3(.04), vec3(.45, .42, .5) * (.4 + h), line);
   }
   if (id == CD) {
-    vec2 u = vec2(abs(p.x) - 190., p.z + 62.);
+    vec2 u = vec2(p.x - DISC, p.z + 62.);
     float r = length(u);
     if (r < 25.) { gloss = .8; mirror = .3; return vec3(.5, .5, .55); }
     float a = atan(u.y, u.x);
@@ -548,7 +579,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     return mix(vec3(.34, .33, .4), rain, .42) * (.94 + .06 * sin(r * 3.)) * pow(.5 + .5 * abs(cos(a * 2. + .6)), .7);
   }
   if (id == SCREEN) {
-    vec2 u = p.xy - vec2(0, 76.);
+    vec2 u = p.xy - PHONE;
     float bar = floor(u.x / 7.);
     float h = 6. + 40. * pow(noise(vec2(bar * .55, 4.)), 1.3) * (1. - abs(u.x) / 90.);
     float on = step(abs(fract(u.x / 7.) - .5), .36) * step(u.y + 24., h) * step(-24., u.y) * step(abs(u.x), 50.) * step(.22, fract(u.y / 4.));
@@ -558,23 +589,23 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
   }
   if (id == CUP) {
     gloss = .4;
-    float a = atan(p.x - 262., p.z + 118.);
+    float a = atan(p.x - DRINK, p.z + 118.);
     if (p.y > 52. && n.y > .7) return vec3(.55, .2, .05);
     return abs(p.y - 34. - sin(a * 5.) * 4.) < 5. ? vec3(.85, .75, .3) : vec3(.12, .42, .48);
   }
   if (id == STRIPE) {
     if (alt > .5) return mix(vec3(.85), vec3(.75, .1, .12), step(.5, fract((p.y + p.x) / 9.)));
-    float k = floor((p.x - 90. + 40.) / 7.);
-    return fabric(k * 1.7) * 1.2 * (abs(p.y - 112.) < 1. ? 1.8 : 1.);
+    float k = floor((p.x - SHELF.x + 40.) / 7.);
+    return fabric(k * 1.7) * 1.2 * (abs(p.y - SHELF.y - 8.) < 1. ? 1.8 : 1.);
   }
   if (id == THREAD) {
-    vec3 c = room == 2 ? (p.x < 80. ? vec3(.12, .4, .42) : vec3(.72, .2, .14)) : vec3(.6, .45, .28);
+    vec3 c = room == 2 ? (TABLE == 2 ? vec3(.12, .4, .42) : vec3(.72, .2, .14)) : vec3(.6, .45, .28);
     return c * (.75 + .3 * sin(p.y * 4.));
   }
   if (id == CAN) {
     gloss = .85; mirror = .16;
     if (alt > .5) return p.y > 110. ? vec3(.62, .12, .08) : vec3(.7, .3, .1);
-    float a = atan(p.x + 368., p.z + 98.);
+    float a = atan(p.x - FRIDGE, p.z + 98.);
     if (p.y > 94. || p.y < 6.) return vec3(.6);
     float wave = 48. + 9. * sin(a * 2.2 + .4);
     if (abs(p.y - 70.) < .6) return vec3(.08);
@@ -582,7 +613,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
   }
   if (id == BERRY) {
     gloss = .6;
-    vec3 q = p - vec3(-56., 63., -80.);
+    vec3 q = p - vec3(uAt[2] - 26., 63., -80.);
     vec2 u = vec2(atan(q.x, q.z) * 3.4, q.y * .28);
     u.x += .5 * mod(floor(u.y), 2.);
     float seed = length((fract(u) - .5) * vec2(1.6, 1.));
@@ -612,19 +643,7 @@ Light lightAt(int i) {
     if (i == 1) return Light(vec3(130., 60., 170.), vec3(.5, .65, .8) * .7, 400.);
     return Light(vec3(0, 150., -20.), vec3(.7, .9, 1.) * .3, 90.);
   }
-  if (room == 0) {
-    if (i == 0) return Light(vec3(-230., 56., -100.), vec3(1., .58, .25) * 1.15, 105.);
-    if (i == 1) return Light(vec3(230., 56., -100.), vec3(1., .58, .25) * 1.15, 105.);
-    return Light(vec3(0, 150., 60.), vec3(.42, .52, .95) * .85, 420.);
-  }
-  if (room == 1) {
-    if (i == 0) return Light(vec3(-250., 120., 30.), vec3(1., .3, .62) * 1.05, 230.);
-    if (i == 1) return Light(vec3(255., 125., 30.), vec3(.4, .5, 1.) * 1.1, 230.);
-    return Light(vec3(0, 140., 70.), vec3(1., .66, .5) * .8, 330.);
-  }
-  if (i == 0) return Light(vec3(-30., 124., -66.), vec3(1., .74, .42) * 1.2, 190.);
-  if (i == 1) return Light(vec3(190., 124., -66.), vec3(1., .74, .42) * 1.2, 190.);
-  return Light(vec3(0, 150., 80.), vec3(1., .86, .66) * .8, 420.);
+  return Light(uLampAt[i], uLampTint[i], uLampReach[i]);
 }
 
 vec3 shade(vec3 p, vec3 rd, float id, bool full, out float mirror, out vec3 n) {
@@ -632,7 +651,7 @@ vec3 shade(vec3 p, vec3 rd, float id, bool full, out float mirror, out vec3 n) {
   float gloss; vec3 glow;
   vec3 base = material(id, p, n, gloss, mirror, glow);
   float ao = full ? occlusion(p, n) : 1.;
-  vec3 ambient = room == 0 ? vec3(.2, .25, .46) : room == 1 ? vec3(.38, .2, .36) : room == 2 ? vec3(.42, .33, .24) : vec3(.34, .38, .42);
+  vec3 ambient = room < 3 ? uAmbient : vec3(.34, .38, .42);
   vec3 sum = base * ambient * ao * (.75 + .25 * n.y) * 1.15;
   for (int i = 0; i < 3; i++) {
     Light l = lightAt(i);
@@ -649,10 +668,10 @@ vec3 shade(vec3 p, vec3 rd, float id, bool full, out float mirror, out vec3 n) {
   if (room == 1) {
     // Luz das lampadinhas na parede e pontos de luz da bola espelhada
     float seg = 110., u = mod(p.x, seg) - seg * .5;
-    float ly = 125. + 20. * (u * u) / (seg * seg * .25);
+    float ly = 147. + 20. * (u * u) / (seg * seg * .25);
     float near = exp(-pow(abs(p.y - ly) / 13., 2.)) * smoothstep(-110., BACK, p.z);
     sum += base * bulbColor(u) * near * 1.6;
-    vec3 b = normalize(p - vec3(sign(p.x) * 165., 128., -62.));
+    vec3 b = normalize(p - BALL);
     vec2 g = vec2(atan(b.x, b.z), asin(b.y)) * 5.;
     float spot = smoothstep(.2, .1, length(fract(g) - .5)) * step(.45, hash(floor(g)));
     if (mod(id, 100.) == WALL || mod(id, 100.) == FLOOR) sum += spot * mix(vec3(.9, .5, .8), vec3(.5, .7, 1.), hash(floor(g) + 3.)) * .14 * ao;
@@ -693,7 +712,7 @@ vec4 trace(vec2 at) {
   vec3 haze = room == 0 ? vec3(.05, .08, .19) : room == 1 ? vec3(.16, .05, .13) : room == 2 ? vec3(.27, .17, .09) : vec3(.04, .1, .12);
   c = mix(c, haze, .22 * smoothstep(uAisle, BACK, p.z));
   if (uPiece == 4 && id == FLOOR) c *= .7;
-  else if (uPiece == 4 && id != GLASS) {
+  else if (uPiece == 4) {
     // Plástico opaco, com um reflexo comprido
     c += id == BLACK ? 0. : smoothstep(4., 1., abs(p.x + 24.)) * .12;
     c *= mix(1., .55, smoothstep(.6, 1., abs(p.x) / PIPE));

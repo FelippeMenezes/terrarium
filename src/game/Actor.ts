@@ -1,4 +1,6 @@
-import { BEDS, DOOR_DEPTH, ELEVATORS, FLOORS, ROOM_WIDTH, ROOMS, ROOMS_PER_FLOOR, SHAFT_WIDTH } from '../sim/map';
+import { BEDS } from '../sim/furniture';
+import type { Layout } from '../sim/layout';
+import { DOOR_DEPTH, WALL_WIDTH } from '../sim/map';
 import { lightAt, LIGHT_SIZE } from './roomLights';
 import { floorY } from './rooms';
 import type { ResidentMotion } from './ResidentMotion';
@@ -32,7 +34,7 @@ export class Actor {
   private readonly from = new Float32Array(POSE_SIZE);
   private changedAt = 0;
 
-  constructor(readonly motion: ResidentMotion) {}
+  constructor(readonly motion: ResidentMotion, private readonly layout: Layout) {}
 
   get resident() {
     return this.motion.resident;
@@ -63,7 +65,7 @@ export class Actor {
     this.x = motion.x;
     this.y = floorY(motion.floor) - motion.height;
     this.depth = motion.depth;
-    this.shaft = ELEVATORS.find((x) => Math.abs(x - this.x) < SHAFT_WIDTH * 0.75) ?? null;
+    this.shaft = this.layout.elevatorAt(motion.x, Math.round(motion.floor), WALL_WIDTH)?.x ?? null;
     this.turn(fresh ? Infinity : delta);
     this.animate(now, fresh);
     this.receiveLight(fresh ? Infinity : delta);
@@ -104,13 +106,11 @@ export class Actor {
   }
 
   private receiveLight(delta: number): void {
-    const stride = ROOM_WIDTH + SHAFT_WIDTH;
-    const column = Math.min(ROOMS_PER_FLOOR - 1, Math.max(0, Math.floor(this.x / stride)));
-    const floor = Math.min(FLOORS - 1, Math.round(this.motion.floor));
-    const room = ROOMS[floor * ROOMS_PER_FLOOR + column]!;
-    const inside = this.x - room.left;
-    if (inside > ROOM_WIDTH) lightAt(target, 'shaft', inside - ROOM_WIDTH - SHAFT_WIDTH / 2, 0, this.depth - DOOR_DEPTH);
-    else lightAt(target, room.activity, inside - ROOM_WIDTH / 2, this.motion.height, this.depth);
+    const { layout, x, depth, motion } = this;
+    const floor = Math.round(motion.floor);
+    const room = layout.roomAt(x, floor);
+    if (room) lightAt(target, room, x - room.left - room.width / 2, motion.height, depth);
+    else lightAt(target, null, x - (layout.elevatorAt(x, floor)?.x ?? x), 0, depth - DOOR_DEPTH);
     const ease = 1 - Math.exp(-delta / LIGHT);
     for (let i = 0; i < LIGHT_SIZE; i++) this.light[i]! += (target[i]! - this.light[i]!) * ease;
   }

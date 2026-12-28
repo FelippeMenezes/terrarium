@@ -53,12 +53,15 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
 
 ## Organização
 
-- `src/sim`: regras do jogo (`map.ts` define andares, salas, portas e elevadores)
+- `src/sim`: regras do jogo
+  - `map.ts`: medidas da grade de andares e casas
+  - `layout.ts`: a planta do aquário; funde salas iguais e vizinhas (até 3 módulos), liga as portas e calcula os caminhos
+  - `furniture.ts`: onde fica cada móvel, em cada tamanho de sala
 - `src/game`: desenho e cliques. O mundo 3D (`Scenery3D.ts`) usa WebGL direto; o Phaser 3 cuida da câmera, do mouse e do modo sem placa de vídeo
   - `House3D.ts`: parede da casa
   - `Tank3D.ts`: moldura, cascalho e o vidro entre os andares
   - `Walls3D.ts` e `Elevators3D.ts`: paredes com portas e elevadores
-  - `ElevatorDoors.ts`: quando cada porta abre e fecha
+  - `Doors.ts`: quando cada porta abre e fecha
   - `ResidentMotion.ts`: onde cada Red está e o que faz no quadro atual
   - `Actor.ts` e `ResidentModels.ts`: o Red em 3D (`poses.ts` e `skeleton.ts` são o esqueleto)
   - `ResidentSprites.ts`: o Red em imagens, para PCs sem placa de vídeo

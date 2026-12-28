@@ -1,8 +1,9 @@
-import { ROOMS, type Room } from '../sim/map';
+import type { Modules } from '../sim/furniture';
+import type { Layout, Room } from '../sim/layout';
 import type { Activity } from '../sim/types';
 import type { Actor } from './Actor';
 import { CHARACTER_SCALE } from './characters';
-import type { ElevatorDoors } from './ElevatorDoors';
+import type { Doors } from './Doors';
 import { Elevators3D } from './Elevators3D';
 import {
   createBuffer, createProgram, createTexture, loadBinary, loadImage, PROJECT, useAttributes, useProgram,
@@ -10,7 +11,7 @@ import {
 } from './gl';
 import { House3D } from './House3D';
 import { ResidentModels } from './ResidentModels';
-import { ATLAS_SIZE, FLOOR_HEIGHT, floorY, ROOM_WIDTH } from './rooms';
+import { FLOOR_HEIGHT, floorY, MAX_TEXTURE } from './rooms';
 import { Shadows } from './Shadows';
 import { Tank3D } from './Tank3D';
 import { Walls3D } from './Walls3D';
@@ -22,11 +23,15 @@ interface Mesh {
   texture: WebGLTexture;
 }
 
-const SCENES: Activity[] = ['sleep', 'party', 'eat'];
+const ACTIVITIES: Activity[] = ['sleep', 'party', 'eat'];
+const SIZES: Modules[] = [1, 2, 3];
+/** Uma malha para cada atividade e tamanho de sala. */
+const SCENES = ACTIVITIES.flatMap((activity) =>
+  SIZES.map((modules) => ({ activity, modules, name: `${activity}-${modules}` })));
 /** Bytes por vértice: x, y, profundidade (Int16) e u, v (Uint16). Ver bake-rooms.mjs. */
 const STRIDE = 10;
-/** Com mais salas que isto na tela, o cenário parado vira uma foto, refeita ao mover a câmera. */
-const MANY_ROOMS = 12;
+/** Com mais módulos que isto na tela, o cenário parado vira uma foto, refeita ao mover a câmera. */
+const MANY_MODULES = 36;
 /** Abaixo deste zoom (pixels por unidade), os Reds usam o modelo de longe. */
 const FAR_ZOOM = 0.75;
 /** Bit do estêncil ligado onde o cano do elevador aparece. */
@@ -60,7 +65,7 @@ const COPY_VERTEX = `
 export class Scenery3D {
   private readonly canvas = document.createElement('canvas');
   private readonly gl: WebGLRenderingContext;
-  private readonly meshes = new Map<Activity, Mesh>();
+  private readonly meshes = new Map<string, Mesh>();
   private house!: House3D;
   private rooms!: Program;
   private copy!: Program;
@@ -78,7 +83,9 @@ export class Scenery3D {
   private oversize = 2;
   private slowFrames = 0;
 
-  constructor(front: HTMLCanvasElement, private readonly doors: ElevatorDoors) {
+  constructor(
+    front: HTMLCanvasElement, private readonly layout: Layout, private readonly doors: Doors,
+  ) {
     const { canvas } = this;
     // Sem o antialias da placa: no OpenGL da NVIDIA (Linux) ele faz as salas sumirem em
     // alguns quadros. As bordas são suavizadas desenhando maior e reduzindo.
@@ -112,9 +119,10 @@ export class Scenery3D {
       canvas.height = height;
     }
 
-    const visible = ROOMS.filter((room) => isVisible(room, view));
+    const visible = this.layout.rooms.filter((room) => isVisible(room, view));
+    const modules = visible.reduce((sum, room) => sum + room.modules, 0);
     const far = screenWidth / view.width < FAR_ZOOM;
-    if (still && visible.length > MANY_ROOMS) {
+    if (still && modules > MANY_MODULES) {
       this.pastePhoto(view, visible, state);
       this.walls.drawDepth(view);
     } else this.drawRooms(view, visible);
@@ -135,12 +143,12 @@ export class Scenery3D {
     this.tank.drawGravel(view);
     useProgram(gl, this.rooms, view);
     for (const scene of SCENES) {
-      const mesh = this.meshes.get(scene);
+      const mesh = this.meshes.get(scene.name);
       if (!mesh) continue;
       this.bind(mesh);
-      for (const { activity, left, floor } of visible) {
-        if (activity !== scene) continue;
-        gl.uniform3f(uniforms.uRoom!, left + ROOM_WIDTH / 2, floorY(floor), 1 / 16);
+      for (const room of visible) {
+        if (room.activity !== scene.activity || room.modules !== scene.modules) continue;
+        gl.uniform3f(uniforms.uRoom!, room.left + room.width / 2, floorY(room.floor), 1 / 16);
         gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
       }
     }
@@ -290,22 +298,22 @@ export class Scenery3D {
     this.copy = createProgram(gl, COPY_VERTEX, FRAGMENT, ['aPoint']);
     this.corners = createBuffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]));
     this.house = new House3D(gl);
-    this.tank = new Tank3D(gl);
-    this.walls = new Walls3D(gl, this.doors);
-    this.elevators = new Elevators3D(gl, this.doors);
+    this.tank = new Tank3D(gl, this.layout);
+    this.walls = new Walls3D(gl, this.layout, this.doors);
+    this.elevators = new Elevators3D(gl, this.layout, this.doors);
     this.shadows = new Shadows(gl);
     this.models = new ResidentModels(gl, refresh);
 
     this.meshes.clear();
-    for (const scene of SCENES) {
-      this.load(scene).then(refresh).catch((error: unknown) => {
-        console.error(`Não foi possível carregar a sala ${scene}`, error);
+    for (const { name } of SCENES) {
+      this.load(name).then(refresh).catch((error: unknown) => {
+        console.error(`Não foi possível carregar a sala ${name}`, error);
       });
     }
     refresh();
   }
 
-  private async load(scene: Activity): Promise<void> {
+  private async load(scene: string): Promise<void> {
     const [image, file] = await Promise.all([
       loadImage(`rooms/${scene}.webp`), loadBinary(`rooms/${scene}.mesh`),
     ]);
@@ -329,9 +337,9 @@ export class Scenery3D {
   }
 }
 
-function isVisible({ left, floor }: Room, { x, y, width, height }: View): boolean {
+function isVisible({ left, width: roomWidth, floor }: Room, { x, y, width, height }: View): boolean {
   const top = floor * FLOOR_HEIGHT;
-  return left < x + width / 2 + 60 && left + ROOM_WIDTH > x - width / 2 - 60
+  return left < x + width / 2 + 60 && left + roomWidth > x - width / 2 - 60
     && top < y + height / 2 + 20 && top + FLOOR_HEIGHT > y - height / 2 - 20;
 }
 
@@ -346,7 +354,7 @@ export function supports3D(): boolean {
   const info = gl.getExtension('WEBGL_debug_renderer_info');
   const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
   const enough = !SOFTWARE.test(name)
-    && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= ATLAS_SIZE[0]
+    && gl.getParameter(gl.MAX_TEXTURE_SIZE) >= MAX_TEXTURE
     && gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS) >= 64;
   gl.getExtension('WEBGL_lose_context')?.loseContext();
   return enough;

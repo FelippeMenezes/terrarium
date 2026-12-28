@@ -1,0 +1,118 @@
+import { describe, expect, it } from 'vitest';
+import { DORMITORY, KITCHEN, type Modules } from './furniture';
+import { Layout, readPlan, START_PLAN } from './layout';
+import { CELL_WIDTH, DOOR_DEPTH, MODULE_WIDTH, WALL_WIDTH } from './map';
+
+const layoutOf = (...floors: string[]) => new Layout(readPlan(floors));
+const sizes = (layout: Layout) => layout.rooms.map(({ activity, modules }) => `${activity} ${modules}`);
+
+describe('Layout: salas', () => {
+  it('funde módulos iguais e vizinhos', () => {
+    expect(sizes(layoutOf('sspeee'))).toEqual(['sleep 2', 'party 1', 'eat 3']);
+  });
+
+  it('uma sala tem no máximo três módulos', () => {
+    expect(sizes(layoutOf('eeee'))).toEqual(['eat 3', 'eat 1']);
+  });
+
+  it('elevador, espaço vazio e andar diferente separam as salas', () => {
+    expect(sizes(layoutOf('s|s.s', 's'))).toEqual(['sleep 1', 'sleep 1', 'sleep 1', 'sleep 1']);
+  });
+
+  it('a ordem em que as peças foram construídas não importa', () => {
+    const plan = readPlan(['ssp|ee']);
+    expect(new Layout([...plan].reverse())).toEqual(new Layout(plan));
+  });
+
+  it('recusa peças sobrepostas ou fora do aquário', () => {
+    expect(() => new Layout([
+      { kind: 'eat', floor: 0, cell: 0 }, { kind: 'elevator', floor: 0, cell: 2 },
+    ])).toThrow('Duas peças');
+    expect(() => new Layout([{ kind: 'eat', floor: 0, cell: 27 }])).toThrow('fora do aquário');
+  });
+
+  it('a planta inicial tem salas dos três tamanhos, de todos os tipos', () => {
+    expect(new Set(sizes(new Layout(START_PLAN))).size).toBe(9);
+  });
+});
+
+describe('Layout: portas', () => {
+  it('cada sala tem uma porta de cada lado, trancada quando não há vizinho', () => {
+    const { doors } = layoutOf('ss|pe');
+    expect(doors.map(({ leadsTo }) => leadsTo)).toEqual([null, 'elevator', 'elevator', 'room', 'room', null]);
+  });
+
+  it('o elevador sabe quais são as suas portas', () => {
+    const { doors, elevators: [elevator] } = layoutOf('s|p');
+    const [left, right] = elevator!.doors.map((index) => doors[index!]!);
+    expect([left!.room.activity, right!.room.activity]).toEqual(['sleep', 'party']);
+    expect(left!.x).toBeLessThan(elevator!.x);
+    expect(right!.x).toBeGreaterThan(elevator!.x);
+  });
+});
+
+describe('Layout: caminhos', () => {
+  const MIDDLE = MODULE_WIDTH / 2;
+  const shaftAt = (modules: number, before = 0) => modules * MODULE_WIDTH + (before + 0.5) * CELL_WIDTH;
+
+  it('salas vizinhas se ligam sem elevador', () => {
+    expect(layoutOf('sp').route({ x: MIDDLE, floor: 0 }, { x: MODULE_WIDTH + MIDDLE, floor: 0 })).toEqual([]);
+  });
+
+  it('escolhe o elevador que dá o menor caminho', () => {
+    const layout = layoutOf('s|p|e', 's|p|e');
+    const last = 2 * MODULE_WIDTH + 2 * CELL_WIDTH + MIDDLE;
+    expect(layout.route({ x: MIDDLE, floor: 0 }, { x: MIDDLE, floor: 1 })).toEqual([{ x: shaftAt(1), floor: 1 }]);
+    expect(layout.route({ x: last, floor: 0 }, { x: last, floor: 1 })).toEqual([{ x: shaftAt(2, 1), floor: 1 }]);
+  });
+
+  it('uma subida de vários andares é uma viagem só', () => {
+    const layout = layoutOf('s|', 's|', 's|', 's|');
+    expect(layout.route({ x: MIDDLE, floor: 3 }, { x: MIDDLE, floor: 0 })).toEqual([{ x: shaftAt(1), floor: 0 }]);
+  });
+
+  it('faz baldeação quando os elevadores não chegam a todos os andares', () => {
+    const layout = layoutOf('s|', 's|p|', '....p|');
+    expect(layout.route({ x: MIDDLE, floor: 0 }, { x: shaftAt(1, 1), floor: 2 })).toEqual([
+      { x: shaftAt(1), floor: 1 }, { x: shaftAt(2, 1), floor: 2 },
+    ]);
+  });
+
+  it('não há caminho até uma sala sem ligação', () => {
+    const layout = layoutOf('s.p', 's');
+    expect(layout.route({ x: MIDDLE, floor: 0 }, { x: MIDDLE, floor: 1 })).toBeNull();
+    expect(layout.reachable({ x: MIDDLE, floor: 0 }, { x: MODULE_WIDTH + CELL_WIDTH + 9, floor: 0 })).toBe(false);
+  });
+});
+
+describe('Layout: por onde se anda', () => {
+  it.each([1, 2, 3] as Modules[])('em salas de %i módulo(s), sempre há passagem de porta a porta', (modules) => {
+    for (const letter of 'spe') {
+      const layout = layoutOf(letter.repeat(modules));
+      const { width } = layout.rooms[0]!;
+      for (let x = 0; x < width; x++) {
+        const [nearest, deepest] = layout.depthRange(x, 0);
+        expect(nearest).toBeLessThanOrEqual(deepest);
+      }
+      expect(layout.depthRange(WALL_WIDTH, 0)).toEqual([DOOR_DEPTH, DOOR_DEPTH]);
+    }
+  });
+
+  it('a mesa da cozinha limita a profundidade', () => {
+    const middle = (3 * MODULE_WIDTH) / 2;
+    const layout = layoutOf('eee');
+    expect(layout.depthRange(middle + KITCHEN[3].tables[0]!, 0)[1]).toBeLessThan(100);
+    expect(layout.depthRange(middle + KITCHEN[3].counter!, 0)[1]).toBeGreaterThan(120);
+  });
+
+  it('toda cama cabe na sala e tem espaço para se chegar a ela', () => {
+    for (const modules of [1, 2, 3] as const) {
+      const layout = layoutOf('s'.repeat(modules));
+      const half = (modules * MODULE_WIDTH) / 2;
+      for (const x of DORMITORY[modules].beds) {
+        expect(Math.abs(x) + 64).toBeLessThan(half - WALL_WIDTH);
+        expect(layout.depthRange(half + x, 0)[1]).toBe(145);
+      }
+    }
+  });
+});
