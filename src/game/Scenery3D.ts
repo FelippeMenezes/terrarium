@@ -7,20 +7,11 @@ import {
   createBuffer, createProgram, createTexture, loadBinary, loadImage, PROJECT, useAttributes, useProgram,
   type Program, type View,
 } from './gl';
+import { House3D } from './House3D';
 import { ResidentModels } from './ResidentModels';
 import {
   ATLAS_SIZE, CAP_SIZE, CAP_SURFACE, FLOOR_HEIGHT, floorY, ROOM_WIDTH, SHAFT_WIDTH,
 } from './rooms';
-
-/** A parede da casa: imagem plana, atrás de tudo. */
-export interface Wall {
-  image: HTMLCanvasElement;
-  left: number;
-  top: number;
-  width: number;
-  height: number;
-  depth: number;
-}
 
 interface Mesh {
   vertices: WebGLBuffer;
@@ -70,7 +61,7 @@ export class Scenery3D {
   private readonly canvas = document.createElement('canvas');
   private readonly gl: WebGLRenderingContext;
   private readonly meshes = new Map<Activity, Mesh>();
-  private wallMesh!: Mesh;
+  private house!: House3D;
   private rooms!: Program;
   private copy!: Program;
   private corners!: WebGLBuffer;
@@ -84,7 +75,7 @@ export class Scenery3D {
   private oversize = 2;
   private slowFrames = 0;
 
-  constructor(front: HTMLCanvasElement, private readonly wall: Wall) {
+  constructor(front: HTMLCanvasElement) {
     const { canvas } = this;
     // Sem o antialias da placa: no OpenGL da NVIDIA (Linux) ele faz as salas sumirem em
     // alguns quadros. As bordas são suavizadas desenhando maior e reduzindo.
@@ -133,21 +124,16 @@ export class Scenery3D {
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0.06, 0.14, 0.16, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    this.house.draw(view);
     useProgram(gl, this.rooms, view);
-    const drawAt = (mesh: Mesh, x: number, y: number, scale: number) => {
-      gl.uniform3f(uniforms.uRoom!, x, y, scale);
-      gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
-    };
-    gl.disable(gl.DEPTH_TEST);
-    this.bind(this.wallMesh, gl.FLOAT, 20);
-    drawAt(this.wallMesh, 0, 0, 1);
-    gl.enable(gl.DEPTH_TEST);
     for (const scene of SCENES) {
       const mesh = this.meshes.get(scene);
       if (!mesh) continue;
-      this.bind(mesh, gl.SHORT, STRIDE);
+      this.bind(mesh);
       for (const { activity, left, floor } of visible) {
-        if (activity === scene) drawAt(mesh, left + ROOM_WIDTH / 2, floorY(floor), 1 / 16);
+        if (activity !== scene) continue;
+        gl.uniform3f(uniforms.uRoom!, left + ROOM_WIDTH / 2, floorY(floor), 1 / 16);
+        gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
       }
     }
   }
@@ -285,39 +271,26 @@ export class Scenery3D {
     }
   }
 
-  private bind(mesh: Mesh, type: number, stride: number): void {
+  private bind(mesh: Mesh): void {
     const { gl } = this;
     gl.bindTexture(gl.TEXTURE_2D, mesh.texture);
     gl.bindBuffer(gl.ARRAY_BUFFER, mesh.vertices);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, mesh.indices);
-    const float = type === gl.FLOAT;
-    useAttributes(gl, stride, [
-      [3, type, false, 0], [2, float ? type : gl.UNSIGNED_SHORT, !float, float ? 12 : 6],
-    ]);
+    useAttributes(gl, STRIDE, [[3, gl.SHORT, false, 0], [2, gl.UNSIGNED_SHORT, true, 6]]);
   }
 
   private prepare(): void {
-    const { gl, wall } = this;
+    const { gl } = this;
     const refresh = () => { this.lastState = ''; };
     this.photo = null;
     this.rooms = createProgram(gl, VERTEX, FRAGMENT, ['aPoint', 'aUv']);
     this.copy = createProgram(gl, COPY_VERTEX, FRAGMENT, ['aPoint']);
     this.corners = createBuffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]));
+    this.house = new House3D(gl);
     this.decals = new Decals(gl, refresh);
     this.models = new ResidentModels(gl, refresh);
 
     this.meshes.clear();
-    const { left, top, width, height, depth } = wall;
-    // Na malha das salas o y cresce para cima.
-    const corners = [[0, 0], [1, 0], [1, 1], [0, 1]].flatMap(([u, v]) => (
-      [left + u! * width, -(top + v! * height), depth, u!, v!]
-    ));
-    this.wallMesh = {
-      vertices: createBuffer(gl, gl.ARRAY_BUFFER, new Float32Array(corners)),
-      indices: createBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, new Uint16Array([0, 1, 2, 0, 2, 3])),
-      count: 6,
-      texture: createTexture(gl, wall.image, gl.RGB),
-    };
     for (const scene of SCENES) {
       this.load(scene).then(refresh).catch((error: unknown) => {
         console.error(`Não foi possível carregar a sala ${scene}`, error);
