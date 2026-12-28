@@ -1,5 +1,5 @@
 // Gera o cenário em public/rooms: a malha 3D e a textura de cada sala, uma foto de cada
-// sala para PCs sem placa de vídeo, e as peças avulsas (cano, tampinha, cascalho).
+// sala para PCs sem placa de vídeo, e as peças avulsas (cano e cascalho, só para PCs sem placa de vídeo).
 // Uso: npm run bake:rooms           (tudo)
 //      npm run bake:rooms -- eat    (só os nomes que começam assim)
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -195,8 +195,7 @@ try {
   const jobs = [
     { name: 'shaft-back', piece: 3, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
     { name: 'shaft-front', piece: 4, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
-    { name: 'cap', piece: 5, size: layout.CAP_SIZE, eye: [0, 128] },
-    { name: 'gravel', piece: 6, size: [layout.ROOM_WIDTH, layout.GRAVEL_HEIGHT], eye: [0, 128] },
+    { name: 'gravel', piece: 5, size: [layout.ROOM_WIDTH, layout.GRAVEL_HEIGHT], eye: [0, 128] },
   ];
   const scenes = ['sleep', 'party', 'eat'];
   scenes.forEach((scene, piece) => {
@@ -232,9 +231,12 @@ async function buildMesh(page, piece) {
   const front = layout.AISLE;
   const back = front - depth;
   const edge = front + layout.FLOOR_LIP;
-  const post = front - 34;
+  const [near, deep] = [layout.DOOR_HALF, -layout.DOOR_HALF].map((half) => front - layout.DOOR_DEPTH + half);
+  const top = layout.DOOR_HEIGHT;
   const slab = layout.FLOOR_HEIGHT - H;
-  // Passa um pouco da sala: a sobra fica escondida atrás do cano e da moldura.
+  /** Lado de fora da parede. */
+  const P = layout.ROOM_WIDTH / 2;
+  // Piso e teto continuam pelo vão do elevador, até o meio dele.
   const X = layout.ROOM_WIDTH / 2 + layout.SHAFT_WIDTH / 2;
   const quad = (points, normal, scale) => {
     const turned = normalOf(points, [0, 1, 2]).n.reduce((sum, v, i) => sum + v * normal[i], 0) < 0;
@@ -246,8 +248,10 @@ async function buildMesh(page, piece) {
     quad([[-X, H, edge], [X, H, edge], [X, H, back], [-X, H, back]], [0, -1, 0], 0.7),
     quad([[-X, -slab, edge], [X, -slab, edge], [X, 0, edge], [-X, 0, edge]], [0, 0, 1]),
     ...[-1, 1].flatMap((side) => [
-      quad([[side * W, 0, back], [side * W, 0, post], [side * W, H, post], [side * W, H, back]], [-side, 0, 0]),
-      quad([[side * W, 0, post], [side * X, 0, post], [side * X, H, post], [side * W, H, post]], [0, 0, 1]),
+      // Em volta do vão da porta: atrás, na frente e em cima
+      ...[[back, deep, 0], [near, front, 0], [deep, near, top]].map(([from, to, y]) =>
+        quad([[side * W, y, from], [side * W, y, to], [side * W, H, to], [side * W, H, from]], [-side, 0, 0])),
+      quad([[side * W, 0, front], [side * P, 0, front], [side * P, H, front], [side * W, H, front]], [0, 0, 1]),
     ]),
   ];
 

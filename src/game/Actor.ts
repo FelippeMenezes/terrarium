@@ -1,4 +1,4 @@
-import { BEDS, ELEVATORS, FLOORS, ROOM_WIDTH, ROOMS, ROOMS_PER_FLOOR, SHAFT_WIDTH } from '../sim/map';
+import { BEDS, DOOR_DEPTH, ELEVATORS, FLOORS, ROOM_WIDTH, ROOMS, ROOMS_PER_FLOOR, SHAFT_WIDTH } from '../sim/map';
 import { lightAt, LIGHT_SIZE } from './roomLights';
 import { floorY } from './rooms';
 import type { ResidentMotion } from './ResidentMotion';
@@ -15,7 +15,7 @@ const TAU = Math.PI * 2;
 
 const target = new Float32Array(LIGHT_SIZE);
 
-/** Um morador na cena 3D: lugar, giro, pose e a luz que recebe. */
+/** Um Red na cena 3D: lugar, giro, pose e a luz que recebe. */
 export class Actor {
   readonly pose = new Float32Array(POSE_SIZE);
   readonly light = new Float32Array(LIGHT_SIZE);
@@ -109,7 +109,7 @@ export class Actor {
     const floor = Math.min(FLOORS - 1, Math.round(this.motion.floor));
     const room = ROOMS[floor * ROOMS_PER_FLOOR + column]!;
     const inside = this.x - room.left;
-    if (inside > ROOM_WIDTH) lightAt(target, 'shaft', inside - ROOM_WIDTH - SHAFT_WIDTH / 2, 0, this.depth);
+    if (inside > ROOM_WIDTH) lightAt(target, 'shaft', inside - ROOM_WIDTH - SHAFT_WIDTH / 2, 0, this.depth - DOOR_DEPTH);
     else lightAt(target, room.activity, inside - ROOM_WIDTH / 2, this.motion.height, this.depth);
     const ease = 1 - Math.exp(-delta / LIGHT);
     for (let i = 0; i < LIGHT_SIZE; i++) this.light[i]! += (target[i]! - this.light[i]!) * ease;

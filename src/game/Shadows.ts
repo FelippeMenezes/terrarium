@@ -1,5 +1,5 @@
 import {
-  createProgram, createTexture, loadImage, PROJECT, useAttributes, useProgram, type Program, type View,
+  createProgram, createTexture, PROJECT, useAttributes, useProgram, type Program, type View,
 } from './gl';
 
 const VERTEX = `
@@ -17,44 +17,27 @@ const FRAGMENT = `
   varying vec2 vUv;
   void main() { gl_FragColor = texture2D(uTexture, vUv); }`;
 
-export type DecalImage = 'shaft-back' | 'shaft-front' | 'cap' | 'shadow';
-const FILES: DecalImage[] = ['shaft-back', 'shaft-front', 'cap'];
 const FLOATS = 6;
 const MAX_QUADS = 256;
 
-/** Imagens planas dentro da cena 3D: canos, tampinhas e as sombras no chão. */
-export class Decals {
+/** Manchas escuras no chão, sob os Reds. */
+export class Shadows {
   private readonly program: Program;
-  private readonly textures = new Map<DecalImage, WebGLTexture>();
+  private readonly texture: WebGLTexture;
   private readonly data = new Float32Array(MAX_QUADS * 6 * FLOATS);
   private readonly buffer: WebGLBuffer;
   private used = 0;
 
-  constructor(private readonly gl: WebGLRenderingContext, onLoad: () => void) {
+  constructor(private readonly gl: WebGLRenderingContext) {
     this.program = createProgram(gl, VERTEX, FRAGMENT, ['aPoint', 'aUvOrder']);
     this.buffer = gl.createBuffer()!;
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
     gl.bufferData(gl.ARRAY_BUFFER, this.data.byteLength, gl.DYNAMIC_DRAW);
-    this.textures.set('shadow', createTexture(gl, softCircle(), gl.RGBA));
-    for (const name of FILES) {
-      loadImage(`rooms/${name}.webp`).then((image) => {
-        this.textures.set(name, createTexture(gl, image, gl.RGBA));
-        onLoad();
-      }).catch((error: unknown) => console.error(`Não foi possível carregar ${name}`, error));
-    }
-  }
-
-  /** Retângulo de pé, de frente para o vidro. `order`: ver PROJECT. */
-  standing(left: number, top: number, width: number, height: number, order: number): void {
-    const [right, bottom] = [left + width, top + height];
-    this.quad(
-      [left, top, 0, 0, 0, order], [right, top, 0, 1, 0, order],
-      [right, bottom, 0, 1, 1, order], [left, bottom, 0, 0, 1, order],
-    );
+    this.texture = createTexture(gl, softCircle(), gl.RGBA);
   }
 
   /** Mancha deitada no chão. O que passaria da borda da frente do piso é cortado. */
-  lying(x: number, y: number, depth: number, halfWidth: number, halfDepth: number): void {
+  add(x: number, y: number, depth: number, halfWidth: number, halfDepth: number): void {
     const front = Math.max(0, depth - halfDepth);
     const back = depth + halfDepth;
     const v = (front - (depth - halfDepth)) / (halfDepth * 2);
@@ -66,13 +49,12 @@ export class Decals {
   }
 
   /** Desenha e esvazia a lista. */
-  draw(image: DecalImage, view: View): void {
+  draw(view: View): void {
     const { gl, used } = this;
     this.used = 0;
-    const texture = this.textures.get(image);
-    if (!used || !texture) return;
+    if (!used) return;
     useProgram(gl, this.program, view);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.bindTexture(gl.TEXTURE_2D, this.texture);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.data.subarray(0, used * FLOATS));
     useAttributes(gl, FLOATS * 4, [[3, gl.FLOAT, false, 0], [3, gl.FLOAT, false, 12]]);

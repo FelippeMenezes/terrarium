@@ -1,4 +1,4 @@
-// Peças pequenas de WebGL, comuns ao cenário e aos bonecos.
+// Peças pequenas de WebGL, comuns ao cenário e aos Reds.
 
 /** Ponto do mapa no centro da tela, tamanho da área visível e distância da câmera. */
 export interface View {
@@ -9,8 +9,8 @@ export interface View {
   distance: number;
 }
 
-/** Trecho de profundidade que aparece: da barriga de quem está na frente à parede da casa. */
-const NEAREST = -45;
+/** Trecho de profundidade que aparece: da moldura do aquário à parede da casa. */
+const NEAREST = -60;
 const DEEPEST = 290;
 
 /**

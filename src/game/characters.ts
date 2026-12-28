@@ -1,7 +1,7 @@
-// Formato das folhas de sprites dos bonecos. O jogo e a ferramenta que fotografa os
+// Formato das folhas de sprites dos Reds. O jogo e a ferramenta que fotografa os
 // modelos 3D (tools/bake) leem este mesmo arquivo. Se mudar algo, rode "npm run bake".
 
-/** Tamanho de um quadro em unidades do boneco. O chão fica em GROUND, contando do topo. */
+/** Tamanho de um quadro em unidades do Red. O chão fica em GROUND, contando do topo. */
 export const FRAME_WIDTH = 64;
 export const FRAME_HEIGHT = 78;
 export const GROUND = 74;
@@ -58,7 +58,7 @@ export const STEP_REACH = 8.5;
 /** Parte do ciclo em que o pé fica no chão. */
 export const STANCE = 0.6;
 
-/** Quantas vezes o boneco é ampliado dentro do aquário. */
+/** Quantas vezes o Red é ampliado dentro do aquário. */
 export const CHARACTER_SCALE = 1.4;
 /** Distância percorrida em um ciclo de caminhada. Com ela o pé não "patina". */
 export const WALK_CYCLE = ((STEP_REACH * 2) / STANCE) * CHARACTER_SCALE;

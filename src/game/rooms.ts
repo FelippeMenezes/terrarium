@@ -1,25 +1,32 @@
-import { AISLE, FLOORS, ROOM_WIDTH, SHAFT_WIDTH, WORLD_WIDTH } from '../sim/map.ts';
+import { AISLE, DOOR_DEPTH, FLOORS, ROOM_WIDTH, SHAFT_WIDTH, WALL_WIDTH, WORLD_WIDTH } from '../sim/map.ts';
 
 // Medidas do cenário. O jogo e a ferramenta que fotografa as peças (tools/bake)
 // leem este mesmo arquivo. Se mudar algo, rode "npm run bake:rooms".
 
-export { AISLE, ROOM_WIDTH, SHAFT_WIDTH };
-export const FLOOR_HEIGHT = 180;
+export { AISLE, DOOR_DEPTH, ROOM_WIDTH, SHAFT_WIDTH, WALL_WIDTH };
+/** Altura livre da sala e grossura da laje entre os andares, onde fica uma faixa de cascalho. */
+const ROOM_HEIGHT = 166;
+export const SLAB_HEIGHT = 40;
+export const FLOOR_HEIGHT = ROOM_HEIGHT + SLAB_HEIGHT;
 export const MAP_WIDTH = WORLD_WIDTH;
 export const MAP_HEIGHT = FLOORS * FLOOR_HEIGHT;
 export const GRAVEL_HEIGHT = 80;
-export const CAP_SIZE = [80, 40] as const;
-/** Altura da superfície da tampinha dentro da imagem dela. */
-export const CAP_SURFACE = 9;
 
+/** Vão das portas nas paredes laterais: metade da largura e altura. */
+export const DOOR_HALF = 34;
+export const DOOR_HEIGHT = 98;
+/** Do meio do elevador até o meio da parede: além disto, já se está na sala. */
+export const NICHE_HALF = SHAFT_WIDTH / 2 + WALL_WIDTH / 2;
+/** Raio do cano do elevador. O meio dele fica em DOOR_DEPTH. */
+export const PIPE_RADIUS = 44;
 /** Meia largura da faixa fechada do cano, entre as duas portas laterais. */
 export const STRIP_HALF = 28;
 
 /** Altura do chão de cada andar, aceitando andar fracionado (no elevador). */
-export const floorY = (floor: number) => (floor + 1) * FLOOR_HEIGHT - 14;
+export const floorY = (floor: number) => (floor + 1) * FLOOR_HEIGHT - SLAB_HEIGHT;
 
 /** Interior da sala: meia largura, altura e profundidade. */
-export const ROOM_INNER = { halfWidth: 440, height: 166, depth: 150 + AISLE };
+export const ROOM_INNER = { halfWidth: ROOM_WIDTH / 2 - WALL_WIDTH, height: ROOM_HEIGHT, depth: 150 + AISLE };
 /** Quanto a borda do piso avança à frente do corredor. */
 export const FLOOR_LIP = 14;
 /** Tamanho da textura de cada sala. Potência de 2: placas antigas exigem. */

@@ -1,17 +1,19 @@
-import { ELEVATORS, FLOORS, ROOMS, type Room } from '../sim/map';
+import { ROOMS, type Room } from '../sim/map';
 import type { Activity } from '../sim/types';
 import type { Actor } from './Actor';
 import { CHARACTER_SCALE } from './characters';
-import { Decals } from './Decals';
+import type { ElevatorDoors } from './ElevatorDoors';
+import { Elevators3D } from './Elevators3D';
 import {
   createBuffer, createProgram, createTexture, loadBinary, loadImage, PROJECT, useAttributes, useProgram,
   type Program, type View,
 } from './gl';
 import { House3D } from './House3D';
 import { ResidentModels } from './ResidentModels';
-import {
-  ATLAS_SIZE, CAP_SIZE, CAP_SURFACE, FLOOR_HEIGHT, floorY, ROOM_WIDTH, SHAFT_WIDTH,
-} from './rooms';
+import { ATLAS_SIZE, FLOOR_HEIGHT, floorY, ROOM_WIDTH } from './rooms';
+import { Shadows } from './Shadows';
+import { Tank3D } from './Tank3D';
+import { Walls3D } from './Walls3D';
 
 interface Mesh {
   vertices: WebGLBuffer;
@@ -25,12 +27,10 @@ const SCENES: Activity[] = ['sleep', 'party', 'eat'];
 const STRIDE = 10;
 /** Com mais salas que isto na tela, o cenário parado vira uma foto, refeita ao mover a câmera. */
 const MANY_ROOMS = 12;
-/** Abaixo deste zoom (pixels por unidade), os bonecos usam o modelo de longe. */
+/** Abaixo deste zoom (pixels por unidade), os Reds usam o modelo de longe. */
 const FAR_ZOOM = 0.75;
-/** O fundo do cano esconde quem está mais fundo que isto nas salas vizinhas. */
-const SHAFT_BACK = 45;
-/** Sobreposição entre peças vizinhas: evita riscos claros nas emendas. */
-const OVERLAP = 0.7;
+/** Bit do estêncil ligado onde o cano do elevador aparece. */
+const PIPE_MARK = 8;
 
 const VERTEX = `
   attribute vec3 aPoint;
@@ -54,8 +54,8 @@ const COPY_VERTEX = `
   void main() { vUv = aPoint * .5 + .5; gl_Position = vec4(aPoint, 0., 1.); }`;
 
 /**
- * O mundo em 3D: casa, salas, canos e moradores, em um canvas próprio atrás do canvas do
- * Phaser. A luz das salas já vem pronta na textura; a dos bonecos é calculada na hora.
+ * O mundo em 3D: casa, salas, canos e Reds, em um canvas próprio atrás do canvas do
+ * Phaser. A luz das salas já vem pronta na textura; a dos Reds é calculada na hora.
  */
 export class Scenery3D {
   private readonly canvas = document.createElement('canvas');
@@ -65,7 +65,10 @@ export class Scenery3D {
   private rooms!: Program;
   private copy!: Program;
   private corners!: WebGLBuffer;
-  private decals!: Decals;
+  private tank!: Tank3D;
+  private walls!: Walls3D;
+  private elevators!: Elevators3D;
+  private shadows!: Shadows;
   private models!: ResidentModels;
   /** Foto do cenário para a visão de longe. */
   private photo: { target: WebGLFramebuffer; texture: WebGLTexture; state: string } | null = null;
@@ -75,7 +78,7 @@ export class Scenery3D {
   private oversize = 2;
   private slowFrames = 0;
 
-  constructor(front: HTMLCanvasElement) {
+  constructor(front: HTMLCanvasElement, private readonly doors: ElevatorDoors) {
     const { canvas } = this;
     // Sem o antialias da placa: no OpenGL da NVIDIA (Linux) ele faz as salas sumirem em
     // alguns quadros. As bordas são suavizadas desenhando maior e reduzindo.
@@ -99,7 +102,8 @@ export class Scenery3D {
     const height = screenHeight * this.oversize;
     const state = `${view.x},${view.y},${view.width},${view.distance},${width},${height}`;
     const still = state === this.lastState;
-    if ((still && !actors.length && !this.hadActors) || gl.isContextLost()) return;
+    const quiet = still && !actors.length && !this.hadActors && !this.doors.moving;
+    if (quiet || gl.isContextLost()) return;
     this.lastState = state;
     this.hadActors = actors.length > 0;
     this.slowFrames = fps < 45 ? this.slowFrames + 1 : 0;
@@ -109,14 +113,17 @@ export class Scenery3D {
     }
 
     const visible = ROOMS.filter((room) => isVisible(room, view));
-    if (still && visible.length > MANY_ROOMS) this.pastePhoto(view, visible, state);
-    else this.drawRooms(view, visible);
     const far = screenWidth / view.width < FAR_ZOOM;
-    this.drawShaftsBehind(view, actors);
+    if (still && visible.length > MANY_ROOMS) {
+      this.pastePhoto(view, visible, state);
+      this.walls.drawDepth(view);
+    } else this.drawRooms(view, visible);
+    this.tank.drawFrame(view);
+    this.walls.draw(view);
+    this.drawElevators(view);
+    this.drawShadows(view, actors);
+    this.drawSilhouettes(view, actors, far);
     this.drawActors(view, actors, far);
-    this.drawShaftsInFront(view, actors, far);
-    gl.depthMask(true);
-    gl.disable(gl.BLEND);
   }
 
   private drawRooms(view: View, visible: Room[]): void {
@@ -125,6 +132,7 @@ export class Scenery3D {
     gl.clearColor(0.06, 0.14, 0.16, 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
     this.house.draw(view);
+    this.tank.drawGravel(view);
     useProgram(gl, this.rooms, view);
     for (const scene of SCENES) {
       const mesh = this.meshes.get(scene);
@@ -136,11 +144,12 @@ export class Scenery3D {
         gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
       }
     }
+    this.tank.drawGlass(view);
   }
 
   /**
    * De longe são dezenas de salas com milhares de triângulos cada. Com a câmera parada,
-   * elas são desenhadas uma vez em uma textura, e só os bonecos se refazem a cada quadro.
+   * elas são desenhadas uma vez em uma textura, e só os Reds se refazem a cada quadro.
    */
   private pastePhoto(view: View, visible: Room[], state: string): void {
     const { gl, canvas: { width, height } } = this;
@@ -186,29 +195,30 @@ export class Scenery3D {
     this.photo = null;
   }
 
-  /** Fundo dos canos, tampinhas sob quem está no elevador e sombras no chão. */
-  private drawShaftsBehind(view: View, actors: Actor[]): void {
-    const { gl, decals } = this;
-    gl.depthFunc(gl.ALWAYS);
-    this.addShafts(view);
-    decals.draw('shaft-back', view);
-    gl.depthFunc(gl.LEQUAL);
-    gl.depthMask(false);
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    const [width, height] = CAP_SIZE;
-    for (const { riding, x, y } of actors) {
-      if (riding) decals.standing(x - width / 2, y - CAP_SURFACE, width, height, SHAFT_BACK - 5);
-    }
-    decals.draw('cap', view);
+  /** Marca no estêncil onde o cano aparece, para drawSilhouettes. */
+  private drawElevators(view: View): void {
+    const { gl } = this;
+    gl.enable(gl.STENCIL_TEST);
+    gl.stencilFunc(gl.ALWAYS, PIPE_MARK, PIPE_MARK);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+    this.elevators.draw(view);
+    gl.disable(gl.STENCIL_TEST);
+  }
+
+  /** Manchas no chão, sob quem não está no elevador. */
+  private drawShadows(view: View, actors: Actor[]): void {
+    const { gl, shadows } = this;
     for (const { x, y, ground, depth, asleep, riding } of actors) {
       if (riding) continue;
       // Quanto mais longe da superfície, menor a sombra.
       const size = CHARACTER_SCALE * Math.max(0.3, 1 - (ground - y) / 40);
       // Um pouco acima do piso, para os dois não disputarem o mesmo lugar.
-      decals.lying(x, ground - 0.8, depth, (asleep ? 34 : 21) * size, 17 * size);
+      shadows.add(x, ground - 0.8, depth, (asleep ? 34 : 21) * size, 17 * size);
     }
-    decals.draw('shadow', view);
+    gl.depthMask(false);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    shadows.draw(view);
     gl.disable(gl.BLEND);
     gl.depthMask(true);
   }
@@ -234,41 +244,34 @@ export class Scenery3D {
     gl.disable(gl.CULL_FACE);
   }
 
-  /** Frente dos canos e, na faixa fechada, só a silhueta de quem está dentro. */
-  private drawShaftsInFront(view: View, actors: Actor[], far: boolean): void {
+  /**
+   * O cano é opaco: de quem está dentro dele se vê só a silhueta. O teste de profundidade
+   * ao contrário pinta exatamente o que o cano ou a porta dele escondem, e o estêncil deixa
+   * de fora o que está atrás de uma parede. Vem antes de drawActors,
+   * senão um braço na frente do corpo também contaria como "escondido".
+   */
+  private drawSilhouettes(view: View, actors: Actor[], far: boolean): void {
     const { gl, models } = this;
-    gl.depthMask(false);
-    gl.enable(gl.BLEND);
-    gl.depthFunc(gl.ALWAYS);
-    this.addShafts(view);
-    this.decals.draw('shaft-front', view);
-    // O estêncil marca o que já foi pintado: sobrepor braço e corpo não escurece duas vezes.
-    gl.enable(gl.STENCIL_TEST);
-    gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     const inside = actors.filter(({ shaft }) => shaft !== null);
+    if (!inside.length) return;
+    gl.depthMask(false);
+    gl.depthFunc(gl.GREATER);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    // Ao pintar um ponto, liga a marca dele: sobrepor braço e corpo não escurece duas vezes.
+    gl.enable(gl.STENCIL_TEST);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.INVERT);
     for (const [pass, mark] of [['glow', 2], ['silhouette', 4]] as const) {
-      gl.stencilFunc(gl.NOTEQUAL, mark, mark);
+      gl.stencilFunc(gl.EQUAL, PIPE_MARK, PIPE_MARK | mark);
       gl.stencilMask(mark);
       const list = pass === 'glow' ? inside.filter(({ selected }) => selected) : inside;
       if (list.length && models.begin(view, pass)) for (const actor of list) models.draw(actor, far, true);
     }
     gl.stencilMask(0xff);
     gl.disable(gl.STENCIL_TEST);
+    gl.disable(gl.BLEND);
     gl.depthFunc(gl.LEQUAL);
-  }
-
-  private addShafts({ x, y, width, height }: View): void {
-    for (const center of ELEVATORS) {
-      if (Math.abs(center - x) > (width + SHAFT_WIDTH) / 2) continue;
-      const first = Math.max(0, Math.floor((y - height / 2) / FLOOR_HEIGHT));
-      const last = Math.min(FLOORS - 1, Math.floor((y + height / 2) / FLOOR_HEIGHT));
-      for (let floor = first; floor <= last; floor++) {
-        this.decals.standing(
-          center - SHAFT_WIDTH / 2, floor * FLOOR_HEIGHT, SHAFT_WIDTH + OVERLAP, FLOOR_HEIGHT + OVERLAP,
-          SHAFT_BACK,
-        );
-      }
-    }
+    gl.depthMask(true);
   }
 
   private bind(mesh: Mesh): void {
@@ -287,7 +290,10 @@ export class Scenery3D {
     this.copy = createProgram(gl, COPY_VERTEX, FRAGMENT, ['aPoint']);
     this.corners = createBuffer(gl, gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]));
     this.house = new House3D(gl);
-    this.decals = new Decals(gl, refresh);
+    this.tank = new Tank3D(gl);
+    this.walls = new Walls3D(gl, this.doors);
+    this.elevators = new Elevators3D(gl, this.doors);
+    this.shadows = new Shadows(gl);
     this.models = new ResidentModels(gl, refresh);
 
     this.meshes.clear();

@@ -6,7 +6,7 @@ import {
 } from './gl';
 import { MATERIALS as M, POSITION_SCALE, VERTEX_BYTES } from './modelFormat';
 import { BODIES } from './poses';
-import { STRIP_HALF } from './rooms';
+import { PIPE_RADIUS } from './rooms';
 import { boneIndex, BONES, bonesOf, faceOf, type Bone } from './skeleton';
 
 const VERTEX = `
@@ -200,7 +200,7 @@ function isShown(pose: Float32Array, bone: Bone): boolean {
 }
 
 /**
- * Bonecos em 3D. Todas as peças ficam em um só par de buffers, e cada boneco é a soma de
+ * Reds em 3D. Todas as peças ficam em um só par de buffers, e cada Red é a soma de
  * corpo, cabeça e cabelo, com cores próprias. Um visual novo não gasta memória nenhuma.
  */
 export class ResidentModels {
@@ -213,7 +213,7 @@ export class ResidentModels {
     loadBinary('models/residents.bin').then((file) => {
       this.read(file);
       onLoad();
-    }).catch((error: unknown) => console.error('Não foi possível carregar os bonecos', error));
+    }).catch((error: unknown) => console.error('Não foi possível carregar os Reds', error));
   }
 
   /** Prepara a placa para uma sequência de `draw`. Falso enquanto os modelos não chegam. */
@@ -233,7 +233,7 @@ export class ResidentModels {
     return true;
   }
 
-  /** `far`: usa o modelo de longe. `clipped`: só a parte atrás da faixa fechada do cano. */
+  /** `far`: usa o modelo de longe. `clipped`: só a parte dentro do cano. */
   draw(actor: Actor, far: boolean, clipped: boolean): void {
     const { gl, program: { uniforms } } = this;
     const { pose } = actor;
@@ -242,7 +242,7 @@ export class ResidentModels {
     gl.uniform4fv(uniforms.uBones!, bonesOf(pose));
     gl.uniform4f(uniforms.uPlace!, actor.x, actor.y, actor.depth, CHARACTER_SCALE);
     gl.uniform2f(uniforms.uTurn!, Math.cos(actor.yaw), Math.sin(actor.yaw));
-    if (clipped && actor.shaft !== null) gl.uniform2f(uniforms.uStrip!, actor.shaft, STRIP_HALF);
+    if (clipped && actor.shaft !== null) gl.uniform2f(uniforms.uStrip!, actor.shaft, PIPE_RADIUS);
     this.dress(actor, personality, look);
 
     const level = far ? '-low' : '';

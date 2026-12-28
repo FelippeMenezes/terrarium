@@ -1,4 +1,4 @@
-// Esqueleto e atuação dos bonecos.
+// Esqueleto e atuação dos Reds.
 // Espaço do corpo: x = lado, y = altura, z = frente. O chão fica em y = 0.
 // Cada pose diz onde ficam quadril, pés e mãos; joelhos e cotovelos são calculados.
 
@@ -35,7 +35,7 @@ export interface Solved {
 
 const TAU = Math.PI * 2;
 
-/** Silhueta de cada personalidade: é ela que faz o boneco ser reconhecido de longe. */
+/** Silhueta de cada personalidade: é ela que faz o Red ser reconhecido de longe. */
 export const BODIES: Record<Personality, Body> = {
   glutton: { kind: 0, hipY: 18, torso: 15, chest: 7.6, hip: 9.6, belly: 13, arm: 2.5, leg: 3.4, head: [1.04, 0.96, 1], jaw: 2.2, browY: 7.6, browTilt: -0.5, smile: 0.8, eye: 0.95 },
   lazy: { kind: 1, hipY: 18.5, torso: 15.5, chest: 6.4, hip: 7.6, belly: 4, arm: 2.3, leg: 2.9, head: [0.98, 1.02, 1], jaw: 0.4, browY: 7.2, browTilt: -0.9, smile: 0.1, eye: 0.52 },
@@ -170,7 +170,7 @@ function dance(t: number, b: Body, name: Personality): Pose {
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-/** Altura do colchão, em unidades do boneco. */
+/** Altura do colchão, em unidades do Red. */
 const MATTRESS = BEDS.height / CHARACTER_SCALE;
 
 /** De costas para a cama, apoia as mãos, senta na beirada, boceja, puxa as pernas e deita. */
@@ -215,12 +215,12 @@ const POSES: Record<Exclude<Clip, 'sleep'>, PoseFunction> = {
   walk, away, toward, ride, eat, dance, lie,
 };
 
-/** Os dois lados do corpo: +1 é o esquerdo do boneco. */
+/** Os dois lados do corpo: +1 é o esquerdo do Red. */
 const SIDES = [1, -1] as const;
 
 /**
  * Converte a pose em juntas, giros e expressão do rosto. Com `yaw`, troca a direção
- * original da pose: no jogo 3D quem gira o boneco é o caminho.
+ * original da pose: no jogo 3D quem gira o Red é o caminho.
  */
 export function solve(
   clip: Clip, t: number, personality: Personality, hairStyle: HairStyle, yaw?: number,

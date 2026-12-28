@@ -1,14 +1,14 @@
 #version 300 es
-// Peças do aquário em 3D, mobiliadas com objetos de tamanho normal (os moradores é que
+// Peças do aquário em 3D, mobiliadas com objetos de tamanho normal (os Reds é que
 // encolheram). Roda só em "npm run bake:rooms".
 // Coordenadas: x = 0 no meio da peça, y = altura do piso; z negativo vai para o fundo.
-// Nas salas, os bonecos andam de z = uAisle (junto ao vidro) até os móveis.
+// Nas salas, os Reds andam de z = uAisle (junto ao vidro) até os móveis.
 precision highp float;
 
 uniform vec2 uSize;      // tamanho da imagem, em unidades do jogo
 uniform float uScale;    // pixels por unidade
 uniform vec2 uOffset;    // canto do ladrilho, em pixels
-uniform int uPiece;      // 0 dormitório, 1 festa, 2 cozinha, 3 poço, 4 frente do cano, 5 tampinha, 6 cascalho
+uniform int uPiece;      // 0 dormitório, 1 festa, 2 cozinha, 3 poço, 4 frente do cano, 5 cascalho
 uniform float uAisle;    // piso livre na frente dos móveis (0 nas peças avulsas)
 uniform vec2 uEye;       // posição da câmera: lado e altura
 uniform highp int uMode;       // 0 = foto, 1 = campo de distância dos móveis, 2 = textura da malha
@@ -20,14 +20,16 @@ flat in int vShell;      // modo 2: 1 = casca da sala, 0 = móvel
 out vec4 color;
 
 int room;
-const float W = 440., H = 166., SLAB = 14., BACK = -150., FRONT = 14.;
+const float W = 440., H = 166., SLAB = 40., BACK = -150., FRONT = 14.;
 const float EYE_Z = 600.;
+/** Porta lateral: distância do vidro, meia largura e altura. Ver rooms.ts. */
+const vec3 DOOR_AT = vec3(100., 34., 98.);
 
 const float WALL = 1., FLOOR = 2., SLABM = 3., WOOD = 4., CARD = 5., SPONGE = 6., COTTON = 7.,
   CLOTH = 8., DICE = 9., WAX = 10., FLAME = 11., PAPER = 12., METAL = 13., BLACK = 14., CONE = 15.,
   BULB = 16., MIRROR = 17., CD = 18., SCREEN = 19., CUP = 20., THREAD = 21., CAN = 22., BERRY = 23.,
   CHEESE = 24., COOKIE = 25., LEAF = 26., MAT = 27., COUNTER = 28., MATCH = 29., GRAVEL = 30.,
-  BUTTON = 31., LAMP = 32., NIGHT = 33., STRIPE = 34.;
+  BUTTON = 31., LAMP = 32., NIGHT = 33., STRIPE = 34., DOOR = 35., GLASS = 36.;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float hash3(vec3 p) { return hash(p.xy + p.z * 17.17); }
@@ -52,14 +54,47 @@ void add(inout vec2 m, float d, float id) {
   if (d < m.x) m = vec2(d, id);
 }
 
+// ---------- Vidro entre os andares ----------
+void glassBand(inout vec2 m, vec3 p, float front) {
+  // Só nas fotos: no jogo 3D o vidro é desenhado à parte (Tank3D.ts).
+  if (uMode == 0) add(m, box(p - vec3(0, -SLAB * .5, front), vec3(900., SLAB * .5 - 3., 1.), .1), GLASS);
+}
+/** Vidro grosso visto de lado, com as mesmas cores de Tank3D.ts. */
+vec3 glassColor(vec3 p) {
+  float y = (-3. - p.y) / (SLAB - 6.);
+  vec3 c = mix(vec3(.37, .66, .67), vec3(.24, .5, .53), smoothstep(.13, .5, y) * smoothstep(1., .6, y));
+  c = mix(c, vec3(.65, .86, .85), smoothstep(.13, .06, y) + smoothstep(.85, .94, y));
+  c = mix(c, vec3(.91, 1., .98), smoothstep(.06, .0, y));
+  // Emenda das placas, no meio do elevador (JOINT, em Tank3D.ts)
+  float side = abs(p.x);
+  if (uPiece == 4 && side < 9.) {
+    if (side > 7.) return mix(vec3(.96, 1., .99), vec3(.65, .86, .85), y);
+    if (side > 5.5) return vec3(.12, .28, .3);
+    return side > 1. ? mix(vec3(.83, .85, .87), vec3(.48, .53, .55), y) : vec3(.14, .16, .18);
+  }
+  // Reflexos inclinados, longe das emendas entre uma foto e outra
+  float u = p.x - p.y;
+  float at = mod(u + 420., 230.);
+  float shine = smoothstep(60., 63., at) * smoothstep(98., 90., at) * .3
+    + smoothstep(122., 125., at) * smoothstep(133., 130., at) * .2;
+  if (uPiece < 3 && abs(p.x) < 400.) c = mix(c, vec3(1), shine);
+  return c;
+}
+
 // ---------- Casca da sala ----------
 void shell(inout vec2 m, vec3 p) {
   add(m, p.z - BACK, WALL);
-  // Paredes laterais só no fundo: a frente fica aberta para os bonecos passarem
-  add(m, max(W - abs(p.x), p.z - uAisle + 38.), WALL);
-  add(m, box(vec3(abs(p.x) - W - 10., p.y - 80., p.z - uAisle + 38.), vec3(13., 110., 4.), 1.5), WOOD);
+  // Paredes laterais, até o vidro, com o vão da porta. A folha fica recuada dentro da parede.
+  float x = abs(p.x) - W;
+  vec2 q = abs(vec2(p.z - uAisle + DOOR_AT.x, p.y)) - DOOR_AT.yz;
+  float gap = max(q.x, q.y);
+  add(m, max(max(max(-x, x - 20.), p.z - uAisle), -gap), WALL);
+  add(m, max(max(5. - x, x - 9.), gap), DOOR);
+  add(m, max(max(max(-1.5 - x, x), gap - 5.), -gap), WOOD);
+  add(m, box(vec3(x - 10., p.y - 80., p.z - uAisle), vec3(12., 110., 3.), 1.2), WOOD);
   float back = -160., middle = (back + FRONT + uAisle) * .5, deep = FRONT + uAisle - middle;
   add(m, box(p - vec3(0, -SLAB * .5, middle), vec3(900., SLAB * .5, deep), 1.6), FLOOR);
+  glassBand(m, p, FRONT + uAisle);
   add(m, box(p - vec3(0, H + SLAB * .5, middle), vec3(900., SLAB * .5, deep), 1.6), SLABM);
   add(m, box(p - vec3(0, 6., BACK), vec3(700., 6., 3.), 1.2), WOOD);
   add(m, box(p - vec3(0, H - 3., BACK), vec3(700., 4., 3.5), 1.2), WOOD);
@@ -93,19 +128,11 @@ void shaft(inout vec2 m, vec3 p) {
   add(m, p.z + 75., WALL);
   add(m, max(48. - abs(p.x), p.z + 40.), WOOD);
   float slab = box(p - vec3(0, -SLAB * .5, -80.), vec3(900., SLAB * .5, 80. + FRONT), 1.6);
-  add(m, max(slab, PIPE - length(p.xz)), FLOOR);
+  add(m, slab, FLOOR);
   float back = max(pipe(p), p.z);
   add(m, back, STRIPE + 200.);
   add(m, max(collars(p), p.z), STRIPE + 200.);
 }
-/** Tampinha de garrafa que serve de plataforma. */
-void bottleCap(inout vec2 m, vec3 p) {
-  float a = atan(p.z, p.x);
-  vec3 q = p - vec3(0, -5., 0);
-  float r = 30. + 1.3 * cos(a * 24.) * smoothstep(4., -4., q.y) - 1.5 * smoothstep(0., 5., q.y);
-  add(m, (max(length(q.xz) - r, abs(q.y) - 5.) - .6) * .7, CAN + 200.);
-}
-
 // ---------- Dormitório ----------
 void matchboxBed(inout vec2 m, vec3 p) {
   float bound = box(p - vec3(0, 28., 0), vec3(72., 34., 36.), 0.);
@@ -154,7 +181,7 @@ void dormitory(inout vec2 m, vec3 p) {
   float bh = 9. + hash(vec2(bk, 3.)) * 7.;
   add(m, box(r - vec3(-36.5 + bk * 7., bh + 1.8, 0), vec3(3., bh, 7.5), .7) * .8, STRIPE);
   add(m, box(p - vec3(-105., 116., BACK + 1.), vec3(24., 17., 1.), .4), PAPER);
-  // Tapete acolchoado, onde os bonecos deitam
+  // Tapete acolchoado, onde os Reds deitam
   vec3 t = vec3(mod(p.x, 98.) - 49., p.y, p.z + 13.);
   float puff = .9 * sin(t.x * .2) * sin(t.z * .2);
   if (s.x < 441.) add(m, (box(t - vec3(0, .2, 0), vec3(46., 2.4, 22.), 2.) - puff * .4) * .8, MAT);
@@ -315,14 +342,15 @@ vec2 map(vec3 p) {
   if (uPiece == 3) { shaft(m, p); return m; }
   if (uPiece == 4) {
     add(m, max(max(pipe(p), -p.z), -doorway(p)), STRIPE + 200.);
-    add(m, max(collars(p), -p.z), STRIPE + 200.);
+    // O cano fica no fundo do vão: a borda do piso passa na frente dele
+    add(m, box(p - vec3(0, -SLAB * .5, PIPE), vec3(900., SLAB * .5, 6.), 1.6), FLOOR);
+    glassBand(m, p, PIPE + 6.);
     add(m, max(max(seal(p), -p.z), -doorway(p)), BLACK);
     // Borda do corte das portas
     add(m, max(length(vec2(doorway(p), length(p.xz) - PIPE)) - 1.5, -p.z) * .8, STRIPE + 200.);
     return m;
   }
-  if (uPiece == 5) { bottleCap(m, p); return m; }
-  if (uPiece == 6) {
+  if (uPiece == 5) {
     vec2 c = floor(p.xy / 11.);
     vec2 f = p.xy - (c + .5) * 11. - (vec2(hash(c), hash(c + 9.)) - .5) * 3.5;
     add(m, ell(vec3(f, p.z), vec3(6.6, 5.8, 7.)) * .7, GRAVEL);
@@ -455,6 +483,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     }
     return vec3(.82, .62, .18) * (.62 + .45 * smoothstep(.25, .55, noise(p.xy * .75 + p.z * .6)));
   }
+  if (id == DOOR) { gloss = .35; return abs(p.y - 46.) < 2. ? vec3(.8, .7, .5) : vec3(.62, .3, .05); }
   if (id == COTTON) { gloss = .02; return vec3(.86, .87, .92); }
   if (id == CLOTH) {
     vec3 c = fabric(bedIndex(p.x) + 1.);
@@ -634,22 +663,24 @@ vec3 shade(vec3 p, vec3 rd, float id, bool full, out float mirror, out vec3 n) {
 /** Cor e cobertura de um raio. */
 vec4 trace(vec2 at) {
   room = min(uPiece, 3);
-  // Um andar vai do teto (H) até embaixo do piso (-SLAB). A tampinha e o cascalho são avulsos.
-  float top = uPiece == 5 ? 8. : uPiece == 6 ? 0. : H;
+  // Um andar vai do teto (H) até embaixo do piso (-SLAB). O cascalho é avulso.
+  float top = uPiece == 5 ? 0. : H;
   vec3 target = vec3(at.x - uSize.x * .5, top - at.y, uAisle);
   vec3 ro = vec3(uEye, 900. + uAisle), rd = normalize(target - ro);
   if (uPiece >= 3) {
     // Sem perspectiva: estas peças se emendam uma na outra
-    rd = normalize(vec3(0, uPiece == 5 ? -.24 : 0., -1.));
+    rd = vec3(0, 0, -1.);
     ro = target - rd * EYE_Z;
   }
 
   float id, start = (uPiece >= 3 ? EYE_Z - 60. : 900. - FRONT - 8.) / -rd.z;
-  float far = uPiece == 4 || uPiece == 5 ? 700. : 1500.;
+  float far = uPiece == 4 ? 700. : 1500.;
   float t = march(ro, rd, start, far, id);
   if (t >= far) return vec4(0);
   vec3 p = ro + rd * t, n;
   float mirror;
+  // Cor pronta: fica fora das salas, e a luz delas não o tinge. O sinal negativo avisa film().
+  if (id == GLASS) return vec4(-glassColor(p), 1.);
   vec3 c = shade(p, rd, id, true, mirror, n);
   if (mirror > .01) {
     vec3 r = reflect(rd, n), n2;
@@ -658,10 +689,11 @@ vec4 trace(vec2 at) {
     float fresnel = mirror + (1. - mirror) * pow(1. - max(dot(n, -rd), 0.), 5.) * .4;
     c = mix(c, env, fresnel);
   }
-  // Ar entre a câmera e o fundo: afasta o cenário e destaca os bonecos
+  // Ar entre a câmera e o fundo: afasta o cenário e destaca os Reds
   vec3 haze = room == 0 ? vec3(.05, .08, .19) : room == 1 ? vec3(.16, .05, .13) : room == 2 ? vec3(.27, .17, .09) : vec3(.04, .1, .12);
   c = mix(c, haze, .22 * smoothstep(uAisle, BACK, p.z));
-  if (uPiece == 4) {
+  if (uPiece == 4 && id == FLOOR) c *= .7;
+  else if (uPiece == 4 && id != GLASS) {
     // Plástico opaco, com um reflexo comprido
     c += id == BLACK ? 0. : smoothstep(4., 1., abs(p.x + 24.)) * .12;
     c *= mix(1., .55, smoothstep(.6, 1., abs(p.x) / PIPE));
@@ -673,6 +705,7 @@ vec4 trace(vec2 at) {
 
 /** Curva de filme: segura os brilhos sem estourar. */
 vec3 film(vec3 c) {
+  if (c.r < 0.) return -c; // vidro: já vem na cor final
   c = c * (1. + c * .12) / (1. + c * .55);
   return pow(clamp(c * 1.12, 0., 1.), vec3(1. / 2.2));
 }

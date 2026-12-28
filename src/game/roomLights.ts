@@ -1,7 +1,7 @@
 import type { Activity } from '../sim/types';
 
 // As lâmpadas de cada sala, com os mesmos valores usados para gerar os ambientes
-// (lightAt e ambient, em tools/bake/rooms.glsl). Assim o boneco recebe a luz do lugar.
+// (lightAt e ambient, em tools/bake/rooms.glsl). Assim o Red recebe a luz do lugar.
 
 type Color = [number, number, number];
 interface Lamp {

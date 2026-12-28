@@ -7,6 +7,10 @@ export const FLOORS = 25;
 export const ROOMS_PER_FLOOR = 3;
 export const ROOM_WIDTH = 920;
 export const SHAFT_WIDTH = 100;
+/** Grossura das paredes laterais. Fica dentro da largura da sala. */
+export const WALL_WIDTH = 20;
+/** Distância do vidro até o meio das portas laterais e do elevador. */
+export const DOOR_DEPTH = 100;
 
 const STRIDE = ROOM_WIDTH + SHAFT_WIDTH;
 export const WORLD_WIDTH = STRIDE * ROOMS_PER_FLOOR - SHAFT_WIDTH;
@@ -71,24 +75,25 @@ const OBSTACLES: Record<Activity, { x: number; halfWidth: number; freeDepth: num
  */
 export const BEDS = { x: [-325, -135, 0, 135, 325], depth: 194, front: 167, height: 27 };
 
-/** Trecho rente às paredes laterais em que se anda só na frente. */
-const EDGE = 30;
+/** A esta distância da borda da sala, o Red já está alinhado com a porta. */
+const EDGE = WALL_WIDTH + 20;
 
 /**
- * Profundidade máxima em um ponto do andar. Perto dos móveis e dos elevadores ela cai
- * em 45 graus, e assim o caminho os contorna sem precisar de busca de rota.
+ * Entre que profundidades se pode andar em um ponto do andar. Perto das paredes, o espaço se
+ * afunila em 45 graus até a porta; perto dos móveis, recua do mesmo jeito. Assim o caminho
+ * contorna tudo sem precisar de busca de rota.
  */
-export function maxDepth(x: number, floor: number): number {
+export function depthRange(x: number, floor: number): [nearest: number, deepest: number] {
   const column = Math.floor(x / STRIDE);
   const inside = x - column * STRIDE;
   const room = ROOMS[floor * ROOMS_PER_FLOOR + column];
-  if (!room || inside > ROOM_WIDTH) return 0;
+  if (!room || inside > ROOM_WIDTH) return [DOOR_DEPTH, DOOR_DEPTH];
 
-  const toWall = Math.min(inside, ROOM_WIDTH - inside) - EDGE;
-  let limit = Math.min(FREE_DEPTH[room.activity], Math.max(0, toWall));
+  const slack = Math.max(0, Math.min(inside, ROOM_WIDTH - inside) - EDGE);
+  let deepest = Math.min(FREE_DEPTH[room.activity], DOOR_DEPTH + slack);
   for (const { x: center, halfWidth, freeDepth } of OBSTACLES[room.activity]) {
     const away = Math.max(0, Math.abs(inside - ROOM_WIDTH / 2 - center) - halfWidth);
-    limit = Math.min(limit, freeDepth + away);
+    deepest = Math.min(deepest, freeDepth + away);
   }
-  return limit;
+  return [Math.max(0, DOOR_DEPTH - slack), deepest];
 }
