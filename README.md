@@ -1,40 +1,69 @@
 # Terrarium
 
-Protótipo de um simulador dos **Reduzidos**, ou **Reds**: pessoas encolhidas que moram em um aquário na parede de uma casa. É pensado para rodar em PCs velhos com Windows 7 (Chrome 109).
+Simulador dos **Reduzidos**, ou **Reds**: pessoas encolhidas que moram em um aquário na parede de uma casa. Você cria cada Red, escolhe a personalidade e a aparência, e acompanha a vida dele: comer, dormir e festejar.
 
-## Comandos
+![Salas do aquário, com os Reds e o elevador](docs/terrarium.webp)
 
-- `npm install`: instala as dependências
-- `npm run dev`: abre o jogo em modo de desenvolvimento
-- `npm test`: roda os testes da simulação
-- `npm run build`: confere os tipos e gera a versão final em `dist/`
-- `npm run bake:models`: gera de novo os modelos 3D dos Reds (precisa de Chrome e placa de vídeo)
-- `npm run bake`: gera de novo as fotos dos Reds, usadas só em PCs sem placa de vídeo
-- `npm run bake:rooms`: gera de novo as salas 3D (malha e textura) e as imagens das salas, dos elevadores e do cascalho para PCs sem placa de vídeo
-- `npm run preview`: serve a versão final para teste
+É um jogo 3D que roda no navegador, pensado para PCs antigos (Windows 7, com o Chrome 109). Por enquanto é um protótipo: não tem servidor nem salva o jogo, e ainda não foi testado em um PC antigo de verdade.
 
-## Opções na URL
+**Feito com:** TypeScript, WebGL, Phaser 3, React e Vite.
 
-- `?renderer=canvas`: força o desenho sem placa de vídeo
-- `?reds=100`: muda a população inicial (padrão de 100, máximo de 200)
+## Como rodar
+
+Você precisa do [Node.js](https://nodejs.org) em uma versão LTS, a partir da 22.18.
+
+```sh
+npm install
+npm run dev
+```
+
+Depois, abra <http://localhost:5173>.
 
 ## Controles
 
-- Arrastar: anda pelo aquário
-- Roda do mouse: aproxima e afasta
-- Clicar em um Red: seleciona
+- **Arrastar:** anda pelo aquário
+- **Roda do mouse:** aproxima e afasta
+- **Clicar em um Red:** mostra como ele está
+
+## Decisões técnicas
+
+- **As regras não conhecem o desenho.** A simulação (`src/sim`) é TypeScript puro, sem nada do navegador. Por isso dá para testá-la sozinha e, um dia, rodá-la em um servidor.
+- **A simulação anda em passos fixos.** São 10 por segundo, seja qual for o FPS, e o desenho suaviza o movimento entre eles. Um PC lento mostra menos quadros, mas segue as mesmas regras.
+- **O sorteio é repetível.** A mesma semente gera sempre a mesma história, o que torna os testes confiáveis.
+- **A luz das salas vem pronta.** Ela é calculada uma vez, por uma ferramenta, e gravada na textura. O jogo não gasta a placa de vídeo com isso.
+- **Há um plano B sem placa de vídeo.** Nesse caso, o jogo troca o 3D por imagens prontas, com as mesmas regras.
+
+## Comandos
+
+- `npm run dev`: abre o jogo em modo de desenvolvimento
+- `npm test`: roda os testes
+- `npm run build`: confere os tipos e gera a versão final em `dist/`
+- `npm run preview`: serve a versão final para teste
+
+Os comandos abaixo refazem a arte. Só são necessários se você mudar os modelos, e precisam do Chrome e de uma placa de vídeo:
+
+- `npm run bake:models`: modelos 3D dos Reds
+- `npm run bake`: fotos dos Reds, usadas sem placa de vídeo
+- `npm run bake:rooms`: salas 3D e as fotos do cenário, usadas sem placa de vídeo
+
+## Opções na URL
+
+- `?renderer=canvas`: força o modo sem placa de vídeo
+- `?reds=100`: muda a população inicial (padrão de 100, máximo de 200)
 
 ## Organização
 
-- `src/sim`: regras do jogo, em TypeScript puro (`map.ts` define andares, salas e elevadores)
+- `src/sim`: regras do jogo (`map.ts` define andares, salas, portas e elevadores)
 - `src/game`: desenho e cliques. O mundo 3D (`Scenery3D.ts`) usa WebGL direto; o Phaser 3 cuida da câmera, do mouse e do modo sem placa de vídeo
-  - `House3D.ts`, `Tank3D.ts`, `Walls3D.ts` e `Elevators3D.ts`: parede da casa, moldura com cascalho, paredes com portas e elevadores, em 3D e sem imagens
-  - `ElevatorDoors.ts`: quando cada porta de elevador abre e fecha
+  - `House3D.ts`: parede da casa
+  - `Tank3D.ts`: moldura, cascalho e o vidro entre os andares
+  - `Walls3D.ts` e `Elevators3D.ts`: paredes com portas e elevadores
+  - `ElevatorDoors.ts`: quando cada porta abre e fecha
   - `ResidentMotion.ts`: onde cada Red está e o que faz no quadro atual
   - `Actor.ts` e `ResidentModels.ts`: o Red em 3D (`poses.ts` e `skeleton.ts` são o esqueleto)
   - `ResidentSprites.ts`: o Red em imagens, para PCs sem placa de vídeo
-- `tools/bake`: modelos 3D dos Reds e das salas; gera `public/models`, `public/characters` e `public/rooms`
 - `src/ui`: painel lateral, com React
 - `src/session.ts`: liga as três partes
+- `tools/bake`: ferramentas que geram a arte de `public/`
 
 No código, um Red se chama `Resident`.
