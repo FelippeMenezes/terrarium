@@ -1,0 +1,17 @@
+# Dependências e builds
+node_modules/
+dist/
+
+# Segredos e configurações locais: NUNCA vão para o Git.
+.env
+.env.*
+!.env.example
+*.local
+
+# Instruções particulares para o Claude Code: nunca vão para o Git.
+CLAUDE.md
+.claude/
+
+# Logs e lixo de sistema
+*.log
+.DS_Store
