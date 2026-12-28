@@ -1,0 +1,50 @@
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 250px;
+  background: #0f2329;
+  color: #e8f1f0;
+  font: 14px/1.4 'Segoe UI', Tahoma, sans-serif;
+}
+#game { position: relative; min-width: 0; height: 100vh; overflow: hidden; }
+#ui { height: 100vh; overflow-y: auto; padding: 14px; background: #1a363d; }
+h1 { margin: 0 0 10px; font-size: 20px; }
+h2 { margin: 0 0 8px; font-size: 15px; color: #ffe27a; }
+p { margin: 0 0 8px; }
+section { margin-top: 16px; padding-top: 14px; border-top: 1px solid #34555d; }
+label { display: block; margin-bottom: 8px; }
+input, select {
+  display: block; width: 100%; margin-top: 3px; padding: 6px;
+  border: 1px solid #4b7079; border-radius: 4px; background: #0f2329; color: inherit; font: inherit;
+}
+fieldset { margin: 0 0 8px; padding: 0; border: 0; }
+.swatch {
+  width: 28px; height: 28px; margin: 4px 6px 0 0;
+  border: 2px solid transparent; border-radius: 50%; cursor: pointer;
+}
+.swatch[aria-pressed='true'] { border-color: #fff; }
+.primary {
+  width: 100%; margin-top: 4px; padding: 9px; border: 0; border-radius: 4px;
+  background: #ffe27a; color: #23200f; font: inherit; font-weight: bold; cursor: pointer;
+}
+.camera { display: flex; gap: 6px; }
+.camera button, .secondary {
+  flex: 1; padding: 7px 4px; border: 1px solid #4b7079; border-radius: 4px;
+  background: #0f2329; color: inherit; font: inherit; font-size: 13px; cursor: pointer;
+}
+.secondary { width: 100%; margin-top: 6px; }
+#game canvas { position: relative; display: block; cursor: grab; }
+#game .scenery { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+:focus-visible { outline: 2px solid #ffe27a; outline-offset: 2px; }
+.need { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+meter { width: 130px; }
+dl { display: grid; grid-template-columns: 1fr auto; gap: 3px; margin: 0; }
+dd { margin: 0; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 760px) {
+  body { display: block; height: auto; }
+  #game { height: 62.5vw; }
+  #ui { height: auto; }
+}
