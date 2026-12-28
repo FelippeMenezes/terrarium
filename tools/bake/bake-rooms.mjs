@@ -1,0 +1,306 @@
+// Gera o cenário em public/rooms: a malha 3D e a textura de cada sala, uma foto de cada
+// sala para PCs sem placa de vídeo, e as peças avulsas (cano, tampinha, cascalho).
+// Uso: npm run bake:rooms           (tudo)
+//      npm run bake:rooms -- eat    (só os nomes que começam assim)
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import * as layout from '../../src/game/rooms.ts';
+import { cutCharts, extractSurface, flatten, normalOf, simplify, unwrap } from './mesh.js';
+import { openBrowser, requireGpu } from './browser.mjs';
+
+const output = new URL('../../public/rooms/', import.meta.url);
+const shader = await readFile(new URL('./rooms.glsl', import.meta.url), 'utf8');
+const only = process.argv[2];
+
+const browser = await openBrowser();
+try {
+  const page = await browser.newPage();
+  const gpu = await page.evaluate(([source, l]) => {
+    const tile = 60;
+    const gl = new OffscreenCanvas(tile, tile).getContext('webgl2');
+    const program = gl.createProgram();
+    const vertex = `#version 300 es
+      uniform highp int uMode;
+      layout(location = 0) in vec3 aPoint;
+      layout(location = 1) in vec3 aNormal;
+      layout(location = 2) in vec2 aUv;
+      layout(location = 3) in float aShell;
+      out vec3 vPoint;
+      flat out vec3 vNormal;
+      flat out int vShell;
+      void main() {
+        vPoint = aPoint; vNormal = aNormal; vShell = int(aShell);
+        vec2 at = uMode == 2 ? aUv : vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.;
+        gl_Position = vec4(at * 2. - 1., 0, 1);
+      }`;
+    for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, source]]) {
+      const part = gl.createShader(type);
+      gl.shaderSource(part, text);
+      gl.compileShader(part);
+      if (!gl.getShaderParameter(part, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(part));
+      gl.attachShader(program, part);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+    gl.useProgram(program);
+    gl.viewport(0, 0, tile, tile);
+    // Desenha em uma textura própria, e não na tela, que o navegador pode trocar no meio.
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, tile, tile);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gl.getParameter(gl.TEXTURE_BINDING_2D), 0,
+    );
+    const photoBuffer = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+    const at = (name) => gl.getUniformLocation(program, name);
+    const setRoom = (piece) => {
+      gl.uniform1i(at('uPiece'), piece);
+      gl.uniform1f(at('uAisle'), piece < 3 ? l.aisle : 0);
+    };
+    const toBase64 = (array) => new Uint8Array(array.buffer).toBase64();
+    const target = (format, width, height) => {
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.texStorage2D(gl.TEXTURE_2D, 1, format, width, height);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
+      gl.framebufferTexture2D(
+        gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, gl.getParameter(gl.TEXTURE_BINDING_2D), 0,
+      );
+      gl.viewport(0, 0, width, height);
+    };
+
+    /** Amostra a distância até os móveis em uma grade 3D. */
+    window.sampleField = async (piece, [nx, ny, nz], origin, cell) => {
+      if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('A placa não grava em ponto flutuante');
+      target(gl.R32F, nx, ny);
+      setRoom(piece);
+      gl.uniform1i(at('uMode'), 1);
+      gl.uniform3f(at('uOrigin'), ...origin);
+      gl.uniform1f(at('uCell'), cell);
+      const field = new Float32Array(nx * ny * nz);
+      const slice = new Float32Array(nx * ny * 4);
+      for (let z = 0; z < nz; z++) {
+        gl.uniform2f(at('uOffset'), z, 0);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.readPixels(0, 0, nx, ny, gl.RGBA, gl.FLOAT, slice);
+        for (let i = 0; i < nx * ny; i++) field[i + nx * ny * z] = slice[i * 4];
+      }
+      return toBase64(field);
+    };
+
+    /** Desenha a malha aberta, como um molde de roupa, já com a luz de cada ponto. */
+    window.bakeTexture = async (piece, { positions, normals, uvs, shell, indices }, width, height) => {
+      target(gl.RGBA8, width, height);
+      setRoom(piece);
+      gl.uniform1i(at('uMode'), 2);
+      gl.bindVertexArray(gl.createVertexArray());
+      [[positions, 3], [normals, 3], [uvs, 2], [shell, 1]].forEach(([data, size], location) => {
+        gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(location);
+        gl.vertexAttribPointer(location, size, gl.FLOAT, false, 0, 0);
+      });
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
+      gl.clearColor(0, 0, 0, 0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.enable(gl.SCISSOR_TEST);
+      const pixel = new Uint8Array(4);
+      for (let y = 0; y < height; y += 64) for (let x = 0; x < width; x += 64) {
+        gl.scissor(x, y, 64, 64);
+        gl.drawElements(gl.TRIANGLES, indices.length, gl.UNSIGNED_SHORT, 0);
+        // Ler um pixel espera a placa terminar este pedaço antes do próximo.
+        gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+      }
+      gl.disable(gl.SCISSOR_TEST);
+      if (gl.getError()) throw new Error('Falha ao gravar a textura');
+      const data = new Uint8ClampedArray(width * height * 4);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      gl.bindVertexArray(null);
+
+      // Espalha a cor das bordas pelo vazio, para as emendas não aparecerem de longe.
+      let filled = Uint8Array.from({ length: width * height }, (_, i) => (data[i * 4 + 3] ? 1 : 0));
+      for (let pass = 0; pass < 24; pass++) {
+        const next = filled.slice();
+        for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+          const i = y * width + x;
+          if (filled[i]) continue;
+          const sum = [0, 0, 0];
+          let count = 0;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const [u, v] = [x + dx, y + dy];
+            const j = v * width + u;
+            if (u < 0 || v < 0 || u >= width || v >= height || !filled[j]) continue;
+            for (let c = 0; c < 3; c++) sum[c] += data[j * 4 + c];
+            count++;
+          }
+          if (!count) continue;
+          for (let c = 0; c < 3; c++) data[i * 4 + c] = sum[c] / count;
+          next[i] = 1;
+        }
+        filled = next;
+      }
+      for (let i = 3; i < data.length; i += 4) data[i] = 255;
+      const canvas = new OffscreenCanvas(width, height);
+      canvas.getContext('2d').putImageData(new ImageData(data, width, height), 0, 0);
+      const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.86 });
+      return new Uint8Array(await blob.arrayBuffer()).toBase64();
+    };
+
+    gl.uniform1f(at('uScale'), l.scale);
+    window.retries = 0;
+
+    window.shoot = async ({ piece, size, eye }) => {
+      const [width, height] = size.map((side) => Math.round(side * l.scale));
+      gl.uniform2f(at('uSize'), ...size);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, photoBuffer);
+      gl.viewport(0, 0, tile, tile);
+      gl.uniform1i(at('uMode'), 0);
+      setRoom(piece);
+      gl.uniform2f(at('uEye'), ...eye);
+      const target = new OffscreenCanvas(width, height);
+      const context = target.getContext('2d');
+      const data = new Uint8ClampedArray(tile * tile * 4);
+      // Em ladrilhos: um desenho único e longo faria o sistema achar que a placa travou.
+      for (let y = 0; y < height; y += tile) {
+        await new Promise((resolve) => setTimeout(resolve));
+        for (let x = 0; x < width; x += tile) {
+          // A placa às vezes ignora um ladrilho sem acusar erro. Por isso ele começa com
+          // uma cor-marca: se ela sobrar em algum pixel, o desenho falhou e é repetido.
+          for (let attempt = 1; ; attempt++) {
+            gl.uniform2f(at('uOffset'), x, y);
+            gl.clearColor(9 / 255, 8 / 255, 7 / 255, 3 / 255);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            gl.readPixels(0, 0, tile, tile, gl.RGBA, gl.UNSIGNED_BYTE, data);
+            let empty = false;
+            for (let i = 0; i < data.length && !empty; i += 4) {
+              empty = data[i] === 9 && data[i + 1] === 8 && data[i + 2] === 7 && data[i + 3] === 3;
+            }
+            if (!empty) break;
+            window.retries++;
+            if (attempt === 20 || gl.isContextLost()) throw new Error(`Ladrilho ${x},${y} vazio`);
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          }
+          context.putImageData(new ImageData(data, tile, tile), x, y);
+        }
+      }
+      const blob = await target.convertToBlob({ type: 'image/webp', quality: 0.86 });
+      return new Uint8Array(await blob.arrayBuffer()).toBase64();
+    };
+    return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
+  }, [shader, { scale: layout.VIEW_RESOLUTION, aisle: layout.AISLE }]);
+  requireGpu(gpu);
+
+  await mkdir(output, { recursive: true });
+  const room = [layout.ROOM_WIDTH, layout.FLOOR_HEIGHT];
+  const jobs = [
+    { name: 'shaft-back', piece: 3, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
+    { name: 'shaft-front', piece: 4, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
+    { name: 'cap', piece: 5, size: layout.CAP_SIZE, eye: [0, 128] },
+    { name: 'gravel', piece: 6, size: [layout.ROOM_WIDTH, layout.GRAVEL_HEIGHT], eye: [0, 128] },
+  ];
+  const scenes = ['sleep', 'party', 'eat'];
+  scenes.forEach((scene, piece) => {
+    jobs.push({ name: `${scene}-flat`, piece, size: room, eye: [0, layout.FLAT_EYE_Y] });
+  });
+  for (const { name, ...job } of jobs) {
+    if (only && !name.startsWith(only)) continue;
+    const data = Buffer.from(await page.evaluate((j) => window.shoot(j), job), 'base64');
+    await writeFile(new URL(`${name}.webp`, output), data);
+    console.log(`${name}.webp  ${Math.round(data.length / 1024)} kB`);
+  }
+  for (const [piece, scene] of scenes.entries()) {
+    if (only && !scene.startsWith(only)) continue;
+    const started = Date.now();
+    const mesh = await buildMesh(page, piece);
+    const texture = await page.evaluate(
+      ([p, m, w, h]) => window.bakeTexture(p, m, w, h), [piece, mesh, ...layout.ATLAS_SIZE],
+    );
+    await writeFile(new URL(`${scene}.webp`, output), Buffer.from(texture, 'base64'));
+    const file = encodeMesh(mesh);
+    await writeFile(new URL(`${scene}.mesh`, output), file);
+    console.log(`${scene}: ${mesh.indices.length / 3} triângulos, ${Math.round(file.length / 1024)} kB de malha, `
+      + `${mesh.density.toFixed(2)} pixels por unidade, ${Math.round((Date.now() - started) / 1000)} s`);
+  }
+  console.log(`Ladrilhos repetidos: ${await page.evaluate(() => window.retries)}`);
+} finally {
+  await browser.close();
+}
+
+/** Casca (paredes, piso, teto e batentes) mais os móveis simplificados. */
+async function buildMesh(page, piece) {
+  const { halfWidth: W, height: H, depth } = layout.ROOM_INNER;
+  const front = layout.AISLE;
+  const back = front - depth;
+  const edge = front + layout.FLOOR_LIP;
+  const post = front - 34;
+  const slab = layout.FLOOR_HEIGHT - H;
+  // Passa um pouco da sala: a sobra fica escondida atrás do cano e da moldura.
+  const X = layout.ROOM_WIDTH / 2 + layout.SHAFT_WIDTH / 2;
+  const quad = (points, normal, scale) => {
+    const turned = normalOf(points, [0, 1, 2]).n.reduce((sum, v, i) => sum + v * normal[i], 0) < 0;
+    return flatten(points, turned ? [[0, 2, 1], [0, 3, 2]] : [[0, 1, 2], [0, 2, 3]], normal, scale);
+  };
+  const shell = [
+    quad([[-W, 0, back], [W, 0, back], [W, H, back], [-W, H, back]], [0, 0, 1]),
+    quad([[-X, 0, edge], [X, 0, edge], [X, 0, back], [-X, 0, back]], [0, 1, 0]),
+    quad([[-X, H, edge], [X, H, edge], [X, H, back], [-X, H, back]], [0, -1, 0], 0.7),
+    quad([[-X, -slab, edge], [X, -slab, edge], [X, 0, edge], [-X, 0, edge]], [0, 0, 1]),
+    ...[-1, 1].flatMap((side) => [
+      quad([[side * W, 0, back], [side * W, 0, post], [side * W, H, post], [side * W, H, back]], [-side, 0, 0]),
+      quad([[side * W, 0, post], [side * X, 0, post], [side * X, H, post], [side * W, H, post]], [0, 0, 1]),
+    ]),
+  ];
+
+  const cell = 1.25;
+  const origin = [-W - 5, -5, back - 5];
+  const size = [2 * W + 10, H + 10, 160].map((length) => Math.ceil(length / cell));
+  const base64 = await page.evaluate(
+    ([p, s, o, c]) => window.sampleField(p, s, o, c), [piece, size, origin, cell],
+  );
+  const bytes = Buffer.from(base64, 'base64');
+  const field = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
+  const surface = extractSurface(field, size, origin, cell);
+  // A câmera está sempre na frente: o que olha para trás ou está dentro da parede não aparece.
+  const seen = surface.triangles.filter((t) => {
+    const { n } = normalOf(surface.positions, t);
+    return n[2] > -0.6 && t.some((v) => {
+      const [, y, z] = surface.positions[v];
+      return y > 0 && y < H && z > back;
+    }) && !(n[1] < -0.9 && surface.positions[t[0]][1] < 3);
+  });
+  const light = simplify({ positions: surface.positions, triangles: seen }, layout.FURNITURE_TRIANGLES);
+  const furniture = cutCharts(light);
+  const mesh = unwrap([...shell, ...furniture], ...layout.ATLAS_SIZE, layout.VIEW_RESOLUTION);
+  const flat = new Set(shell.flatMap(({ points }) => points));
+  mesh.shell = [];
+  for (let i = 0; i < mesh.positions.length; i += 3) mesh.shell.push(0);
+  let vertex = 0;
+  for (const chart of mesh.order) {
+    for (const point of chart.points) mesh.shell[vertex++] = flat.has(point) ? 1 : 0;
+  }
+  delete mesh.order;
+  return mesh;
+}
+
+/**
+ * Formato do arquivo: nº de vértices e de índices (2 x Uint32); depois, por vértice,
+ * x, y e profundidade (Int16, em 1/16) e u, v (Uint16); por fim os índices (Uint16).
+ */
+function encodeMesh({ positions, uvs, indices }) {
+  const count = positions.length / 3;
+  if (count > 65535) throw new Error('Malha grande demais para índices de 16 bits');
+  const edge = layout.AISLE + layout.FLOOR_LIP;
+  const file = Buffer.alloc(8 + count * 10 + indices.length * 2);
+  file.writeUInt32LE(count, 0);
+  file.writeUInt32LE(indices.length, 4);
+  for (let i = 0; i < count; i++) {
+    const at = 8 + i * 10;
+    file.writeInt16LE(Math.round(positions[i * 3] * 16), at);
+    file.writeInt16LE(Math.round(positions[i * 3 + 1] * 16), at + 2);
+    file.writeInt16LE(Math.round((edge - positions[i * 3 + 2]) * 16), at + 4);
+    file.writeUInt16LE(Math.round(uvs[i * 2] * 65535), at + 6);
+    file.writeUInt16LE(Math.round(uvs[i * 2 + 1] * 65535), at + 8);
+  }
+  indices.forEach((v, i) => file.writeUInt16LE(v, 8 + count * 10 + i * 2));
+  return file;
+}
