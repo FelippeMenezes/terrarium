@@ -3,7 +3,7 @@
 // Cada pose diz onde ficam quadril, pés e mãos; joelhos e cotovelos são calculados.
 
 import type { HairStyle, Personality } from '../sim/types.ts';
-import { BEDS } from '../sim/map.ts';
+import { BEDS } from '../sim/furniture.ts';
 import {
   CHARACTER_SCALE, CLIPS, LIE_ROLL, LIE_SHIFT, lieFall, lieSeat, lieSwing, smooth, STANCE, STEP_REACH,
   type Clip,

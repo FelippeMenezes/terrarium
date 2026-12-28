@@ -53,11 +53,14 @@ export interface Resident {
   lane: number;
   /** Já saiu do lugar da atividade anterior e está na faixa de travessia. */
   onLane: boolean;
-  /** Elevador escolhido para esta viagem. */
-  elevatorX: number;
+  /** Viagens de elevador que faltam até o destino. */
+  route: Stop[];
   state: 'moving' | 'doing';
   /** Segundos que faltam para terminar a atividade atual. */
   remaining: number;
 }
+
+/** Uma viagem de elevador: em qual entrar e em que andar sair. */
+export interface Stop { x: number; floor: number }
 
 export type NewResident = Pick<Resident, 'name' | 'personality' | 'look'>;

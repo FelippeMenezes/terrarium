@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { depthRange, DOOR_DEPTH, ELEVATORS, FLOORS, ROOM_WIDTH, ROOMS, WALL_WIDTH, WORLD_WIDTH } from './map';
+import { Layout, readPlan, START_PLAN } from './layout';
+import { DOOR_DEPTH, FLOORS, WALL_WIDTH, WORLD_WIDTH } from './map';
 import type { NewResident } from './types';
 import { MAX_RESIDENTS, NEED_OF, World } from './World';
 
@@ -8,6 +9,8 @@ const someone: NewResident = {
   personality: 'lazy',
   look: { skin: '#fff', hair: '#000', hairStyle: 'short', shirt: '#f00' },
 };
+
+const { rooms: ROOMS } = new Layout(START_PLAN);
 
 function run(world: World, steps: number) {
   for (let i = 0; i < steps; i++) world.step();
@@ -42,9 +45,7 @@ describe('World', () => {
     const resident = world.add(someone)!;
     while (resident.state === 'moving') world.step();
 
-    const room = ROOMS.find(({ floor, left }) =>
-      floor === resident.floor && resident.x >= left && resident.x <= left + ROOM_WIDTH);
-    expect(room?.activity).toBe(resident.activity);
+    expect(world.layout.roomAt(resident.x, resident.floor)?.activity).toBe(resident.activity);
     const need = NEED_OF[resident.activity];
     resident.needs[need] = 20;
     run(world, 10);
@@ -60,7 +61,7 @@ describe('World', () => {
       for (const { floor, previousFloor, x } of world.residents) {
         if (floor === previousFloor) continue;
         rides++;
-        expect(ELEVATORS).toContain(x);
+        expect(world.layout.elevatorAt(x, Math.round(floor))?.x).toBe(x);
       }
     }
     expect(rides).toBeGreaterThan(0);
@@ -77,7 +78,7 @@ describe('World', () => {
           expect(depth).toBe(DOOR_DEPTH);
           continue;
         }
-        const [nearest, limit] = depthRange(x, floor);
+        const [nearest, limit] = world.layout.depthRange(x, floor);
         expect(depth).toBeGreaterThanOrEqual(nearest);
         expect(depth).toBeLessThanOrEqual(limit);
         deepest = Math.max(deepest, depth);
@@ -94,7 +95,7 @@ describe('World', () => {
       world.step();
       for (const { x, previousX, floor, depth } of world.residents) {
         const inWall = ROOMS.some((room) => room.floor === floor
-          && [room.left, room.left + ROOM_WIDTH - WALL_WIDTH].some((from) => x >= from && x <= from + WALL_WIDTH));
+          && [room.left, room.left + room.width - WALL_WIDTH].some((from) => x >= from && x <= from + WALL_WIDTH));
         if (!inWall || x === previousX) continue;
         crossings++;
         expect(depth).toBe(DOOR_DEPTH);
@@ -125,14 +126,17 @@ describe('World', () => {
     expect(sleepers).toBeGreaterThan(0);
   });
 
-  it('a mesa da cozinha limita a profundidade, e a parede afunila o caminho até a porta', () => {
-    const { left, floor } = ROOMS.find(({ activity }) => activity === 'eat')!;
-    const middle = left + ROOM_WIDTH / 2;
-    expect(depthRange(middle - 30, floor)[1]).toBeLessThan(100);
-    expect(depthRange(middle - 220, floor)[1]).toBeGreaterThan(120);
-    expect(depthRange(middle, floor)[0]).toBe(0);
-    expect(depthRange(left + WALL_WIDTH, floor)).toEqual([DOOR_DEPTH, DOOR_DEPTH]);
-    for (const x of ELEVATORS) expect(depthRange(x, floor)).toEqual([DOOR_DEPTH, DOOR_DEPTH]);
+  it('troca de elevador quando um só não chega ao destino', () => {
+    // O primeiro elevador só vai do andar 0 ao 1, e o segundo, do 1 ao 2.
+    const layout = new Layout(readPlan(['s|', 'p|s|', '....e|']));
+    const world = new World(2, layout);
+    for (let i = 0; i < 10; i++) world.add(someone);
+    const visited = new Set<number>();
+    for (let i = 0; i < 6000; i++) {
+      world.step();
+      for (const { state, floor } of world.residents) if (state === 'doing') visited.add(floor);
+    }
+    expect([...visited].sort()).toEqual([0, 1, 2]);
   });
 
   it('recusa Reds quando o aquário está cheio', () => {

@@ -1,5 +1,7 @@
 import { chooseActivity } from './chooseActivity';
-import { BEDS, bestElevator, depthRange, DOOR_DEPTH, ROOM_WIDTH, ROOMS, type Room } from './map';
+import { DORMITORY } from './furniture';
+import { FLOOR_COST, Layout, type Room, START_PLAN } from './layout';
+import { DOOR_DEPTH } from './map';
 import { createRandom } from './random';
 import type { Activity, Needs, NewResident, Resident } from './types';
 
@@ -7,8 +9,8 @@ export const MAX_RESIDENTS = 200;
 /** A simulação anda em passos fixos de 0,1 s, seja qual for o FPS da tela. */
 export const STEP_SECONDS = 0.1;
 
-/** Longe da parede o bastante para caber qualquer profundidade de tapete. */
-const WALL_MARGIN = 145;
+/** Distância mínima da borda da sala onde alguém para. */
+const WALL_MARGIN = 75;
 const WALK_SPEED = 60; // unidades por segundo
 const ELEVATOR_SPEED = 0.9; // andares por segundo
 
@@ -29,8 +31,6 @@ export const NEED_OF: Record<Activity, keyof Needs> = {
 
 /** O Red escolhe entre as salas mais próximas, para não lotar sempre a mesma. */
 const NEARBY_ROOMS = 4;
-/** Quanto um andar pesa na distância, comparado a andar na horizontal. */
-const FLOOR_COST = 160;
 
 const DECAY_PER_SECOND: Needs = { food: 0.45, energy: 0.3, fun: 0.4 };
 const RECOVERY_PER_SECOND = 9;
@@ -51,7 +51,7 @@ export class World {
   private readonly random: () => number;
   private nextId = 1;
 
-  constructor(seed: number) {
+  constructor(seed: number, readonly layout = new Layout(START_PLAN)) {
     this.random = createRandom(seed);
   }
 
@@ -59,9 +59,11 @@ export class World {
   add(data: NewResident): Resident | null {
     if (this.residents.length >= MAX_RESIDENTS) return null;
 
-    const room = ROOMS[Math.floor(this.random() * ROOMS.length)]!;
+    const { rooms } = this.layout;
+    const room = rooms[Math.floor(this.random() * rooms.length)]!;
     const x = this.randomX(room);
     const { floor } = room;
+    const [depth] = this.layout.depthRange(x, floor);
     const resident: Resident = {
       ...data,
       id: this.nextId++,
@@ -70,8 +72,8 @@ export class World {
       floor,
       previousX: x,
       previousFloor: floor,
-      depth: 0,
-      previousDepth: 0,
+      depth,
+      previousDepth: depth,
       walked: 0,
       previousWalked: 0,
       hasBed: false,
@@ -84,7 +86,7 @@ export class World {
       targetDepth: 0,
       lane: 0,
       onLane: true,
-      elevatorX: x,
+      route: [],
       state: 'moving',
       remaining: 0,
     };
@@ -125,13 +127,12 @@ export class World {
       resident.leavingBed = resident.inBed > 0;
       return;
     }
-    if (resident.floor !== resident.targetFloor) {
-      if (resident.x !== resident.elevatorX) {
-        this.walk(resident, resident.elevatorX, DOOR_DEPTH);
-      } else {
-        const rise = ELEVATOR_SPEED * STEP_SECONDS;
-        resident.floor = approach(resident.floor, resident.targetFloor, rise);
-      }
+    const { route } = resident;
+    if (route[0]?.floor === resident.floor) route.shift();
+    const stop = route[0];
+    if (stop) {
+      if (resident.x !== stop.x) this.walk(resident, stop.x, DOOR_DEPTH);
+      else resident.floor = approach(resident.floor, stop.floor, ELEVATOR_SPEED * STEP_SECONDS);
       return;
     }
 
@@ -153,18 +154,19 @@ export class World {
   private walk(resident: Resident, x: number, finalDepth: number): void {
     const stride = WALK_SPEED * STEP_SECONDS;
     const { x: fromX, depth: fromDepth, floor } = resident;
+    const { layout } = this;
 
     if (!resident.onLane) {
-      const lane = within(resident.lane, depthRange(fromX, floor));
+      const lane = within(resident.lane, layout.depthRange(fromX, floor));
       resident.depth = approach(fromDepth, lane, stride);
       resident.onLane = resident.depth === lane;
     } else if (fromX !== x) {
-      const next = within(resident.lane, depthRange(approach(fromX, x, stride), floor));
+      const next = within(resident.lane, layout.depthRange(approach(fromX, x, stride), floor));
       // Na diagonal, anda menos de lado, para não acelerar.
       const step = next === fromDepth ? stride : stride * Math.SQRT1_2;
       resident.x = approach(fromX, x, step);
       resident.depth = within(
-        approach(fromDepth, resident.lane, step), depthRange(resident.x, floor),
+        approach(fromDepth, resident.lane, step), layout.depthRange(resident.x, floor),
       );
     } else {
       resident.depth = approach(fromDepth, finalDepth, stride);
@@ -186,39 +188,45 @@ export class World {
     }
     resident.activity = chooseActivity(resident, { crowd, random: this.random });
     const room = this.pickRoom(resident);
+    // Se a planta não tem a sala que ele queria, faz o que a mais próxima oferece.
+    resident.activity = room.activity;
     resident.leavingBed = resident.inBed > 0;
     const bed = room.activity === 'sleep' ? this.freeBed(room, resident) : null;
     resident.hasBed = bed !== null;
     resident.targetX = bed ?? this.randomX(room);
     resident.targetFloor = room.floor;
-    const [, deepest] = depthRange(resident.targetX, room.floor);
-    const [from, to] = room.activity === 'sleep' ? [RUG.from, RUG.to] : [LANES.from, deepest];
+    const [nearest, deepest] = this.layout.depthRange(resident.targetX, room.floor);
+    const [from, to] = room.activity === 'sleep'
+      ? [RUG.from, RUG.to] : [Math.max(LANES.from, nearest), deepest];
     resident.targetDepth = bed === null ? from + this.random() * (to - from) : deepest;
     resident.lane = LANES.from + this.random() * (LANES.to - LANES.from);
     resident.onLane = false;
-    resident.elevatorX = bestElevator(resident.x, resident.targetX);
+    resident.route = this.layout.route(resident, { x: resident.targetX, floor: room.floor }) ?? [];
     resident.state = 'moving';
   }
 
   private pickRoom({ x, floor, activity }: Resident): Room {
     const distance = (room: Room) =>
-      Math.abs(room.left + ROOM_WIDTH / 2 - x) + Math.abs(room.floor - floor) * FLOOR_COST;
-    const nearby = ROOMS.filter((room) => room.activity === activity)
-      .sort((a, b) => distance(a) - distance(b))
-      .slice(0, NEARBY_ROOMS);
+      Math.abs(room.left + room.width / 2 - x) + Math.abs(room.floor - floor) * FLOOR_COST;
+    const { layout } = this;
+    const reachable = layout.rooms
+      .filter((room) => layout.reachable({ x, floor }, { x: room.left, floor: room.floor }))
+      .sort((a, b) => distance(a) - distance(b));
+    const wanted = reachable.filter((room) => room.activity === activity);
+    const nearby = wanted.length ? wanted.slice(0, NEARBY_ROOMS) : reachable.slice(0, 1);
     return nearby[Math.floor(this.random() * nearby.length)]!;
   }
 
   /** Posição de uma cama que ninguém ocupa nem reservou, ou null se não houver. */
   private freeBed(room: Room, sleeper: Resident): number | null {
-    const free = BEDS.x.map((x) => room.left + ROOM_WIDTH / 2 + x).filter((x) =>
+    const free = DORMITORY[room.modules].beds.map((x) => room.left + room.width / 2 + x).filter((x) =>
       !this.residents.some((other) => other !== sleeper && other.hasBed
         && other.targetFloor === room.floor && other.targetX === x));
     return free[Math.floor(this.random() * free.length)] ?? null;
   }
 
   private randomX(room: Room): number {
-    return room.left + WALL_MARGIN + this.random() * (ROOM_WIDTH - WALL_MARGIN * 2);
+    return room.left + WALL_MARGIN + this.random() * (room.width - WALL_MARGIN * 2);
   }
 
   private randomNeed(): number {

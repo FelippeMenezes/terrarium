@@ -1,25 +1,25 @@
-import { ELEVATORS, FLOORS, ROOMS, ROOMS_PER_FLOOR } from '../sim/map';
+import type { Door, Layout } from '../sim/layout';
 import type { Activity } from '../sim/types';
 import { type Color, COLOR_FRAGMENT, hex } from './ColorMesh';
-import type { ElevatorDoors } from './ElevatorDoors';
+import type { Doors } from './Doors';
 import {
   createBuffer, createProgram, PROJECT, useAttributes, useProgram, type Program, type View,
 } from './gl';
 import {
-  DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLOOR_HEIGHT, floorY, MAP_WIDTH, ROOM_INNER, SHAFT_WIDTH, WALL_WIDTH,
+  DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLOOR_HEIGHT, FLOOR_LIP, floorY, ROOM_INNER, SHAFT_WIDTH, WALL_WIDTH,
 } from './rooms';
 
 // Paredes entre as salas e o vão do elevador, com as portas de correr. O lado da parede
 // virado para a sala faz parte da malha da sala (tools/bake); aqui fica o resto.
 //
-// Há um molde só, o da parede à direita do vão. A da esquerda é ele espelhado.
-// Os pontos são: distância até o meio do vão, altura a partir do piso e profundidade.
+// Há um molde só, o da parede esquerda de uma sala. A direita é ele espelhado.
+// Os pontos são: distância até o meio do vão do elevador (existindo ou não), altura a partir do piso e profundidade.
 
 const VERTEX = `
   attribute vec3 aPoint;
   attribute float aSlide;  // quanto recua com a porta aberta
   attribute vec4 aColor;   // opacidade 0 = luz própria, que não recebe o tom da sala
-  uniform vec3 uPlace;     // meio do vão, altura do piso e lado (-1 ou 1)
+  uniform vec3 uPlace;     // meio do vão, altura do piso e espelhamento (-1 ou 1)
   uniform float uOpen;
   uniform vec3 uTint;
   varying vec4 vColor;
@@ -38,6 +38,8 @@ const OUTER = INNER + WALL_WIDTH;
 const NEAR = DOOR_DEPTH - DOOR_HALF;
 const FAR = DOOR_DEPTH + DOOR_HALF;
 const TOP = ROOM_INNER.height;
+/** Parte de baixo da laje, a partir do piso. */
+const SLAB = TOP - FLOOR_HEIGHT;
 /** Fundo do vão, logo atrás do cano. */
 const BACK = DOOR_DEPTH + 60;
 /** A folha corre para dentro da parede e deixa só uma beirada. */
@@ -50,18 +52,6 @@ const TINT: Record<Activity, Color> = {
 type Point = [x: number, height: number, depth: number];
 interface Part { first: number; count: number }
 
-/** Uma parede: de que vão, de que lado dele, e a coluna da sala que ela fecha. */
-interface Wall { center: number; side: -1 | 1; column: number; elevator: number | null }
-const WALLS: Wall[] = [
-  // Nas pontas do aquário não há sala do outro lado: a porta fica trancada.
-  { center: -INNER, side: 1, column: 0, elevator: null },
-  ...ELEVATORS.flatMap((center, elevator): Wall[] => [
-    { center, side: -1, column: elevator, elevator },
-    { center, side: 1, column: elevator + 1, elevator },
-  ]),
-  { center: MAP_WIDTH + INNER, side: -1, column: ROOMS_PER_FLOOR - 1, elevator: null },
-];
-
 export class Walls3D {
   private readonly program: Program;
   private readonly vertices: WebGLBuffer;
@@ -69,16 +59,18 @@ export class Walls3D {
   private readonly points: number[] = [];
   private readonly colors: number[] = [];
   private readonly triangles: number[] = [];
-  private readonly wall: Part;
+  /** Metade do vão do elevador. */
+  private readonly niche: Part;
+  private readonly door: Part;
   private readonly lamps: Record<'free' | 'locked', Part>;
   /** O que a malha da sala já desenha, para refazer só a profundidade. */
   private readonly shell: Part;
 
-  constructor(private readonly gl: WebGLRenderingContext, private readonly doors: ElevatorDoors) {
-    this.wall = this.part(() => {
-      this.addNiche();
-      this.addDoor();
-    });
+  constructor(
+    private readonly gl: WebGLRenderingContext, private readonly layout: Layout, private readonly doors: Doors,
+  ) {
+    this.niche = this.part(() => this.addNiche());
+    this.door = this.part(() => this.addDoor());
     this.lamps = {
       free: this.part(() => this.addLamp(hex('#7dff8a'))),
       locked: this.part(() => this.addLamp(hex('#ff4a38'))),
@@ -99,9 +91,10 @@ export class Walls3D {
   }
 
   draw(view: View): void {
-    this.each(view, ({ elevator }) => {
-      this.drawPart(this.wall);
-      this.drawPart(elevator === null ? this.lamps.locked : this.lamps.free);
+    this.each(view, ({ leadsTo }) => {
+      if (leadsTo === 'elevator') this.drawPart(this.niche);
+      this.drawPart(this.door);
+      this.drawPart(leadsTo ? this.lamps.free : this.lamps.locked);
     });
   }
 
@@ -116,7 +109,7 @@ export class Walls3D {
     gl.colorMask(true, true, true, true);
   }
 
-  private each(view: View, draw: (wall: Wall) => void): void {
+  private each(view: View, draw: (door: Door) => void): void {
     const { gl, program: { uniforms } } = this;
     useProgram(gl, this.program, view);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vertices);
@@ -124,19 +117,17 @@ export class Walls3D {
     useAttributes(gl, STRIDE, [
       [3, gl.FLOAT, false, 0], [1, gl.FLOAT, false, 12], [4, gl.UNSIGNED_BYTE, true, 16],
     ]);
-    const first = Math.max(0, Math.floor((view.y - view.height / 2) / FLOOR_HEIGHT));
-    const last = Math.min(FLOORS - 1, Math.floor((view.y + view.height / 2) / FLOOR_HEIGHT));
-    for (const wall of WALLS) {
-      const { center, side, column, elevator } = wall;
-      if (Math.abs(center - view.x) > view.width / 2 + SHAFT_WIDTH * 1.5) continue;
-      for (let floor = first; floor <= last; floor++) {
-        const open = elevator === null ? 0 : this.doors.openness(elevator, floor, side < 0 ? 0 : 1);
-        gl.uniform3f(uniforms.uPlace!, center, floorY(floor), side);
-        gl.uniform1f(uniforms.uOpen!, open);
-        gl.uniform3f(uniforms.uTint!, ...TINT[ROOMS[floor * ROOMS_PER_FLOOR + column]!.activity]);
-        draw(wall);
-      }
-    }
+    this.layout.doors.forEach((door, index) => {
+      const { room, side, x, floor } = door;
+      if (Math.abs(x - view.x) > view.width / 2 + SHAFT_WIDTH * 1.5) return;
+      if (Math.abs((floor + 0.5) * FLOOR_HEIGHT - view.y) > (view.height + FLOOR_HEIGHT) / 2) return;
+      // O molde é o da parede esquerda de uma sala; a direita é ele espelhado.
+      const mirror = side ? -1 : 1;
+      gl.uniform3f(uniforms.uPlace!, x - mirror * (INNER + WALL_WIDTH / 2), floorY(floor), mirror);
+      gl.uniform1f(uniforms.uOpen!, this.doors.openness(index));
+      gl.uniform3f(uniforms.uTint!, ...TINT[room.activity]);
+      draw(door);
+    });
   }
 
   private drawPart({ first, count }: Part): void {
@@ -179,6 +170,12 @@ export class Walls3D {
     face(NEAR, FAR, DOOR_HEIGHT);
     face(FAR, BACK, 0);
     this.quad([[0, 0, BACK], [INNER, 0, BACK], [INNER, TOP, BACK], [0, TOP, BACK]], plaster, 0.22);
+    // Piso, teto e a borda da laje, onde o vidro se apoia
+    const wood = hex('#8a6748');
+    const edge = -FLOOR_LIP;
+    this.quad([[0, 0, edge], [INNER, 0, edge], [INNER, 0, BACK], [0, 0, BACK]], wood, [0.95, 0.95, 0.3, 0.3]);
+    this.quad([[0, TOP, edge], [INNER, TOP, edge], [INNER, TOP, BACK], [0, TOP, BACK]], wood, [0.5, 0.5, 0.15, 0.15]);
+    this.quad([[0, SLAB, edge], [INNER, SLAB, edge], [INNER, 0, edge], [0, 0, edge]], wood, 0.7);
   }
 
   private addDoor(): void {
@@ -214,11 +211,11 @@ export class Walls3D {
     this.side(OUTER, NEAR, FAR, DOOR_HEIGHT, TOP, none);
     this.side(OUTER, FAR, ROOM_INNER.depth, 0, TOP, none);
     this.quad([[INNER, 0, 0], [OUTER, 0, 0], [OUTER, TOP, 0], [INNER, TOP, 0]], none);
-    // A laje: em cima, embaixo e a borda da frente
-    const slab = TOP - FLOOR_HEIGHT;
-    for (const height of [0, slab]) {
-      this.quad([[0, height, slab], [OUTER, height, slab], [OUTER, height, BACK], [0, height, BACK]], none);
+    // A laje: em cima, embaixo e a frente do vidro, para a borda de madeira não cobri-lo
+    const edge = -FLOOR_LIP - 2;
+    for (const height of [0, SLAB]) {
+      this.quad([[0, height, edge], [OUTER, height, edge], [OUTER, height, BACK], [0, height, BACK]], none);
     }
-    this.quad([[0, slab, slab], [OUTER, slab, slab], [OUTER, 0, slab], [0, 0, slab]], none);
+    this.quad([[0, SLAB, edge], [OUTER, SLAB, edge], [OUTER, 0, edge], [0, 0, edge]], none);
   }
 }

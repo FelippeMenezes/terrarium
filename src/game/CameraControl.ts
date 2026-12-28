@@ -1,6 +1,5 @@
 import Phaser from 'phaser';
-import { session } from '../session';
-import { ELEVATORS } from '../sim/map';
+import { session, world } from '../session';
 import { FLOOR_HEIGHT, GRAVEL_HEIGHT, MAP_HEIGHT, MAP_WIDTH } from './rooms';
 
 /** Quanto da parede da casa aparece em volta do aquário. */
@@ -9,7 +8,7 @@ const FULL_HEIGHT = MAP_HEIGHT + GRAVEL_HEIGHT;
 const MAX_ZOOM = 1.7;
 /** Distância da câmera, em alturas de tela. Quanto menor, mais forte a perspectiva. */
 const DISTANCE = 1.4;
-const START_FLOORS = 3.15;
+const START_FLOORS = 2.82;
 /** Movimento, em pixels, a partir do qual um clique vira arraste. */
 const DRAG_THRESHOLD = 6;
 
@@ -22,7 +21,7 @@ export class CameraControl {
   dragged = false;
 
   private readonly camera: Phaser.Cameras.Scene2D.Camera;
-  private readonly center = { x: ELEVATORS[0]!, y: FLOOR_HEIGHT * 1.6 };
+  private readonly center = { x: world.layout.elevators[0]?.x ?? MAP_WIDTH / 2, y: FLOOR_HEIGHT * 1.6 };
   zoom: number;
   private targetZoom: number;
   /** Ponto da tela que deve ficar parado durante o zoom. */

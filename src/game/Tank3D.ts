@@ -1,4 +1,5 @@
-import { ELEVATORS, FLOORS } from '../sim/map';
+import type { Layout } from '../sim/layout';
+import { FLOORS, MODULE_WIDTH } from '../sim/map';
 import { createRandom } from '../sim/random';
 import { type Color, ColorMesh, hex, type Placement } from './ColorMesh';
 import type { View } from './gl';
@@ -45,11 +46,15 @@ export class Tank3D {
   private readonly frame: ColorMesh;
   private readonly gravel: ColorMesh;
   private readonly glass: ColorMesh;
+  private readonly joint: ColorMesh;
+  private readonly shine: ColorMesh;
 
-  constructor(private readonly gl: WebGLRenderingContext) {
+  constructor(private readonly gl: WebGLRenderingContext, private readonly layout: Layout) {
     this.frame = buildFrame(gl);
     this.gravel = buildGravel(gl);
     this.glass = buildGlass(gl);
+    this.joint = buildJoint(gl);
+    this.shine = buildShine(gl);
   }
 
   drawFrame(view: View): void {
@@ -61,70 +66,98 @@ export class Tank3D {
     if (view.y + view.height / 2 > MAP_HEIGHT - 40) this.gravel.draw(view);
   }
 
-  /** Placas de vidro entre os andares: uma malha só, repetida. */
+  /** Placas de vidro entre os andares, com a emenda em cada elevador e os reflexos nas salas. */
   drawGlass(view: View): void {
-    const { gl } = this;
+    const { gl, layout } = this;
     const first = Math.max(0, Math.floor((view.y - view.height / 2) / FLOOR_HEIGHT) - 1);
     const last = Math.min(FLOORS - 1, Math.floor((view.y + view.height / 2) / FLOOR_HEIGHT));
-    const places: Placement[] = [];
-    for (let floor = first; floor <= last; floor++) places.push({ x: 0, y: floorY(floor) + LIP });
+    const seen = (left: number, floor: number, width: number) => floor >= first && floor <= last
+      && left < view.x + view.width / 2 + 30 && left + width > view.x - view.width / 2 - 30;
+    const at = (x: number, floor: number): Placement => ({ x, y: floorY(floor) + LIP });
+
+    const plates: Placement[] = [];
+    for (let floor = first; floor <= last; floor++) plates.push(at(0, floor));
+    const joints = layout.elevators.filter(({ x, floor }) => seen(x - 9, floor, 18)).map(({ x, floor }) => at(x, floor));
+    const shines: Placement[] = [];
+    for (const { left, width, modules, floor } of layout.rooms) {
+      if (!seen(left, floor, width)) continue;
+      for (let i = 0; i < modules; i++) {
+        // Muda de lugar de uma sala para outra, para a repetição não saltar aos olhos.
+        const shift = ((floor * 5 + i * 3 + left / MODULE_WIDTH) % 4) * 45;
+        shines.push(at(left + i * MODULE_WIDTH + 40 + shift, floor));
+      }
+    }
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    this.glass.draw(view, places);
+    this.glass.draw(view, plates);
+    this.joint.draw(view, joints);
+    this.shine.draw(view, shines);
     gl.disable(gl.BLEND);
   }
 }
 
-/** As placas de um andar: o degradê de um vidro grosso visto de lado, com reflexos inclinados. */
-function buildGlass(gl: WebGLRenderingContext): ColorMesh {
-  const points: number[] = [];
-  const colors: number[] = [];
-  const indices: number[] = [];
-  const depth = -FLOOR_LIP - 0.5;
-  const row = (y: number, corners: [x: number, alpha: number][], color: Color, lift: number) => {
+/** Faixas horizontais de cor, na frente da laje. */
+class GlassPart {
+  private readonly points: number[] = [];
+  private readonly colors: number[] = [];
+  private readonly indices: number[] = [];
+
+  /** `lift`: quanto fica à frente do vidro. */
+  row(y: number, corners: [x: number, alpha: number][], color: Color, lift: number): void {
     for (const [x, alpha] of corners) {
-      points.push(x, y, depth - lift);
-      colors.push(...color, alpha * 255);
+      this.points.push(x, y, -FLOOR_LIP - 0.5 - lift);
+      this.colors.push(...color, alpha * 255);
     }
-  };
+  }
+
   /** Liga as duas últimas linhas, de `count` pontos cada. */
-  const join = (count: number) => {
-    const at = points.length / 3 - count * 2;
+  join(count: number): void {
+    const at = this.points.length / 3 - count * 2;
     for (let i = 0; i < count - 1; i++) {
-      indices.push(at + i, at + i + 1, at + count + i + 1, at + i, at + count + i + 1, at + count + i);
+      this.indices.push(at + i, at + i + 1, at + count + i + 1, at + i, at + count + i + 1, at + count + i);
     }
-  };
+  }
+
+  build(gl: WebGLRenderingContext): ColorMesh {
+    return new ColorMesh(gl, this.points, this.colors, this.indices);
+  }
+}
+
+/** O degradê de um vidro grosso visto de lado. */
+function buildGlass(gl: WebGLRenderingContext): ColorMesh {
+  const part = new GlassPart();
   GLASS.forEach(([at, color], i) => {
-    row(at * GLASS_HEIGHT, [[0, 1], [MAP_WIDTH, 1]], hex(color), 0);
-    if (i > 0) join(2);
+    part.row(at * GLASS_HEIGHT, [[0, 1], [MAP_WIDTH, 1]], hex(color), 0);
+    if (i > 0) part.join(2);
   });
+  return part.build(gl);
+}
 
-  for (const center of ELEVATORS) {
-    for (const [from, to, top, bottom] of JOINT) {
-      for (const side of [-1, 1]) {
-        const edges: [number, number][] = [[center + side * from, 1], [center + side * to, 1]];
-        row(0, edges, hex(top), 0.3);
-        row(GLASS_HEIGHT, edges, hex(bottom), 0.3);
-        join(2);
-      }
+function buildJoint(gl: WebGLRenderingContext): ColorMesh {
+  const part = new GlassPart();
+  for (const [from, to, top, bottom] of JOINT) {
+    for (const side of [-1, 1]) {
+      const edges: [number, number][] = [[side * from, 1], [side * to, 1]];
+      part.row(0, edges, hex(top), 0.3);
+      part.row(GLASS_HEIGHT, edges, hex(bottom), 0.3);
+      part.join(2);
     }
   }
+  return part.build(gl);
+}
 
-  const random = createRandom(3);
+/** Reflexo inclinado: um largo e, ao lado, um fino. */
+function buildShine(gl: WebGLRenderingContext): ColorMesh {
+  const part = new GlassPart();
   const white: Color = [255, 255, 255];
-  for (let x = 60; x < MAP_WIDTH - 160; x += 130 + random() * 170) {
-    // Nenhum reflexo atravessa uma emenda.
-    if (ELEVATORS.some((center) => x < center + 12 && x + 120 > center - 12)) continue;
-    // Um reflexo largo e, ao lado, um fino
-    for (const [from, width, alpha] of [[x, 26 + random() * 22, 0.34], [x + 62, 9, 0.24]] as const) {
-      for (const [y, slant] of [[2, GLASS_HEIGHT], [GLASS_HEIGHT - 2, 0]] as const) {
-        const left = from + slant;
-        row(y, [[left, 0], [left + 3, alpha], [left + width - 3, alpha * 0.6], [left + width, 0]], white, 0.5);
-      }
-      join(4);
+  for (const [from, width, alpha] of [[0, 36, 0.34], [60, 9, 0.24]] as const) {
+    for (const [y, slant] of [[2, GLASS_HEIGHT], [GLASS_HEIGHT - 2, 0]] as const) {
+      const left = from + slant;
+      part.row(y, [[left, 0], [left + 3, alpha], [left + width - 3, alpha * 0.6], [left + width, 0]], white, 0.5);
     }
+    part.join(4);
   }
-  return new ColorMesh(gl, points, colors, indices);
+  return part.build(gl);
 }
 
 function buildFrame(gl: WebGLRenderingContext): ColorMesh {

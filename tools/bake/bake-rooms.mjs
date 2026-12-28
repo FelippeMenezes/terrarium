@@ -1,9 +1,12 @@
 // Gera o cenário em public/rooms: a malha 3D e a textura de cada sala, uma foto de cada
 // sala para PCs sem placa de vídeo, e as peças avulsas (cano e cascalho, só para PCs sem placa de vídeo).
 // Uso: npm run bake:rooms           (tudo)
-//      npm run bake:rooms -- eat    (só os nomes que começam assim)
+//      npm run bake:rooms -- eat      (só os nomes que começam assim: eat-1, eat-1-flat, eat-2...)
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import * as layout from '../../src/game/rooms.ts';
+import { lightingOf } from '../../src/game/roomLights.ts';
+import { DORMITORY, KITCHEN, PARTY } from '../../src/sim/furniture.ts';
+import { MODULE_WIDTH } from '../../src/sim/map.ts';
 import { cutCharts, extractSurface, flatten, normalOf, simplify, unwrap } from './mesh.js';
 import { openBrowser, requireGpu } from './browser.mjs';
 
@@ -52,9 +55,16 @@ try {
     );
     const photoBuffer = gl.getParameter(gl.FRAMEBUFFER_BINDING);
     const at = (name) => gl.getUniformLocation(program, name);
-    const setRoom = (piece) => {
+    const setRoom = ({ piece, room }) => {
       gl.uniform1i(at('uPiece'), piece);
-      gl.uniform1f(at('uAisle'), piece < 3 ? l.aisle : 0);
+      gl.uniform1f(at('uAisle'), room ? l.aisle : 0);
+      if (!room) return;
+      gl.uniform1f(at('uHalf'), room.half);
+      gl.uniform1fv(at('uAt'), room.furniture);
+      gl.uniform3fv(at('uAmbient'), room.ambient);
+      gl.uniform3fv(at('uLampAt'), room.lamps.flatMap((lamp) => lamp.at));
+      gl.uniform3fv(at('uLampTint'), room.lamps.flatMap((lamp) => lamp.tint));
+      gl.uniform1fv(at('uLampReach'), room.lamps.map((lamp) => lamp.reach));
     };
     const toBase64 = (array) => new Uint8Array(array.buffer).toBase64();
     const target = (format, width, height) => {
@@ -68,10 +78,10 @@ try {
     };
 
     /** Amostra a distância até os móveis em uma grade 3D. */
-    window.sampleField = async (piece, [nx, ny, nz], origin, cell) => {
+    window.sampleField = async (scene, [nx, ny, nz], origin, cell) => {
       if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('A placa não grava em ponto flutuante');
       target(gl.R32F, nx, ny);
-      setRoom(piece);
+      setRoom(scene);
       gl.uniform1i(at('uMode'), 1);
       gl.uniform3f(at('uOrigin'), ...origin);
       gl.uniform1f(at('uCell'), cell);
@@ -87,9 +97,9 @@ try {
     };
 
     /** Desenha a malha aberta, como um molde de roupa, já com a luz de cada ponto. */
-    window.bakeTexture = async (piece, { positions, normals, uvs, shell, indices }, width, height) => {
+    window.bakeTexture = async (scene, { positions, normals, uvs, shell, indices }, width, height) => {
       target(gl.RGBA8, width, height);
-      setRoom(piece);
+      setRoom(scene);
       gl.uniform1i(at('uMode'), 2);
       gl.bindVertexArray(gl.createVertexArray());
       [[positions, 3], [normals, 3], [uvs, 2], [shell, 1]].forEach(([data, size], location) => {
@@ -148,13 +158,13 @@ try {
     gl.uniform1f(at('uScale'), l.scale);
     window.retries = 0;
 
-    window.shoot = async ({ piece, size, eye }) => {
+    window.shoot = async ({ size, eye, ...scene }) => {
       const [width, height] = size.map((side) => Math.round(side * l.scale));
       gl.uniform2f(at('uSize'), ...size);
       gl.bindFramebuffer(gl.FRAMEBUFFER, photoBuffer);
       gl.viewport(0, 0, tile, tile);
       gl.uniform1i(at('uMode'), 0);
-      setRoom(piece);
+      setRoom(scene);
       gl.uniform2f(at('uEye'), ...eye);
       const target = new OffscreenCanvas(width, height);
       const context = target.getContext('2d');
@@ -191,33 +201,36 @@ try {
   requireGpu(gpu);
 
   await mkdir(output, { recursive: true });
-  const room = [layout.ROOM_WIDTH, layout.FLOOR_HEIGHT];
   const jobs = [
     { name: 'shaft-back', piece: 3, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
     { name: 'shaft-front', piece: 4, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
-    { name: 'gravel', piece: 5, size: [layout.ROOM_WIDTH, layout.GRAVEL_HEIGHT], eye: [0, 128] },
+    { name: 'gravel', piece: 5, size: [3 * MODULE_WIDTH, layout.GRAVEL_HEIGHT], eye: [0, 128] },
   ];
-  const scenes = ['sleep', 'party', 'eat'];
-  scenes.forEach((scene, piece) => {
-    jobs.push({ name: `${scene}-flat`, piece, size: room, eye: [0, layout.FLAT_EYE_Y] });
-  });
+  const scenes = ['sleep', 'party', 'eat'].flatMap((activity, piece) => [1, 2, 3].map((modules) => ({
+    name: `${activity}-${modules}`, modules, piece, room: roomOf(activity, modules),
+  })));
+  for (const { name, modules, piece, room } of scenes) {
+    const size = [modules * MODULE_WIDTH, layout.FLOOR_HEIGHT];
+    jobs.push({ name: `${name}-flat`, piece, room, size, eye: [0, layout.FLAT_EYE_Y] });
+  }
   for (const { name, ...job } of jobs) {
     if (only && !name.startsWith(only)) continue;
     const data = Buffer.from(await page.evaluate((j) => window.shoot(j), job), 'base64');
     await writeFile(new URL(`${name}.webp`, output), data);
     console.log(`${name}.webp  ${Math.round(data.length / 1024)} kB`);
   }
-  for (const [piece, scene] of scenes.entries()) {
-    if (only && !scene.startsWith(only)) continue;
+  for (const scene of scenes) {
+    const { name } = scene;
+    if (only && !name.startsWith(only)) continue;
     const started = Date.now();
-    const mesh = await buildMesh(page, piece);
+    const mesh = await buildMesh(page, scene);
     const texture = await page.evaluate(
-      ([p, m, w, h]) => window.bakeTexture(p, m, w, h), [piece, mesh, ...layout.ATLAS_SIZE],
+      ([r, m, w, h]) => window.bakeTexture(r, m, w, h), [scene, mesh, ...layout.ATLAS_SIZE[scene.modules]],
     );
-    await writeFile(new URL(`${scene}.webp`, output), Buffer.from(texture, 'base64'));
+    await writeFile(new URL(`${name}.webp`, output), Buffer.from(texture, 'base64'));
     const file = encodeMesh(mesh);
-    await writeFile(new URL(`${scene}.mesh`, output), file);
-    console.log(`${scene}: ${mesh.indices.length / 3} triângulos, ${Math.round(file.length / 1024)} kB de malha, `
+    await writeFile(new URL(`${name}.mesh`, output), file);
+    console.log(`${name}: ${mesh.indices.length / 3} triângulos, ${Math.round(file.length / 1024)} kB de malha, `
       + `${mesh.density.toFixed(2)} pixels por unidade, ${Math.round((Date.now() - started) / 1000)} s`);
   }
   console.log(`Ladrilhos repetidos: ${await page.evaluate(() => window.retries)}`);
@@ -225,9 +238,42 @@ try {
   await browser.close();
 }
 
+/** O que o shader precisa saber de uma sala. */
+function roomOf(activity, modules) {
+  const { ambient, lamps } = lightingOf(activity, modules);
+  const front = layout.AISLE + layout.FLOOR_LIP;
+  return {
+    half: layout.innerHalf(modules),
+    furniture: furnitureOf(activity, modules),
+    ambient,
+    // No jogo a profundidade cresce para o fundo; no shader, z cresce para a frente.
+    lamps: lamps.map(({ at: [x, y, depth], ...lamp }) => ({ ...lamp, at: [x, y, front - depth] })),
+  };
+}
+
+/** Posições na ordem dos #define de rooms.glsl. O que a sala não tem fica muito longe. */
+function furnitureOf(activity, modules) {
+  const AWAY = 5000;
+  const list = (items, size) => Array.from({ length: size }, (_, i) => items[i] ?? AWAY);
+  const places = () => {
+    if (activity === 'sleep') {
+      const { beds, candles, window, stamps, shelf, picture } = DORMITORY[modules];
+      return [...list(beds, 6), ...list(candles, 2), window, stamps, shelf, picture];
+    }
+    if (activity === 'party') {
+      const { speakers, balls, discs, phone, cup, buttons } = PARTY[modules];
+      return [...list(speakers, 2), ...list(balls, 2), ...list(discs, 2), phone, cup, buttons];
+    }
+    const { fridge, counter, tables, cutlery, plant } = KITCHEN[modules];
+    return [fridge, counter, ...list(tables, 2), cutlery, plant];
+  };
+  return list(places(), 12);
+}
+
 /** Casca (paredes, piso, teto e batentes) mais os móveis simplificados. */
-async function buildMesh(page, piece) {
-  const { halfWidth: W, height: H, depth } = layout.ROOM_INNER;
+async function buildMesh(page, scene) {
+  const { height: H, depth } = layout.ROOM_INNER;
+  const W = layout.innerHalf(scene.modules);
   const front = layout.AISLE;
   const back = front - depth;
   const edge = front + layout.FLOOR_LIP;
@@ -235,18 +281,16 @@ async function buildMesh(page, piece) {
   const top = layout.DOOR_HEIGHT;
   const slab = layout.FLOOR_HEIGHT - H;
   /** Lado de fora da parede. */
-  const P = layout.ROOM_WIDTH / 2;
-  // Piso e teto continuam pelo vão do elevador, até o meio dele.
-  const X = layout.ROOM_WIDTH / 2 + layout.SHAFT_WIDTH / 2;
+  const P = W + layout.WALL_WIDTH;
   const quad = (points, normal, scale) => {
     const turned = normalOf(points, [0, 1, 2]).n.reduce((sum, v, i) => sum + v * normal[i], 0) < 0;
     return flatten(points, turned ? [[0, 2, 1], [0, 3, 2]] : [[0, 1, 2], [0, 2, 3]], normal, scale);
   };
   const shell = [
     quad([[-W, 0, back], [W, 0, back], [W, H, back], [-W, H, back]], [0, 0, 1]),
-    quad([[-X, 0, edge], [X, 0, edge], [X, 0, back], [-X, 0, back]], [0, 1, 0]),
-    quad([[-X, H, edge], [X, H, edge], [X, H, back], [-X, H, back]], [0, -1, 0], 0.7),
-    quad([[-X, -slab, edge], [X, -slab, edge], [X, 0, edge], [-X, 0, edge]], [0, 0, 1]),
+    quad([[-P, 0, edge], [P, 0, edge], [P, 0, back], [-P, 0, back]], [0, 1, 0]),
+    quad([[-P, H, edge], [P, H, edge], [P, H, back], [-P, H, back]], [0, -1, 0], 0.7),
+    quad([[-P, -slab, edge], [P, -slab, edge], [P, 0, edge], [-P, 0, edge]], [0, 0, 1]),
     ...[-1, 1].flatMap((side) => [
       // Em volta do vão da porta: atrás, na frente e em cima
       ...[[back, deep, 0], [near, front, 0], [deep, near, top]].map(([from, to, y]) =>
@@ -259,7 +303,7 @@ async function buildMesh(page, piece) {
   const origin = [-W - 5, -5, back - 5];
   const size = [2 * W + 10, H + 10, 160].map((length) => Math.ceil(length / cell));
   const base64 = await page.evaluate(
-    ([p, s, o, c]) => window.sampleField(p, s, o, c), [piece, size, origin, cell],
+    ([p, s, o, c]) => window.sampleField(p, s, o, c), [scene, size, origin, cell],
   );
   const bytes = Buffer.from(base64, 'base64');
   const field = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
@@ -272,9 +316,9 @@ async function buildMesh(page, piece) {
       return y > 0 && y < H && z > back;
     }) && !(n[1] < -0.9 && surface.positions[t[0]][1] < 3);
   });
-  const light = simplify({ positions: surface.positions, triangles: seen }, layout.FURNITURE_TRIANGLES);
+  const light = simplify({ positions: surface.positions, triangles: seen }, layout.FURNITURE_TRIANGLES_PER_MODULE * scene.modules);
   const furniture = cutCharts(light);
-  const mesh = unwrap([...shell, ...furniture], ...layout.ATLAS_SIZE, layout.VIEW_RESOLUTION);
+  const mesh = unwrap([...shell, ...furniture], ...layout.ATLAS_SIZE[scene.modules], layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];
   for (let i = 0; i < mesh.positions.length; i += 3) mesh.shell.push(0);

@@ -1,6 +1,6 @@
-import { ELEVATORS, FLOORS } from '../sim/map';
+import type { Layout } from '../sim/layout';
 import { type Color, COLOR_FRAGMENT, hex } from './ColorMesh';
-import type { ElevatorDoors } from './ElevatorDoors';
+import type { Doors } from './Doors';
 import {
   createBuffer, createProgram, PROJECT, useAttributes, useProgram, type Program, type View,
 } from './gl';
@@ -184,7 +184,9 @@ export class Elevators3D {
   /** Um andar do cano, com as portas. */
   private readonly storey: Part;
 
-  constructor(private readonly gl: WebGLRenderingContext, private readonly doors: ElevatorDoors) {
+  constructor(
+    private readonly gl: WebGLRenderingContext, private readonly layout: Layout, private readonly doors: Doors,
+  ) {
     const mold = new Mold();
     const part = (...build: ((mold: Mold) => void)[]): Part => {
       const first = mold.indices.length;
@@ -215,16 +217,11 @@ export class Elevators3D {
       [3, gl.FLOAT, false, 0], [2, gl.FLOAT, false, 12], [4, gl.UNSIGNED_BYTE, true, 20],
     ]);
     gl.uniform1f(this.program.uniforms.uDepth!, DOOR_DEPTH);
-    const first = Math.max(0, Math.floor((view.y - view.height / 2) / FLOOR_HEIGHT));
-    const last = Math.min(FLOORS - 1, Math.floor((view.y + view.height / 2) / FLOOR_HEIGHT));
-    ELEVATORS.forEach((center, elevator) => {
-      if (Math.abs(center - view.x) > view.width / 2 + SHAFT_WIDTH) return;
-      for (let floor = first; floor <= last; floor++) {
-        this.place(
-          this.storey, center, floorY(floor), doors.openness(elevator, floor, 0), doors.openness(elevator, floor, 1),
-        );
-      }
-    });
+    for (const { x, floor, doors: [left, right] } of this.layout.elevators) {
+      if (Math.abs(x - view.x) > view.width / 2 + SHAFT_WIDTH) continue;
+      if (Math.abs((floor + 0.5) * FLOOR_HEIGHT - view.y) > (view.height + FLOOR_HEIGHT) / 2) continue;
+      this.place(this.storey, x, floorY(floor), doors.openness(left), doors.openness(right));
+    }
   }
 
   private place({ first, count }: Part, x: number, y: number, left = 0, right = 0): void {

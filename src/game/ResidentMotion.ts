@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { BEDS } from '../sim/map';
+import { BEDS } from '../sim/furniture';
 import type { Resident } from '../sim/types';
 import { lieSeat, lieSwing, WALK_CYCLE, type Clip } from './characters';
 

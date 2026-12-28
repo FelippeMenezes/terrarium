@@ -1,12 +1,12 @@
 import type Phaser from 'phaser';
-import { ELEVATORS } from '../sim/map';
+import type { Elevator, Layout } from '../sim/layout';
 import type { Resident } from '../sim/types';
 import { CHARACTER_SCALE, CLIPS, FRAME_WIDTH, ORIGIN_Y } from './characters';
 import type { Place, ResidentMotion } from './ResidentMotion';
 import { loadOutline, loadResidentSheet, outlineKey, shadowKey } from './residentSheet';
 import { cropToPlace, ResidentSprite } from './ResidentSprite';
-import type { ElevatorDoors } from './ElevatorDoors';
-import { NICHE_HALF, PIPE_RADIUS, STRIP_HALF } from './rooms';
+import type { Doors } from './Doors';
+import { PIPE_RADIUS, STRIP_HALF, WALL_WIDTH } from './rooms';
 
 /** Reds desenhados com imagens prontas, para PCs sem placa de vídeo. */
 export class ResidentSprites {
@@ -19,11 +19,9 @@ export class ResidentSprites {
   /** Sombras de quem está nos canos, reaproveitadas a cada quadro. */
   private readonly shadows: Phaser.GameObjects.Image[] = [];
   private usedShadows = 0;
-  /** Andar de quem está sendo desenhado: diz quais portas escondem a silhueta. */
-  private floor = 0;
 
   constructor(
-    private readonly scene: Phaser.Scene, private readonly doors: ElevatorDoors,
+    private readonly scene: Phaser.Scene, private readonly layout: Layout, private readonly doors: Doors,
   ) {}
 
   draw(motions: Iterable<ResidentMotion>, selectedId: number | null): void {
@@ -40,9 +38,8 @@ export class ResidentSprites {
     if (!sprite?.update(selected)) return;
 
     const { image } = sprite;
-    this.floor = motion.floor;
-    const shaft = ELEVATORS.find((center) => Math.abs(center - motion.x) < NICHE_HALF);
-    if (shaft !== undefined) {
+    const shaft = this.layout.elevatorAt(motion.x, Math.round(motion.floor), WALL_WIDTH / 2);
+    if (shaft) {
       // Quem só atravessa o cano usa a silhueta parada.
       const pose = clip === 'ride' ? image.frame.name : String(CLIPS.ride.start);
       this.drawShadow(resident, pose, motion.screen, shaft);
@@ -54,7 +51,7 @@ export class ResidentSprites {
    * Sombra na parte fechada do cano. Pelas portas abertas se vê o próprio Red,
    * então a sombra é recortada para não cair sobre elas.
    */
-  private drawShadow(resident: Resident, frame: string, { x, y, scale }: Place, shaft: number): void {
+  private drawShadow(resident: Resident, frame: string, { x, y, scale }: Place, shaft: Elevator): void {
     let shadow = this.shadows[this.usedShadows];
     if (!shadow) {
       // Na frente do cano (20) e atrás da moldura do aquário (30).
@@ -69,13 +66,12 @@ export class ResidentSprites {
   }
 
   /** Mostra só a parte da imagem que está sobre a faixa fechada do cano ou sobre porta fechada. */
-  private cropToStrip(image: Phaser.GameObjects.Image, shaft: number): void {
+  private cropToStrip(image: Phaser.GameObjects.Image, shaft: Elevator): void {
     const left = image.x - image.displayWidth / 2;
-    const elevator = ELEVATORS.indexOf(shaft);
-    const reach = (side: 0 | 1) =>
-      this.doors.openness(elevator, Math.round(this.floor), side) > 0 ? STRIP_HALF : PIPE_RADIUS;
-    const from = Math.max(left, shaft - reach(0));
-    const to = Math.min(left + image.displayWidth, shaft + reach(1));
+    // As portas do andar dizem que parte do cano esconde a silhueta.
+    const reach = (side: 0 | 1) => (this.doors.openness(shaft.doors[side]) > 0 ? STRIP_HALF : PIPE_RADIUS);
+    const from = Math.max(left, shaft.x - reach(0));
+    const to = Math.min(left + image.displayWidth, shaft.x + reach(1));
     if (to <= from) {
       image.setVisible(false);
       return;
@@ -84,7 +80,7 @@ export class ResidentSprites {
   }
 
   private drawOutline(
-    resident: Resident, { image, scale, edge }: ResidentSprite, place: Place, shaft: number | undefined,
+    resident: Resident, { image, scale, edge }: ResidentSprite, place: Place, shaft: Elevator | null,
   ): void {
     const key = outlineKey(resident.look, resident.personality);
     if (this.wantedOutline !== key) {
@@ -96,9 +92,9 @@ export class ResidentSprites {
     this.outline.setRotation(image.rotation);
     this.outline.setFlipX(image.flipX).setScale(this.outlineScale * scale).setVisible(true);
     // Dentro do cano, a silhueta amarela aparece sob a sombra, para não perdê-lo de vista.
-    this.outline.setDepth(shaft === undefined ? image.depth - 0.001 : 20.5).setAlpha(shaft === undefined ? 1 : 0.8);
-    if (shaft === undefined) cropToPlace(this.outline, place, edge);
-    else this.cropToStrip(this.outline, shaft);
+    this.outline.setDepth(shaft ? 20.5 : image.depth - 0.001).setAlpha(shaft ? 0.8 : 1);
+    if (shaft) this.cropToStrip(this.outline, shaft);
+    else cropToPlace(this.outline, place, edge);
   }
 
   private async createOutline(resident: Resident, key: string): Promise<void> {
