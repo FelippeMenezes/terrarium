@@ -19,6 +19,7 @@ export interface Look {
   shirt: string;
 }
 
+/** Um dos Reduzidos, ou Reds: as pessoas encolhidas que moram no aquário. */
 export interface Resident {
   id: number;
   name: string;

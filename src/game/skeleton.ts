@@ -112,7 +112,7 @@ export function toBones(pose: Solved, rest: Vec3[]): Float32Array {
   return out;
 }
 
-/** Animações do modelo 3D. De costas e de frente são o mesmo andar, com o boneco girado. */
+/** Animações do modelo 3D. De costas e de frente são o mesmo andar, com o Red girado. */
 export type ModelClip = Exclude<Clip, 'away' | 'toward'>;
 
 const SAMPLES = 32;
@@ -120,7 +120,7 @@ const tables = new Map<string, Float32Array[]>();
 
 /**
  * Poses de uma animação, calculadas uma vez e guardadas. Refazer as contas do esqueleto a
- * cada quadro, para cada boneco, custaria caro em PC fraco.
+ * cada quadro, para cada Red, custaria caro em PC fraco.
  */
 function samplesOf(personality: Personality, clip: ModelClip): Float32Array[] {
   const key = `${personality}-${clip}`;

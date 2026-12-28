@@ -4,7 +4,7 @@ import {
   BAKED_RESOLUTION, CHARACTER_SCALE, CLIPS, FRAME_COUNT, FRAME_HEIGHT, FRAME_WIDTH, GROUND, SHEET_COLUMNS,
 } from './characters';
 
-// Só para PCs sem placa de vídeo. Cada boneco vem em duas imagens, geradas por "npm run bake":
+// Só para PCs sem placa de vídeo. Cada Red vem em duas imagens, geradas por "npm run bake":
 //   shade: a luz e a sombra do modelo 3D, com pele, cabelo e roupa em branco
 //   mask:  onde fica cada parte (vermelho = pele, verde = cabelo, azul = roupa)
 // Juntando as duas com as cores escolhidas, 16 modelos viram milhares de combinações.
@@ -140,7 +140,7 @@ const scaleBox = (box: Box, scale: number, padding: number): Box => {
   };
 };
 
-/** Como o contorno, a sombra só depende da forma do boneco. */
+/** Como o contorno, a sombra só depende da forma do Red. */
 export const shadowKey = (look: Look, personality: Personality) =>
   `shadow-${personality}-${look.hairStyle}`;
 /** Bem pequena de propósito: ampliada, sai borrada, como sombra atrás de plástico. */
@@ -201,7 +201,7 @@ async function build(
 }
 
 /**
- * Prepara a folha de um boneco e devolve o nome da textura.
+ * Prepara a folha de um Red e devolve o nome da textura.
  * Quem tem o mesmo visual e personalidade divide a mesma folha.
  */
 export function loadResidentSheet(
@@ -217,22 +217,22 @@ export function loadResidentSheet(
 }
 
 const OUTLINE_COLOR = '#ffe27a';
-/** Espessura do contorno, em unidades do boneco. */
+/** Espessura do contorno, em unidades do Red. */
 const OUTLINE_WIDTH = 1.6;
 
-/** O contorno só depende da forma, e não das cores do boneco. */
+/** O contorno só depende da forma, e não das cores do Red. */
 export const outlineKey = (look: Look, personality: Personality) =>
   `outline-${personality}-${look.hairStyle}`;
 
 export interface Outline {
   key: string;
-  /** Pixels da imagem por unidade do boneco. */
+  /** Pixels da imagem por unidade do Red. */
   scale: number;
   originY: number;
 }
 
 /**
- * Folha com a silhueta engordada de cada quadro. Desenhada atrás do boneco, só a
+ * Folha com a silhueta engordada de cada quadro. Desenhada atrás do Red, só a
  * borda aparece. Feita com imagem, e não com efeito do Phaser, para valer no modo Canvas.
  */
 export async function loadOutline(
@@ -252,7 +252,7 @@ export async function loadOutline(
   if (scene.textures.exists(key)) return outline;
   const boxes = drawnBoxes(context.getImageData(0, 0, canvas.width, canvas.height))
     .map((box) => scaleBox(box, scale / BAKED_RESOLUTION, pad));
-  // Pinta só onde já existe boneco.
+  // Pinta só onde já existe Red.
   context.globalCompositeOperation = 'source-in';
   context.fillStyle = OUTLINE_COLOR;
   context.fillRect(0, 0, canvas.width, canvas.height);

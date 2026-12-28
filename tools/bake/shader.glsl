@@ -1,5 +1,5 @@
 #version 300 es
-// Boneco 3D descrito por fórmulas de distância (SDF) e fotografado por ray marching.
+// Red 3D descrito por fórmulas de distância (SDF) e fotografado por ray marching.
 // Roda só no PC de desenvolvimento, em "npm run bake". O jogo usa as imagens prontas.
 precision highp float;
 

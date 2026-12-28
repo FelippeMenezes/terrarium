@@ -30,7 +30,7 @@ function PerformancePanel() {
         <dt>CPU por quadro</dt><dd>{session.frameCost.toFixed(1)} ms</dd>
         <dt>Memória do JS</dt><dd>{usedHeap()}</dd>
         <dt>Desenho</dt><dd>{session.renderer}</dd>
-        <dt>Bonecos</dt><dd>{world.residents.length}</dd>
+        <dt>Reds</dt><dd>{world.residents.length}</dd>
       </dl>
     </section>
   );
@@ -61,7 +61,7 @@ function Need({ label, value }: { label: string; value: number }) {
 
 function ResidentPanel({ resident }: { resident: Resident | undefined }) {
   if (!resident) {
-    return <section><h2>Morador</h2><p>Clique em um boneco para ver como ele está.</p></section>;
+    return <section><h2>Red</h2><p>Clique em um Red para ver como ele está.</p></section>;
   }
   const doing = resident.state === 'doing' ? 'Agora:' : 'Indo';
   return (

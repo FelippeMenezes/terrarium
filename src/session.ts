@@ -52,8 +52,8 @@ function sample(position: number): NewResident {
   };
 }
 
-/** ?bonecos=100 muda a população inicial, para teste de carga. */
-const requested = Number(params.get('bonecos') ?? 100);
+/** ?reds=100 muda a população inicial, para teste de carga. */
+const requested = Number(params.get('reds') ?? 100);
 const population = Number.isInteger(requested) && requested >= 0 ? requested : 100;
 for (let i = 0; i < population; i++) {
   if (!world.add(sample(i))) break;

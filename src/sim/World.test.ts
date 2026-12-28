@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ELEVATORS, FLOORS, maxDepth, ROOM_WIDTH, ROOMS, WORLD_WIDTH } from './map';
+import { depthRange, DOOR_DEPTH, ELEVATORS, FLOORS, ROOM_WIDTH, ROOMS, WALL_WIDTH, WORLD_WIDTH } from './map';
 import type { NewResident } from './types';
 import { MAX_RESIDENTS, NEED_OF, World } from './World';
 
@@ -66,20 +66,41 @@ describe('World', () => {
     expect(rides).toBeGreaterThan(0);
   });
 
-  it('caminha para o fundo sem atravessar móveis nem entrar fundo no elevador', () => {
+  it('caminha para o fundo sem atravessar móveis, e usa o elevador na linha da porta', () => {
     const world = new World(9);
     for (let i = 0; i < 40; i++) world.add(someone);
     let deepest = 0;
     for (let i = 0; i < 3000; i++) {
       world.step();
       for (const { x, floor, previousFloor, depth } of world.residents) {
-        expect(depth).toBeGreaterThanOrEqual(0);
-        if (floor !== previousFloor) expect(depth).toBe(0);
-        else expect(depth).toBeLessThanOrEqual(maxDepth(x, floor));
+        if (floor !== previousFloor) {
+          expect(depth).toBe(DOOR_DEPTH);
+          continue;
+        }
+        const [nearest, limit] = depthRange(x, floor);
+        expect(depth).toBeGreaterThanOrEqual(nearest);
+        expect(depth).toBeLessThanOrEqual(limit);
         deepest = Math.max(deepest, depth);
       }
     }
     expect(deepest).toBeGreaterThan(120);
+  });
+
+  it('só atravessa as paredes laterais pela porta', () => {
+    const world = new World(13);
+    for (let i = 0; i < 40; i++) world.add(someone);
+    let crossings = 0;
+    for (let i = 0; i < 3000; i++) {
+      world.step();
+      for (const { x, previousX, floor, depth } of world.residents) {
+        const inWall = ROOMS.some((room) => room.floor === floor
+          && [room.left, room.left + ROOM_WIDTH - WALL_WIDTH].some((from) => x >= from && x <= from + WALL_WIDTH));
+        if (!inWall || x === previousX) continue;
+        crossings++;
+        expect(depth).toBe(DOOR_DEPTH);
+      }
+    }
+    expect(crossings).toBeGreaterThan(0);
   });
 
   it('cada cama tem no máximo um dono, e só se caminha depois de descer dela', () => {
@@ -104,15 +125,17 @@ describe('World', () => {
     expect(sleepers).toBeGreaterThan(0);
   });
 
-  it('a mesa da cozinha limita a profundidade, e o elevador a zera', () => {
-    const kitchen = ROOMS.find(({ activity }) => activity === 'eat')!;
-    const middle = kitchen.left + ROOM_WIDTH / 2;
-    expect(maxDepth(middle - 30, kitchen.floor)).toBeLessThan(100);
-    expect(maxDepth(middle - 220, kitchen.floor)).toBeGreaterThan(120);
-    for (const x of ELEVATORS) expect(maxDepth(x, kitchen.floor)).toBe(0);
+  it('a mesa da cozinha limita a profundidade, e a parede afunila o caminho até a porta', () => {
+    const { left, floor } = ROOMS.find(({ activity }) => activity === 'eat')!;
+    const middle = left + ROOM_WIDTH / 2;
+    expect(depthRange(middle - 30, floor)[1]).toBeLessThan(100);
+    expect(depthRange(middle - 220, floor)[1]).toBeGreaterThan(120);
+    expect(depthRange(middle, floor)[0]).toBe(0);
+    expect(depthRange(left + WALL_WIDTH, floor)).toEqual([DOOR_DEPTH, DOOR_DEPTH]);
+    for (const x of ELEVATORS) expect(depthRange(x, floor)).toEqual([DOOR_DEPTH, DOOR_DEPTH]);
   });
 
-  it('recusa bonecos quando o aquário está cheio', () => {
+  it('recusa Reds quando o aquário está cheio', () => {
     const world = new World(1);
     for (let i = 0; i < MAX_RESIDENTS; i++) expect(world.add(someone)).not.toBeNull();
     expect(world.add(someone)).toBeNull();

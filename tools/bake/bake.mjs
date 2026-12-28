@@ -1,4 +1,4 @@
-// Fotografa os bonecos 3D em public/characters. Só PCs sem placa de vídeo usam estas
+// Fotografa os Reds 3D em public/characters. Só PCs sem placa de vídeo usam estas
 // imagens; os outros usam os modelos de bake-models.mjs.
 // Uso: npm run bake                 (todos)
 //      npm run bake -- grumpy-bun   (só um)

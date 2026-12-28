@@ -1,4 +1,4 @@
-// Gera os modelos 3D dos bonecos em public/models/residents.bin: corpo de cada
+// Gera os modelos 3D dos Reds em public/models/residents.bin: corpo de cada
 // personalidade, cabeças, cabelos e objetos, com esqueleto e em duas qualidades.
 // Uso: npm run bake:models
 import { mkdir, readFile, writeFile } from 'node:fs/promises';

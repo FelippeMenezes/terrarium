@@ -3,7 +3,7 @@
 
 /** Por vértice: posição (3 Int16), 2 ossos, normal (3 Int8), peso, luz, material e 2 de sobra. */
 export const VERTEX_BYTES = 16;
-/** Unidades do boneco x este número = valor gravado. */
+/** Unidades do Red x este número = valor gravado. */
 export const POSITION_SCALE = 512;
 
 export const MATERIALS = {

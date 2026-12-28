@@ -9,13 +9,13 @@ const FULL_HEIGHT = MAP_HEIGHT + GRAVEL_HEIGHT;
 const MAX_ZOOM = 1.7;
 /** Distância da câmera, em alturas de tela. Quanto menor, mais forte a perspectiva. */
 const DISTANCE = 1.4;
-const START_FLOORS = 3.6;
+const START_FLOORS = 3.15;
 /** Movimento, em pixels, a partir do qual um clique vira arraste. */
 const DRAG_THRESHOLD = 6;
 
 const clamp = Phaser.Math.Clamp;
 
-/** Câmera do mapa: arrastar, roda do mouse, seguir um morador e botões do painel. */
+/** Câmera do mapa: arrastar, roda do mouse, seguir um Red e botões do painel. */
 export class CameraControl {
   followedId: number | null = null;
   /** O último toque foi um arraste, e não um clique. */

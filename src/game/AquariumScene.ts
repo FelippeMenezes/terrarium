@@ -6,6 +6,7 @@ import { Actor } from './Actor';
 import { AquariumMap } from './AquariumMap';
 import { CameraControl } from './CameraControl';
 import { CHARACTER_SCALE } from './characters';
+import { ElevatorDoors } from './ElevatorDoors';
 import { type Project, ResidentMotion } from './ResidentMotion';
 import { ResidentSprites } from './ResidentSprites';
 import { floorY } from './rooms';
@@ -22,6 +23,7 @@ export class AquariumScene extends Phaser.Scene {
   private readonly actors = new Map<number, Actor>();
   /** Só sem placa de vídeo. */
   private sprites: ResidentSprites | null = null;
+  private readonly doors = new ElevatorDoors();
   private map!: AquariumMap;
   private control!: CameraControl;
   private accumulator = 0;
@@ -32,9 +34,11 @@ export class AquariumScene extends Phaser.Scene {
 
   create(): void {
     const canvasMode = this.game.renderer.type === Phaser.CANVAS;
-    this.map = new AquariumMap(this, canvasMode);
+    this.map = new AquariumMap(this, canvasMode, this.doors);
     this.control = new CameraControl(this);
-    if (canvasMode) this.sprites = new ResidentSprites(this, this.map);
+    if (canvasMode) this.sprites = new ResidentSprites(this, this.doors);
+    // No 3D, este canvas só recebe o mouse. Transparente, o navegador nem precisa compô-lo.
+    else this.game.canvas.style.opacity = '0';
     session.renderer = canvasMode ? 'Canvas' : 'WebGL';
     // Ao soltar, e só se não foi um arraste do mapa.
     this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
@@ -66,6 +70,7 @@ export class AquariumScene extends Phaser.Scene {
       if (!motion) this.motions.set(resident.id, motion = new ResidentMotion(resident));
       motion.update(progress, delta, this.time.now, visible, this.project);
     }
+    this.doors.update(delta, this.motions.values());
     if (this.sprites) this.sprites.draw(this.motions.values(), session.selectedId);
     else this.map.drawScene(this.updateActors(delta));
 

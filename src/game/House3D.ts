@@ -1,31 +1,13 @@
-import {
-  createBuffer, createProgram, PROJECT, useAttributes, useProgram, type Program, type View,
-} from './gl';
+import { type Color, ColorMesh, hex } from './ColorMesh';
+import type { View } from './gl';
 import { HOUSE_ABOVE, HOUSE_DEPTH, HOUSE_SIDE } from './house';
 import { GRAVEL_HEIGHT, MAP_HEIGHT, MAP_WIDTH } from './rooms';
 
 // A casa em volta do aquário, em 3D: parede, rodapé, interruptor, tomada e o desenho de
-// criança. Não usa nenhuma imagem: cor, luz e sombra ficam prontas em cada vértice.
-
-const VERTEX = `
-  attribute vec3 aPoint;
-  attribute vec4 aColor;
-  varying vec4 vColor;
-  ${PROJECT}
-  void main() {
-    gl_Position = project(aPoint, aPoint.z);
-    vColor = aColor;
-  }`;
-const FRAGMENT = `
-  precision mediump float;
-  varying vec4 vColor;
-  void main() { gl_FragColor = vColor; }`;
+// criança. Não usa nenhuma imagem (ver ColorMesh.ts).
 
 type Vec3 = [number, number, number];
 type Point = [x: number, y: number];
-type Color = [red: number, green: number, blue: number];
-/** x, y e profundidade (3 x Float32) e cor com opacidade (4 x Uint8). */
-const STRIDE = 16;
 
 const LEFT = -HOUSE_SIDE;
 const RIGHT = MAP_WIDTH + HOUSE_SIDE;
@@ -39,8 +21,6 @@ const LAMP_REACH = 6400;
 const SUN: Vec3 = [-0.5, -0.62, -0.6];
 
 const clamp = (value: number) => Math.min(1, Math.max(0, value));
-
-const hex = (color: string): Color => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)) as Color;
 
 /** Junta as peças, na ordem em que são pintadas: a de trás primeiro. */
 class Builder {
@@ -260,10 +240,7 @@ function addDrawing(build: Builder, x: number, y: number): void {
 }
 
 export class House3D {
-  private readonly program: Program;
-  private readonly vertices: WebGLBuffer;
-  private readonly indices: WebGLBuffer;
-  private readonly count: number;
+  private readonly mesh: ColorMesh;
 
   constructor(private readonly gl: WebGLRenderingContext) {
     const build = new Builder();
@@ -271,32 +248,16 @@ export class House3D {
     addSwitch(build, MAP_WIDTH + 560, 900);
     addOutlet(build, MAP_WIDTH + 560, MAP_HEIGHT - 900);
     addDrawing(build, -1150, 1500);
-
-    const total = build.points.length / 3;
-    const data = new ArrayBuffer(total * STRIDE);
-    const floats = new Float32Array(data);
-    const bytes = new Uint8Array(data);
-    for (let i = 0; i < total; i++) {
-      floats.set(build.points.slice(i * 3, i * 3 + 3), i * 4);
-      bytes.set(build.colors.slice(i * 4, i * 4 + 4), i * STRIDE + 12);
-    }
-    this.program = createProgram(gl, VERTEX, FRAGMENT, ['aPoint', 'aColor']);
-    this.vertices = createBuffer(gl, gl.ARRAY_BUFFER, bytes);
-    this.indices = createBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(build.indices));
-    this.count = build.indices.length;
+    this.mesh = new ColorMesh(gl, build.points, build.colors, build.indices);
   }
 
   /** Fica atrás de tudo, então dispensa o teste de profundidade: vale a ordem das peças. */
   draw(view: View): void {
     const { gl } = this;
-    useProgram(gl, this.program, view);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.vertices);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indices);
-    useAttributes(gl, STRIDE, [[3, gl.FLOAT, false, 0], [4, gl.UNSIGNED_BYTE, true, 12]]);
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.drawElements(gl.TRIANGLES, this.count, gl.UNSIGNED_SHORT, 0);
+    this.mesh.draw(view);
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
   }

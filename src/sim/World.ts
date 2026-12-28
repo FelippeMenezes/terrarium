@@ -1,5 +1,5 @@
 import { chooseActivity } from './chooseActivity';
-import { BEDS, bestElevator, maxDepth, ROOM_WIDTH, ROOMS, type Room } from './map';
+import { BEDS, bestElevator, depthRange, DOOR_DEPTH, ROOM_WIDTH, ROOMS, type Room } from './map';
 import { createRandom } from './random';
 import type { Activity, Needs, NewResident, Resident } from './types';
 
@@ -27,7 +27,7 @@ export const NEED_OF: Record<Activity, keyof Needs> = {
   eat: 'food',
 };
 
-/** O morador escolhe entre as salas mais próximas, para não lotar sempre a mesma. */
+/** O Red escolhe entre as salas mais próximas, para não lotar sempre a mesma. */
 const NEARBY_ROOMS = 4;
 /** Quanto um andar pesa na distância, comparado a andar na horizontal. */
 const FLOOR_COST = 160;
@@ -42,6 +42,9 @@ function approach(from: number, to: number, maxDelta: number): number {
   const distance = to - from;
   return Math.abs(distance) <= maxDelta ? to : from + Math.sign(distance) * maxDelta;
 }
+
+const within = (depth: number, [nearest, deepest]: [number, number]) =>
+  Math.min(deepest, Math.max(nearest, depth));
 
 export class World {
   readonly residents: Resident[] = [];
@@ -124,7 +127,7 @@ export class World {
     }
     if (resident.floor !== resident.targetFloor) {
       if (resident.x !== resident.elevatorX) {
-        this.walk(resident, resident.elevatorX, 0);
+        this.walk(resident, resident.elevatorX, DOOR_DEPTH);
       } else {
         const rise = ELEVATOR_SPEED * STEP_SECONDS;
         resident.floor = approach(resident.floor, resident.targetFloor, rise);
@@ -152,17 +155,16 @@ export class World {
     const { x: fromX, depth: fromDepth, floor } = resident;
 
     if (!resident.onLane) {
-      const lane = Math.min(resident.lane, maxDepth(fromX, floor));
+      const lane = within(resident.lane, depthRange(fromX, floor));
       resident.depth = approach(fromDepth, lane, stride);
       resident.onLane = resident.depth === lane;
     } else if (fromX !== x) {
-      const limit = maxDepth(approach(fromX, x, stride), floor);
+      const next = within(resident.lane, depthRange(approach(fromX, x, stride), floor));
       // Na diagonal, anda menos de lado, para não acelerar.
-      const diagonal = limit < fromDepth || fromDepth < Math.min(limit, resident.lane);
-      const step = diagonal ? stride * Math.SQRT1_2 : stride;
+      const step = next === fromDepth ? stride : stride * Math.SQRT1_2;
       resident.x = approach(fromX, x, step);
-      resident.depth = Math.min(
-        approach(fromDepth, resident.lane, step), maxDepth(resident.x, floor),
+      resident.depth = within(
+        approach(fromDepth, resident.lane, step), depthRange(resident.x, floor),
       );
     } else {
       resident.depth = approach(fromDepth, finalDepth, stride);
@@ -189,7 +191,7 @@ export class World {
     resident.hasBed = bed !== null;
     resident.targetX = bed ?? this.randomX(room);
     resident.targetFloor = room.floor;
-    const deepest = maxDepth(resident.targetX, room.floor);
+    const [, deepest] = depthRange(resident.targetX, room.floor);
     const [from, to] = room.activity === 'sleep' ? [RUG.from, RUG.to] : [LANES.from, deepest];
     resident.targetDepth = bed === null ? from + this.random() * (to - from) : deepest;
     resident.lane = LANES.from + this.random() * (LANES.to - LANES.from);

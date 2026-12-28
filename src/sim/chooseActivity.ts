@@ -1,7 +1,7 @@
 import type { Activity, Resident } from './types';
 
 export interface DecisionContext {
-  /** Quantos OUTROS bonecos estão fazendo, ou indo fazer, cada atividade. */
+  /** Quantos OUTROS Reds estão fazendo, ou indo fazer, cada atividade. */
   crowd: Record<Activity, number>;
   /** Sorteio de 0 a 1. Use este, e não Math.random(), para os testes serem repetíveis. */
   random: () => number;
@@ -12,7 +12,7 @@ const ACTIVITIES: Activity[] = ['eat', 'sleep', 'party'];
 /**
  * TODO(Felippe): esta é a parte central do jogo, e é sua.
  *
- * Decide o que o boneco faz quando termina a atividade atual.
+ * Decide o que o Red faz quando termina a atividade atual.
  * Hoje é só um sorteio, que ignora necessidades e personalidade.
  *
  * Você tem em mãos:

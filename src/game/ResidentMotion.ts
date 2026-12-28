@@ -11,12 +11,18 @@ const SEAT_DEPTH = BEDS.front + 7;
 
 const lerp = (from: number, to: number, amount: number) => from + (to - from) * amount;
 
+/**
+ * Lugar e tamanho na tela. `from` e `to`: trecho em que aparece, quando uma parede esconde
+ * o resto. Só o modo de imagens precisa disso.
+ */
+export interface Place { x: number; y: number; scale: number; from?: number; to?: number }
+
 export type Project = (
   x: number, floor: number, depth: number, height: number,
-) => { x: number; y: number; scale: number };
+) => Place;
 
 /**
- * Onde o morador está e o que faz neste quadro, entre um passo e outro da simulação.
+ * Onde o Red está e o que faz neste quadro, entre um passo e outro da simulação.
  * Vale para os dois desenhos: o 3D (Actor) e o de imagens (ResidentSprite).
  */
 export class ResidentMotion {
@@ -29,7 +35,7 @@ export class ResidentMotion {
   /** Ponto da animação: 1 = um ciclo completo. */
   cycle = 0;
   /** Lugar e tamanho na tela, já com a perspectiva. */
-  screen = { x: 0, y: 0, scale: 1 };
+  screen: Place = { x: 0, y: 0, scale: 1 };
   visible = false;
   private smooth: { x: number; depth: number } | null = null;
 
