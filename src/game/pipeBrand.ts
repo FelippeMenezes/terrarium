@@ -88,6 +88,59 @@ const DRAWINGS: ((context: Context) => void)[] = [
   },
 ];
 
+/**
+ * Marcas de uso de um lado: o cano é sobra de obra. Tudo some antes da borda da impressão, senão
+ * o recorte dela apareceria no PVC limpo em volta.
+ */
+function wear(context: Context, side: number): void {
+  const random = createRandom(side + 31);
+  const between = (from: number, to: number) => from + (to - from) * random();
+  /** Meia largura livre em uma altura da folha: embaixo, as portas ocupam as laterais. */
+  const reach = (y: number) => (y > PRINT.top - NARROW.below - 6 ? NARROW.angle * PIPE_RADIUS : WIDTH / 2) - 3;
+  const blot = (x: number, y: number, width: number, height: number, color: string, opacity: number) => {
+    context.save();
+    context.translate(x, y);
+    context.scale(width, height);
+    const fade = context.createRadialGradient(0, 0, 0, 0, 0, 1);
+    fade.addColorStop(0, `rgba(${color},${opacity})`);
+    fade.addColorStop(1, `rgba(${color},0)`);
+    context.fillStyle = fade;
+    context.fillRect(-1, -1, 2, 2);
+    context.restore();
+  };
+  const scratch = (color: string, width: number) => {
+    const [y, length] = [between(8, HEIGHT - 26), between(6, 20)];
+    const x = between(-1, 1) * (reach(y + length) - 5);
+    const lean = between(-4, 4);
+    context.strokeStyle = color;
+    context.lineWidth = width;
+    context.beginPath();
+    context.moveTo(x, y);
+    context.quadraticCurveTo(x + lean * 0.2, y + length * 0.5, x + lean, y + length);
+    context.stroke();
+  };
+  context.save();
+  context.lineCap = 'round';
+  // Riscos que arrancaram a tinta da marca: o PVC aparece por baixo.
+  context.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < 16; i++) scratch('#000', between(0.4, 1.1));
+  context.globalCompositeOperation = 'source-over';
+  // Encardido, mais forte perto do piso
+  for (let i = 0; i < 7; i++) {
+    const [y, height] = [between(20, HEIGHT - 22), between(5, 11)];
+    const width = between(5, 12);
+    blot(between(-1, 1) * Math.max(0, reach(y + height) - width), y, width, height, '146,104,48', between(0.2, 0.36));
+  }
+  blot(0, HEIGHT - 14, reach(HEIGHT), 11, '138,98,48', 0.4);
+  // Água suja que escorreu da emenda
+  for (let i = 0; i < 4; i++) {
+    const length = between(14, 38);
+    blot(between(-0.85, 0.85) * (WIDTH / 2 - 4), length * 0.5 + 1, between(0.9, 1.9), length * 0.5, '104,80,48', between(0.4, 0.6));
+  }
+  for (let i = 0; i < 12; i++) scratch(`rgba(88,80,70,${between(0.3, 0.6)})`, between(0.25, 0.6));
+  context.restore();
+}
+
 /** Os três lados abertos em uma folha, um ao lado do outro, com fundo transparente. */
 export function drawPrints(width: number, height: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
@@ -97,6 +150,7 @@ export function drawPrints(width: number, height: number): HTMLCanvasElement {
   DRAWINGS.forEach((draw, side) => {
     context.setTransform(width / PIPE_SIDES / WIDTH, 0, 0, height / HEIGHT, ((side + 0.5) * width) / PIPE_SIDES, 0);
     draw(context);
+    wear(context, side);
   });
   return canvas;
 }

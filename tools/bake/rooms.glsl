@@ -36,7 +36,7 @@ out vec4 color;
 int room;
 #define W uHalf
 /** Peças avulsas: poço, frente do cano e cascalho. Os números antes de LOOSE são dos ambientes. */
-const int LOOSE = 100, SHAFT = 100, PIPE_FRONT = 101, PEBBLES = 102, LEAVES = 103;
+const int LOOSE = 100, SHAFT = 100, PIPE_FRONT = 101, PEBBLES = 102;
 const float H = 190., SLAB = 40., BACK = -150., FRONT = 14.;
 const float EYE_Z = 600.;
 /** Porta lateral: distância do vidro, meia largura e altura. Ver rooms.ts. */
@@ -205,7 +205,7 @@ void bunkBed(inout vec2 m, vec3 p) {
 void dormitory(inout vec2 m, vec3 p) {
   int bed = BED;
   bunkBed(m, vec3((p.x - uAt[bed]) * INNER(bed), p.y, p.z - BED_Z));
-  // Batente do closet. A porta é desenhada pelo jogo (Closets3D.ts), com a estampa de closetDoors
+  // Batente do closet. A porta é desenhada pelo jogo (Closets3D.ts), com as caixas de paint-boxes.js
   vec3 q = vec3(abs(p.x), p.y, p.z - BACK);
   add(m, box(q - vec3(uCloset.x + 3.5, uCloset.y * .5, 0), vec3(3.5, uCloset.y * .5, 3.5), 1.), WOOD);
   add(m, box(q - vec3(0, uCloset.y + 3.5, 0), vec3(uCloset.x + 7., 3.5, 3.5), 1.), WOOD);
@@ -355,6 +355,30 @@ vec3 boxColor(int bed, vec2 u, inout float gloss, inout float mirror) {
   return mix(c, vec3(.95), smoothstep(.035, -.035, sungSam(u / 1.2)));
 }
 
+/**
+ * Desgaste das caixas, que são reaproveitadas: quinas gastas até o papelão, encardido e riscos.
+ * `p`: a partir do meio da caixa. `seed`: um número por caixa, para não saírem iguais.
+ */
+vec3 worn(vec3 c, vec3 p, vec3 n, float seed, bool dark) {
+  vec3 b = uBox.zyx * .5, d = b - abs(p);
+  // Na superfície, a menor distância é zero: a do meio diz quanto falta até a quina.
+  float edge = max(min(d.x, d.y), min(max(d.x, d.y), d.z));
+  vec2 u = abs(n.z) > .7 ? p.xy : abs(n.y) > .7 ? p.xz : p.zy;
+  u += seed * 41.;
+  // Encardido: manchas largas, mais fortes perto do chão da caixa
+  float grime = smoothstep(.36, .7, fbm(u * .09) + .16 * smoothstep(2., -b.y, p.y));
+  c = mix(c, dark ? c * .6 + vec3(.075, .058, .038) : c * vec3(.6, .47, .3), grime * .75);
+  // Riscos: um por quadrado de 13 unidades, em metade deles
+  vec2 cell = floor(u / 13.), f = u - (cell + .5) * 13.;
+  if (hash(cell + 3.) < .5) {
+    f = rot(.5 + 1.1 * hash(cell + 7.)) * (f - (vec2(hash(cell), hash(cell + 5.)) - .5) * 4.);
+    float mark = smoothstep(.6, .25, abs(f.y + .2 * sin(f.x * .7))) * smoothstep(4.5, 2., abs(f.x));
+    c = mix(c, dark ? vec3(.3, .28, .27) : vec3(.3, .27, .25), mark * .7);
+  }
+  float bare = smoothstep(2.5, 1., edge + 3.4 * (noise(u * .32) - .35));
+  return mix(c, vec3(.42, .29, .16), bare * .85);
+}
+
 /** Cor, brilho, reflexo e luz própria de cada material. */
 vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out vec3 glow) {
   gloss = .08; mirror = 0.; glow = vec3(0);
@@ -400,7 +424,10 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     if (n.z > .7) u = vec2(x, mod(p.y, uRise) - uMarks.x) / 3.6;
     // Visto de baixo, o que está mais perto do vidro aparece mais alto.
     else if (n.y < -.7) u = vec2(x, p.z - BED_Z - uMarks.y) / 7.6;
-    return boxColor(bed, u, gloss, mirror);
+    vec3 c = boxColor(bed, u, gloss, mirror);
+    float upper = step(uRise - 3., p.y);
+    vec3 at = vec3(x, p.y - upper * uRise - uBox.y * .5, p.z - BED_Z);
+    return worn(c, at, n, float(bed) * 2. + upper + 1., bed % 2 == 0);
   }
   if (id == PENCIL) {
     gloss = .4;
@@ -565,24 +592,6 @@ vec3 bakePoint(vec3 p) {
   return film(mix(c, haze, .22 * smoothstep(uAisle, BACK, p.z)));
 }
 
-/**
- * As duas folhas da porta do closet, de frente: uma tampa só, serrada no comprido. Fechada, a
- * marca aparece inteira. `bed`: a cor da caixa, como em boxColor. `p`: a partir do meio da porta e do piso.
- */
-vec3 closetDoors(int bed, vec2 p) {
-  vec2 size = vec2(uBox.z * .5, uBox.x), at = vec2(abs(p.x), p.y);
-  vec2 u = vec2(p.x, p.y - size.y * .58) / (bed == 0 ? 7. : 8.2);
-  float gloss, mirror;
-  vec3 c = boxColor(bed, u, gloss, mirror);
-  // Quinas arredondadas da caixa, mais claras em cima e escuras embaixo; no corte, papelão cru
-  float edge = min(size.x - at.x, min(at.y, size.y - at.y));
-  c *= mix(.62, 1., smoothstep(0., 2.4, edge)) * (1. + .35 * smoothstep(3.4, 2., edge) * smoothstep(1.2, 2., edge));
-  c = mix(c, vec3(.42, .29, .16), smoothstep(1.1, .8, at.x));
-  // Brilho do papel plastificado, em diagonal, e a luz fria do quarto
-  c += .035 * smoothstep(14., 0., abs(p.x + p.y * .5 - 52.));
-  return film(c * vec3(.5, .54, .74) * (.78 + .3 * p.y / size.y));
-}
-
 void main() {
   room = min(uPiece, LOOSE);
   if (uMode == 1) {
@@ -594,15 +603,6 @@ void main() {
     vec3 dx = dFdx(vPoint) * .25, dy = dFdy(vPoint) * .25, sum = vec3(0);
     for (int i = 0; i < 4; i++) sum += bakePoint(vPoint + dx * (float(i & 1) * 2. - 1.) + dy * (float(i >> 1) * 2. - 1.));
     color = vec4(sum / 4., 1.);
-    return;
-  }
-  if (uPiece == LEAVES || uPiece == LEAVES + 1) {
-    vec3 mean = vec3(0);
-    for (int i = 0; i < 9; i++) {
-      vec2 at = (gl_FragCoord.xy + uOffset + (vec2(i % 3, i / 3) + .5) / 3. - .5) / uScale;
-      mean += closetDoors(uPiece - LEAVES, vec2(at.x - uSize.x * .5, uSize.y - at.y));
-    }
-    color = vec4(mean / 9., 1.);
     return;
   }
   vec4 sum = vec4(0);
