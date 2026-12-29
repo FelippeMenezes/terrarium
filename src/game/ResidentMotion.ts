@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { BUNK } from '../sim/furniture';
 import type { Resident } from '../sim/types';
-import { isLying, lieSeat, lieSwing, RUN_CYCLE, RUNG, WALK_CYCLE, type Clip } from './characters';
+import { IDLE_SECONDS, isLying, lieSeat, lieSwing, RUN_CYCLE, RUNG, WALK_CYCLE, type Clip } from './characters';
 import { isAsleep } from './snore';
 
 /** Arredonda as curvas do caminho. Quanto maior, mais macio e mais atrasado. */
@@ -88,20 +88,22 @@ export class ResidentMotion {
     };
     // O id desencontra os relógios, para não ficarem todos em sincronia.
     const seconds = now / 1000 + resident.id * 0.37;
+    // Parado, o ciclo é longo: o 0,618 (razão áurea) espalha os vizinhos por ele inteiro.
+    const idle = now / 1000 / IDLE_SECONDS + resident.id * 0.618;
     // Parado diante do banheiro: a mesma pose de quem espera no elevador.
-    if (resident.state === 'waiting') return play('ride', seconds / 2.4);
+    if (resident.state === 'waiting') return play('ride', idle);
     if (resident.state === 'doing') {
       // Trocando de roupa: só aparece por um instante, enquanto a porta de saloon balança.
-      if (resident.changing) return play('ride', seconds / 2.4);
+      if (resident.changing) return play('ride', idle);
       // À toa em uma sala vazia: parado, em pé
-      if (resident.activity === 'idle') return play('ride', seconds / 2.4);
+      if (resident.activity === 'idle') return play('ride', idle);
       if (resident.activity === 'eat') return play('eat', seconds / 1.6);
       if (resident.activity === 'sleep') return play(resident.onSide ? 'sleepSide' : 'sleep', seconds / 2.8);
       return play('dance', seconds / 0.9);
     }
     if (inBed > 0) return play(resident.onSide ? 'lieSide' : 'lie', inBed);
     if (climbed > 0) return play('climb', (climbed * BUNK.rise) / (RUNG * 2));
-    if (resident.floor !== resident.previousFloor) return play('ride', seconds / 2.4);
+    if (resident.floor !== resident.previousFloor) return play('ride', idle);
 
     // Andar e correr seguem a DISTÂNCIA, e não o relógio: assim o pé não patina.
     const walked = lerp(resident.previousWalked, resident.walked, progress);

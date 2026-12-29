@@ -7,11 +7,11 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { GARMENTS } from '../../src/game/garments.ts';
 import { MATERIALS as M, POSITION_SCALE, VERTEX_BYTES } from '../../src/game/modelFormat.ts';
-import { CAP_LINE, FACES, FIGURES, HAIRS, HEAD_SCALE, SPINE, unit } from '../../src/game/poses.ts';
+import { CAP_LINE, FACES, FIGURES, footSize, HAIRS, HEAD_SCALE, SPINE, TOE_JOINT, unit } from '../../src/game/poses.ts';
 import { ARM_REST, boneIndex, restJoints } from '../../src/game/skeleton.ts';
 import { CUFF, HEMS, LIMB, LOOSE_MAX, REGIONS, skinPoint } from '../../src/game/skinLayout.ts';
 import { CLOTHES_IDS, GENDERS, WARDROBE } from '../../src/sim/wardrobe.ts';
-import { ball, blend, box, carve, clamp, lock, mix, openness, ring, sculpt, stick } from './sculpt.mjs';
+import { ball, blend, box, carve, clamp, lock, mix, openness, ring, sculpt, slope, stick } from './sculpt.mjs';
 
 const output = new URL('../../public/models/', import.meta.url);
 /** As duas qualidades: de perto e de longe. */
@@ -36,7 +36,7 @@ function stops(plain, hems, length, far) {
  * Tubo liso: anéis de `sides` pontos. `place(t, turn)` devolve o ponto; `info(t)`, ossos e folga.
  * A frente e as costas são pedaços diferentes da skin: na lateral, o vértice existe duas vezes.
  */
-function tube(sides, list, region, place, info, shade) {
+function tube(sides, list, region, place, info, shade, soften = (p, n) => n) {
   const points = list.map((t) => Array.from({ length: sides }, (_, i) => place(t, (i / sides) * Math.PI * 2)));
   const normals = points.map((row, r) => row.map((_, i) => {
     const across = plus(row[(i + 1) % sides], row[(i + sides - 1) % sides].map((v) => -v));
@@ -44,7 +44,7 @@ function tube(sides, list, region, place, info, shade) {
     const n = unit([across[1] * along[2] - across[2] * along[1], across[2] * along[0] - across[0] * along[2], across[0] * along[1] - across[1] * along[0]]);
     const middle = row.reduce((sum, p) => plus(sum, p.map((v) => v / sides)), [0, 0, 0]);
     const outward = plus(row[i], middle.map((v) => -v));
-    return n[0] * outward[0] + n[1] * outward[1] + n[2] * outward[2] < 0 ? n.map((v) => -v) : n;
+    return soften(row[i], n[0] * outward[0] + n[1] * outward[1] + n[2] * outward[2] < 0 ? n.map((v) => -v) : n);
   }));
   const [vertices, indices, ids] = [[], [], new Map()];
   const vertex = (r, i, back) => {
@@ -54,7 +54,7 @@ function tube(sides, list, region, place, info, shade) {
       const turn = ((i % sides) / sides) * Math.PI * 2;
       const around = Math.asin(clamp(Math.cos(turn), -1, 1)) / (Math.PI / 2);
       const [p, normal] = [points[r][i % sides], normals[r][i % sides]];
-      vertices.push({ p, normal, material: M.SKIN, region, uv: skinPoint(region, back, around, list[r]), light: openness(shade, p, normal, 1.3), ...info(list[r]) });
+      vertices.push({ p, normal, material: M.SKIN, region, uv: skinPoint(region, back, around, list[r]), light: openness(shade, p, normal, 1.3), ...info(list[r], p) });
     }
     return ids.get(key);
   };
@@ -76,15 +76,60 @@ function tube(sides, list, region, place, info, shade) {
 function trunkProfile(b) {
   const chest = SPINE;
   return [
-    [-4.4, b.hip * 0.2, b.hip * 0.2, b.hip * 0.25], [-3.9, b.hip * 0.62, b.hip * 0.48, b.hip * 0.56],
-    [-2.6, b.hip * 0.93, b.hip * 0.68, b.hip * 0.82], [-0.6, b.hip, b.hip * 0.7 + b.belly * 0.3, b.hip * 0.84],
-    [2.2, b.hip * 0.95, b.hip * 0.7 + b.belly * 0.8, b.hip * 0.72], [5.6, b.waist, b.waist * 0.74 + b.belly, b.waist * 0.68],
-    [9, mix(b.waist, b.chest, 0.65), b.chest * 0.7 + b.belly * 0.55 + b.bust * 1.1, b.chest * 0.68],
-    [chest - 1, b.chest * 0.98, b.chest * 0.72 + b.belly * 0.2 + b.bust * 1.5, b.chest * 0.72],
-    [chest + 1.4, b.chest, b.chest * 0.64 + b.bust * 0.5, b.chest * 0.68], [chest + 2.9, b.chest * 0.95, b.chest * 0.55, b.chest * 0.6],
-    [chest + 4, b.chest * 0.74, b.chest * 0.45, b.chest * 0.48], [chest + 4.9, mix(b.neck, b.chest, 0.3), mix(b.neck, b.chest, 0.08), mix(b.neck, b.chest, 0.1)],
-    [chest + 5.6, b.neck * 1.04, b.neck * 1.04, b.neck * 1.04],
+    [-4.4, b.hip * 0.2, b.hip * 0.2, b.hip * 0.25], [-3.9, b.hip * 0.62, b.hip * 0.48, b.hip * 0.54],
+    [-2.6, b.hip * 0.93, b.hip * 0.66, b.hip * 0.76], [-0.6, b.hip, b.hip * 0.7 + b.belly * 0.3, b.hip * 0.8],
+    [2.2, b.hip * 0.95, b.hip * 0.7 + b.belly * 0.8, b.hip * 0.68], [5.6, b.waist, b.waist * 0.74 + b.belly, b.waist * 0.64],
+    [9, mix(b.waist, b.chest, 0.68), b.chest * 0.7 + b.belly * 0.55 + b.bust * 0.4, b.chest * 0.66],
+    [chest - 1, b.chest * 0.98, b.chest * 0.72 + b.belly * 0.2 + b.bust * 0.55, b.chest * 0.71],
+    // Do peito para cima, os ombros descem do pescoço em rampa: é o trapézio.
+    [chest + 1.4, b.chest * 0.97, b.chest * 0.64 + b.bust * 0.2, b.chest * 0.67], [chest + 2.9, b.chest * 0.84, b.chest * 0.54, b.chest * 0.58],
+    [chest + 4, b.chest * 0.62, b.chest * 0.43, b.chest * 0.47], [chest + 4.9, mix(b.neck, b.chest, 0.24), mix(b.neck, b.chest, 0.07), mix(b.neck, b.chest, 0.1)],
+    [chest + 5.6, b.neck * 1.06, b.neck * 1.04, b.neck * 1.05],
   ];
+}
+
+// ---------- Relevo dos músculos ----------
+// Suave, de brinquedo: dá forma à roupa por cima, e é onde uma armadura vai se apoiar. Cada relevo é
+// um monte de borda macia, de centro e tamanho dados.
+
+const mound = (v, middle, width) => Math.exp(-(((v - middle) / width) ** 2));
+
+/** Quanto o tronco salta neste ponto. `u`: de um lado (-1) ao outro (1); `y`: altura acima do quadril. */
+function trunkRelief(b, u, y, front) {
+  const x = Math.abs(u);
+  if (front) {
+    const plate = b.bust ? 0 : (0.35 + b.tone * 0.75) * mound(x, 0.42, 0.34) * mound(y, SPINE - 0.7, y < SPINE - 0.7 ? 1.7 : 2.8);
+    const bust = b.bust * 1.05 * mound(x, 0.44, 0.34) * mound(y, SPINE - 1.8, y < SPINE - 1.8 ? 1.9 : 2.7);
+    // O vinco do meio, do peito à barriga, e a borda das costelas
+    const middle = b.tone * 0.42 * mound(x, 0, 0.13) * smooth(2.5, 5, y) * smooth(SPINE + 2.4, SPINE, y);
+    const ribs = b.tone * 0.22 * mound(x, 0.55, 0.3) * mound(y, 8.2, 1.1);
+    return plate + bust + ribs - middle;
+  }
+  const blades = (0.15 + b.tone * 0.6) * mound(x, 0.5, 0.24) * mound(y, SPINE - 0.4, 2.8);
+  const seat = b.hip * 0.13 * mound(x, 0.46, 0.34) * mound(y, -1.9, 2.2);
+  const groove = (0.22 + b.tone * 0.5) * mound(x, 0, 0.15) * smooth(SPINE + 2.5, SPINE, y) * smooth(-4, -2.4, y);
+  return blades + seat - groove;
+}
+/**
+ * Sombra dos vincos do relevo, gravada na luz do vértice: onde o ponto está mais fundo que os vizinhos,
+ * chega menos luz. É o que faz um peito ou uma coluna se lerem de longe, mesmo embaixo da roupa.
+ */
+function creases(relief, u, y) {
+  const around = [[-0.2, 0], [0.2, 0], [0, -1.3], [0, 1.3]].reduce((sum, [du, dy]) => sum + relief(u + du, y + dy) / 4, 0);
+  return clamp(1 - (around - relief(u, y)) * 0.85, 0.75, 1.06);
+}
+/** `c`: 1 no lado de fora, -1 no de dentro; `s`: 1 na frente, -1 atrás. Em partes da grossura do membro. */
+function armRelief(tone, t, c, s) {
+  const [out, front, back] = [Math.max(0, 0.35 + 0.65 * c), Math.max(0, s), Math.max(0, -s)];
+  return (0.12 + 0.16 * tone) * out * mound(t, 0.1, 0.1)
+    + (0.05 + 0.16 * tone) * front * mound(t, 0.29, 0.1) + (0.04 + 0.13 * tone) * back * mound(t, 0.25, 0.12)
+    + 0.11 * back * mound(t, 0.495, 0.05) + (0.05 + 0.13 * tone) * (0.5 + 0.5 * Math.max(c, s)) * mound(t, 0.62, 0.08);
+}
+function legRelief(tone, t, c, s) {
+  const [front, back] = [Math.max(0, s), Math.max(0, -s)];
+  return (0.04 + 0.1 * tone) * front * mound(t, 0.24, 0.14) + (0.03 + 0.07 * tone) * back * mound(t, 0.24, 0.14)
+    + 0.15 * front ** 2 * mound(t, 0.495, 0.045) - 0.06 * back * mound(t, 0.5, 0.05)
+    + (0.17 + 0.13 * tone) * back * mound(t, 0.66, 0.1) + 0.12 * c * c * mound(t, 0.98, 0.025);
 }
 
 /** Valor suave (Catmull-Rom) de um perfil na altura `y`. */
@@ -100,52 +145,90 @@ function profileAt(profile, y) {
   });
 }
 
-/** O corpo inteiro como uma forma só, para calcular a luz nas dobras. */
-function bodyShape(b, j, profile) {
+/** Tronco, braços, pernas e cabeça como formas, para a luz nas dobras e as emendas. */
+function bodyShapes(b, j, profile) {
   const hip = j[0][1];
-  return (p) => {
+  const flip = (p) => [Math.abs(p[0]), p[1], p[2]];
+  const trunk = (p) => {
     const y = p[1] - hip;
     const [half, front, back] = profileAt(profile, clamp(y, -4.4, SPINE + 5.6));
     const deep = p[2] > 0 ? front : back;
-    const trunk = Math.max((Math.hypot(p[0] / half, p[2] / deep) - 1) * Math.min(half, deep), y - SPINE - 6, -y - 4.4);
-    const x = Math.abs(p[0]);
-    const q = [x, p[1], p[2]];
-    const arm = stick(q, j[3], j[5], b.arm, b.arm * 0.8);
-    const leg = Math.min(stick(q, j[9], j[10], b.leg, b.leg * 0.85), stick(q, j[10], j[11], b.leg * 0.85, b.leg * 0.6));
-    const head = ball(p, [0, j[2][1] + 6.1, 0.6], [4.8, 5.2, 5]);
-    return Math.min(trunk, arm, leg, head);
+    return Math.max((Math.hypot(p[0] / half, p[2] / deep) - 1) * Math.min(half, deep), y - SPINE - 6, -y - 4.4);
+  };
+  const arm = (p) => stick(flip(p), j[3], j[5], b.arm, b.arm * 0.7);
+  const leg = (p) => Math.min(stick(flip(p), j[9], j[10], b.leg, b.leg * 0.8), stick(flip(p), j[10], j[11], b.leg * 0.8, b.leg * 0.55));
+  const head = (p) => ball(p, [0, j[2][1] + 6.1, 0.6], [4.8, 5.2, 5]);
+  return { trunk, arm, leg, all: (p) => Math.min(trunk(p), arm(p), leg(p), head(p)) };
+}
+
+/**
+ * Emenda macia entre duas peças: onde uma entra na outra, os pontos das duas saem até a mesma curva,
+ * e as normais concordam. Sem isso, o braço parece um tubo encostado no tronco. `reach`: a que
+ * distância da outra peça a curva começa.
+ */
+function seam(own, other, reach) {
+  const near = (p) => Math.max(0, reach - Math.abs(other(p))) / reach;
+  const both = (p) => unit(plus(slope(own, p, 0.3), slope(other, p, 0.3)));
+  return {
+    fill: (p) => { const k = near(p); return k ? plus(p, both(p).map((v) => v * k * k * reach * 0.25)) : p; },
+    soften: (p, n) => { const k = near(p); return k ? unit(between(n, both(p), k * 0.8)) : n; },
   };
 }
+
+/** Ossos do tronco: bacia, cintura e peito, e a clavícula na ponta do ombro. */
+function trunkBones(b, y, p) {
+  if (y > SPINE + 5.2) return { a: boneIndex('neck'), b: boneIndex('chest'), weight: 0.5 };
+  const [low, high] = [SPINE * 0.45, SPINE * 0.9];
+  if (y < low) return { a: boneIndex('spine'), b: boneIndex('hip'), weight: smooth(0, low, y) };
+  if (y < high) return { a: boneIndex('chest'), b: boneIndex('spine'), weight: smooth(low, high, y) };
+  const tip = smooth(0.25, 0.95, Math.abs(p[0]) / b.chest) * smooth(high, SPINE + 1.5, y) * smooth(SPINE + 5.2, SPINE + 4, y);
+  return { a: boneIndex(p[0] > 0 ? 'collarL' : 'collarR'), b: boneIndex('chest'), weight: tip };
+}
+
+/** Osso de um membro em cada ponto, passando pelo da junta. `steps`: [onde começa, onde acaba, osso]. */
+const chain = (steps, side) => (t) => {
+  const i = steps.findLastIndex(([from]) => t >= from);
+  if (i <= 0) return { a: boneIndex(steps[0][2] + side), b: boneIndex(steps[0][2] + side), weight: 1 };
+  const [from, to, bone] = steps[i];
+  return { a: boneIndex(bone + side), b: boneIndex(steps[i - 1][2] + side), weight: smooth(from, to, t) };
+};
+const ARM_BONES = [[-1, -1, 'collar'], [-0.13, 0.1, 'upperArm'], [0.4, 0.5, 'elbow'], [0.5, 0.6, 'forearm'], [0.94, 1.05, 'hand']];
+const LEG_BONES = [[-1, -1, 'thigh'], [0.4, 0.5, 'knee'], [0.5, 0.6, 'shin']];
 
 function body(b, far) {
   const j = restJoints(b);
   const profile = trunkProfile(b);
-  const shade = bodyShape(b, j, profile);
+  const shapes = bodyShapes(b, j, profile);
+  const shade = shapes.all;
+  const [shoulder, groin] = [seam(shapes.trunk, shapes.arm, 3), seam(shapes.trunk, shapes.leg, 2)];
   const hip = j[0][1];
   const widest = Math.max(b.hip, b.waist, b.chest);
 
   // Tronco. `t` é a altura a partir do quadril.
   const heights = far
     ? stops([-4.4, -2.6, 2.2, 5.6, 9, 12, 14.5, 16, 17, 18.1], HEMS.torso, -1, true)
-    : stops([-4.4, -4, -3.3, -2.5, 3.6, 4.8, 6.2, 7.6, 9, 10.2, 11.4, 12.6, 13.8, 14.8, 15.6, 16.3, 16.9, 17.5, 18.1], HEMS.torso, -1, false)
+    : stops([-4.4, -4, -3.3, -2.5, 3.6, 4.8, 6.2, 7.6, 8.8, 9.8, 10.8, 11.8, 12.8, 13.8, 14.7, 15.5, 16.2, 16.9, 17.5, 18.1], HEMS.torso, -1, false)
       .filter((y) => y < 3.4 || y > 3.5);
-  const trunk = tube(far ? 10 : 20, heights, 'torso', (y, turn) => {
+  const trunk = tube(far ? 10 : 24, heights, 'torso', (y, turn) => {
     const [half, front, back] = profileAt(profile, y);
     const [c, s] = [Math.cos(turn), Math.sin(turn)];
     // Um pouco quadrado: nem caixa, nem cilindro.
     const r = 1 / (Math.abs(c) ** 2.5 + Math.abs(s) ** 2.5) ** 0.4;
-    // As costas têm um sulco, e a frente do peito é achatada.
-    return [c * r * half, hip + y, s * r * (s > 0 ? front : back)];
-  }, (y) => ({
-    a: boneIndex(y > SPINE + 5.2 ? 'neck' : 'chest'), b: boneIndex(y > SPINE + 5.2 ? 'chest' : 'hip'),
-    weight: y > SPINE + 5.2 ? 0.5 : smooth(0.5, 9.5, y),
+    const deep = (s > 0 ? front : back) + trunkRelief(b, c * r, y, s > 0) * Math.min(1, Math.abs(s) * 2.5);
+    return groin.fill(shoulder.fill([c * r * half, hip + y, s * r * deep]));
+  }, (y, p) => ({
+    ...trunkBones(b, y, p),
     // O pano largo cai reto do ponto mais largo.
     loose: y > SPINE + 5 ? 0 : 0.7 + (widest - profileAt(profile, y)[0]) * 0.7 * smooth(SPINE + 2, SPINE - 3, y),
-  }), shade);
+  }), shade, (p, n) => groin.soften(p, shoulder.soften(p, n)));
   // Conforme o pescoço sai da gola, a imagem deve encolher com ele.
   trunk.vertices.forEach((v) => {
     const y = v.p[1] - hip;
     if (y > SPINE) v.uv = skinPoint('torso', v.uv[0] > skinPoint('torso', true, -1, 0)[0] - 0.004 && v.normal[2] < 0.35 && v.p[2] <= 0.01, Math.asin(clamp(v.p[0] / b.chest, -1, 1)) / (Math.PI / 2), y);
+  });
+  trunk.vertices.forEach((v) => {
+    const y = v.p[1] - hip;
+    v.light = clamp(v.light * creases((u, h) => trunkRelief(b, u, h, v.p[2] > 0), v.p[0] / profileAt(profile, clamp(y, -4.4, SPINE + 5.6))[0], y));
   });
   const neckRest = j[2][1];
   const neck = tube(far ? 8 : 14, [0, 0.5, 2, 4, 5.4], 'torso', (up, turn) => (
@@ -153,35 +236,38 @@ function body(b, far) {
   ), (up) => ({ a: boneIndex('neck'), b: boneIndex('chest'), weight: smooth(-0.5, 1.5, up), region: undefined, loose: 0 }), shade);
 
   /** Braço ou perna esquerda, e o espelho. */
-  const limb = (region, joints, list, radius, bones, loose) => [1, -1].map((flip) => {
+  const limb = (region, joints, list, radius, bones, loose, joint) => [1, -1].map((flip) => {
     const [from, middle, to] = joints;
     const along = unit(plus(to, from.map((v) => -v)));
     const out = [-along[1], along[0], 0];
     return tube(far ? 8 : 14, list, region, (t, turn) => {
       const center = t < 0.5 ? between(from, middle, t * 2) : between(middle, to, t * 2 - 1);
-      const [side, front, back] = radius(t);
       const [c, s] = [Math.cos(turn), Math.sin(turn)];
-      const p = center.map((v, k) => v + out[k] * c * side + (k === 2 ? s * (s > 0 ? front : back) : 0));
+      const [side, deep] = radius(t, c, s);
+      const p = joint.fill(center.map((v, k) => v + out[k] * c * side + (k === 2 ? s * deep : 0)));
       return [p[0] * flip, p[1], p[2]];
-    }, (t) => ({ ...bones(t, flip > 0 ? 'L' : 'R'), loose: loose(t) }), shade);
+    }, (t) => ({ ...chain(bones, flip > 0 ? 'L' : 'R')(t), loose: loose(t) }), shade, joint.soften);
   });
 
-  // Braços: ombro redondo, bíceps, e o antebraço roliço que afina no punho.
-  const armSize = [[-0.13, 0.05], [-0.115, 0.5], [-0.07, 0.86], [0, 1.06], [0.12, 1.1], [0.32, 1.02], [0.47, 0.94], [0.62, 1.06], [0.8, 1], [1.04, 0.86]];
+  // Braços: ombro redondo, antebraço que afina e punho achatado, da largura da mão. O último anel fecha
+  // o tubo dentro dela: a mão pode dobrar sem abrir um buraco.
+  const armSize = [[-0.1, 0.05], [-0.09, 0.45], [-0.055, 0.82], [0, 1], [0.12, 1.02], [0.32, 0.98], [0.46, 0.88], [0.52, 0.86], [0.62, 0.96], [0.78, 0.84], [0.94, 0.66], [1.02, 0.62], [1.07, 0.3]];
   const sizeAt = (list, t) => { const i = clamp(list.findIndex(([at]) => at >= t), 1, list.length - 1); return mix(list[i - 1][1], list[i][1], smooth(list[i - 1][0], list[i][0], t)); };
   const arms = limb('arm', j.slice(3, 6),
-    stops(far ? [-0.13, -0.08, 0.05, 0.62, 0.8, 1.02] : [-0.13, -0.115, -0.09, -0.05, 0, 0.06, 0.13, 0.56, 0.64, 0.72, 0.82, 0.92, 1.04], HEMS.arm, LIMB.arm, far),
-    (t) => { const r = sizeAt(armSize, t) * b.arm; return [r, r * 1.04, r]; },
-    (t, side) => ({ a: boneIndex(`forearm${side}`), b: boneIndex(`upperArm${side}`), weight: smooth(0.4, 0.6, t) }),
-    (t) => 0.9 * smooth(-0.13, 0.05, t) + Math.max(0, t) * 0.9);
-  // Pernas: coxa cheia, joelho, panturrilha para trás e tornozelo fino.
-  const legSize = [[-0.1, 0.8], [0.02, 1.08], [0.2, 1.05], [0.46, 0.8], [0.6, 0.78], [0.75, 0.72], [0.95, 0.62], [1.06, 0.62]];
+    stops(far ? [-0.1, -0.05, 0.06, 0.62, 0.8, 0.98, 1.07] : [-0.1, -0.09, -0.065, -0.03, 0.02, 0.07, 0.13, 0.2, 0.28, 0.41, 0.455, 0.54, 0.58, 0.64, 0.72, 0.82, 0.91, 0.97, 1.02, 1.07], HEMS.arm, LIMB.arm, far),
+    (t, c, s) => {
+      const r = (sizeAt(armSize, t) + armRelief(b.tone, t, c, s)) * b.arm;
+      const flat = smooth(0.78, 0.96, t);
+      return [r * mix(1, 0.86, flat), r * mix(1.02, 1.14, flat)];
+    },
+    ARM_BONES, (t) => 0.55 * smooth(-0.1, 0.05, t) + Math.max(0, t) * 1.5, seam(shapes.arm, shapes.trunk, 3));
+  // Pernas: coxa cheia, joelho marcado, panturrilha para trás e tornozelo fino.
+  const legSize = [[-0.1, 0.8], [0.02, 1.08], [0.2, 1.03], [0.42, 0.82], [0.5, 0.79], [0.58, 0.75], [0.7, 0.74], [0.86, 0.6], [0.96, 0.53], [1.06, 0.55]];
   const legs = limb('leg', j.slice(9, 12),
-    stops(far ? [-0.1, 0.05, 0.2, 0.6, 1.05] : [-0.1, -0.04, 0.03, 0.1, 0.18, 0.26, 0.5, 0.56, 0.63, 0.7, 0.88, 0.94, 1.05], HEMS.leg, LIMB.leg, far),
-    (t) => { const r = sizeAt(legSize, t) * b.leg; return [r, r, r * (1.02 + 0.26 * smooth(0.48, 0.64, t) * smooth(0.88, 0.7, t))]; },
-    (t, side) => ({ a: boneIndex(`shin${side}`), b: boneIndex(`thigh${side}`), weight: smooth(0.4, 0.6, t) }),
+    stops(far ? [-0.1, 0.05, 0.2, 0.6, 0.7, 1.05] : [-0.1, -0.04, 0.03, 0.1, 0.18, 0.26, 0.34, 0.5, 0.54, 0.58, 0.64, 0.7, 0.76, 0.88, 0.94, 0.98, 1.05], HEMS.leg, LIMB.leg, far),
+    (t, c, s) => { const r = (sizeAt(legSize, t) + legRelief(b.tone, t, c, s)) * b.leg; return [r, r]; },
     // A calça cai reta: afasta-se da canela, que é mais fina que a coxa.
-    (t) => 0.7 + (1.08 - sizeAt(legSize, Math.max(0.02, t))) * b.leg * 1.5);
+    LEG_BONES, (t) => 0.7 + (1.08 - sizeAt(legSize, Math.max(0.02, t))) * b.leg * 1.5, seam(shapes.leg, shapes.trunk, 2));
   return [trunk, neck, ...arms, ...legs];
 }
 
@@ -206,7 +292,7 @@ const solid = (bone, material) => ({ a: boneIndex(bone), b: boneIndex(bone), wei
 function handShape(p) {
   let d = ball(p, [0, 1.9, 0], [1.05, 2.1, 1.75]);
   d = blend(d, box(p, [0, 2.3, 0.05], [0.8, 1.2, 1.65], 0.7), 0.8);
-  d = blend(d, stick(p, [0, -0.9, 0], [0, 1.2, 0], 0.7, 1.25), 0.9);
+  d = blend(d, stick(p, [0, -0.9, 0], [0, 1.2, 0], 0.85, 1.25), 0.9);
   // Quatro dedos, curvados para a palma. O sulco entre eles vem da emenda curta.
   let fingers = 1e3;
   [-1.2, -0.42, 0.38, 1.15].forEach((z, i) => {
@@ -323,7 +409,7 @@ const SHOES = {
 const cache = new Map();
 function sculpted(name) {
   if (!cache.has(name)) {
-    if (name === 'hand') cache.set(name, sculpt(handShape, { min: [-2.6, -2.2, -2.8], max: [2, 6.4, 3.6], cell: 0.14 }, both(520)));
+    if (name === 'hand') cache.set(name, sculpt(handShape, { min: [-2.6, -2.2, -2.8], max: [2, 6.4, 3.6], cell: 0.14 }, both(620)));
     else {
       const layers = SHOES[name];
       const whole = (p) => Math.min(...layers.map(([, shape]) => shape(p)));
@@ -335,10 +421,14 @@ function sculpted(name) {
 
 function feet(b, model, level) {
   const [x] = restJoints(b)[11];
-  const size = 0.72 + b.leg * 0.1;
+  const size = footSize(b);
   return sculpted(model).flatMap(([material, meshes]) => {
     const left = dressed(meshes[level], solid('footL', material), ([px, py, pz]) => [x + px * size, py * mix(1, size, 0.6), pz * size]);
-    return [left, mirrored(left, solid('footR', material))];
+    // Os dedos dobram: do meio da sola para a frente, o ponto passa do osso do pé para o dos dedos.
+    const bent = (mesh, side) => ({ ...mesh, vertices: mesh.vertices.map((v) => ({
+      ...v, a: boneIndex(`toes${side}`), b: boneIndex(`foot${side}`), weight: smooth(TOE_JOINT[2] - 0.9, TOE_JOINT[2] + 0.9, v.p[2] / size),
+    })) });
+    return [bent(left, 'L'), bent(mirrored(left, solid('footR', material)), 'R')];
   });
 }
 

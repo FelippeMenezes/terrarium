@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Layout, readPlan } from '../sim/layout';
-import { MODULE_WIDTH } from '../sim/map';
+import { CELL_WIDTH, MODULE_WIDTH, WALL_WIDTH } from '../sim/map';
 import { Doors, type Passenger } from './Doors';
 
 // Todos os andares: sala, elevador, sala e, encostada nela, outra sala.
@@ -67,10 +67,10 @@ describe('Doors', () => {
 
   it('entre duas salas vizinhas, abre as duas portas da passagem', () => {
     const doors = new Doors(layout);
-    const passage = layout.elevators[0]!.x + 60 + MODULE_WIDTH;
+    const passage = layout.elevators[0]!.x + CELL_WIDTH / 2 + MODULE_WIDTH;
     for (let i = 0; i < 20; i++) doors.update(50, [walker(passage - center - 30, 1)]);
     const open = layout.doors.filter((_, i) => doors.openness(i) === 1);
-    expect(open.map(({ x, floor }) => [x, floor])).toEqual([[passage - 10, FLOOR], [passage + 10, FLOOR]]);
+    expect(open.map(({ x, floor }) => [x, floor])).toEqual([[passage - WALL_WIDTH / 2, FLOOR], [passage + WALL_WIDTH / 2, FLOOR]]);
   });
 
   it('a porta trancada não abre', () => {

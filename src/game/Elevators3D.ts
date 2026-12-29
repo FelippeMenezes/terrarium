@@ -5,7 +5,9 @@ import {
   createBuffer, createProgram, PROJECT, useAttributes, useProgram, type Program, type View,
 } from './gl';
 import { PipePrints } from './PipePrints';
-import { DOOR_DEPTH, DOOR_HEIGHT, FLOOR_HEIGHT, floorY, PIPE_RADIUS, ROOM_INNER, SHAFT_WIDTH, STRIP_HALF } from './rooms';
+import {
+  BOARD_THICKNESS, DOOR_DEPTH, DOOR_HEIGHT, FLOOR_HEIGHT, floorY, PIPE_RADIUS, ROOM_INNER, SHAFT_WIDTH, STRIP_HALF,
+} from './rooms';
 
 // Elevadores: canos de PVC com portas automáticas nas laterais, em 3D e sem imagem.
 // Só a marca impressa neles usa uma textura (PipePrints.ts).
@@ -34,6 +36,8 @@ const STRIDE = 24;
 
 /** Altura livre acima do piso. */
 const TOP = ROOM_INNER.height;
+/** O cano vai de um vidro ao outro: no elevador não há tábuas de piso nem de teto. */
+const [LOWEST, HIGHEST] = [-BOARD_THICKNESS, TOP + BOARD_THICKNESS];
 /** A abertura da porta, em ângulo, a partir da faixa fechada da frente. */
 const DOOR_FROM = Math.asin(STRIP_HALF / PIPE_RADIUS);
 const DOOR_TO = 2.2;
@@ -119,25 +123,27 @@ function doorway(side: -1 | 1, grow: number, radius: number): Vertex[] {
 }
 
 function addPipe(mold: Mold): void {
-  const heights = [0, 60, TOP - 40, TOP - 18, TOP];
+  const heights = [LOWEST, 60, TOP - 40, TOP - 18, HIGHEST];
   mold.wall(-DOOR_FROM, DOOR_FROM, PIPE_RADIUS, heights, PVC);
   mold.wall(DOOR_TO, Math.PI * 2 - DOOR_TO, PIPE_RADIUS, heights, PVC, 0.8);
   // Por dentro, só o fundo aparece.
-  mold.wall(DOOR_TO, Math.PI * 2 - DOOR_TO, PIPE_RADIUS - 1.5, [0, TOP], INSIDE, 1.1);
+  mold.wall(DOOR_TO, Math.PI * 2 - DOOR_TO, PIPE_RADIUS - 1.5, [LOWEST, HIGHEST], INSIDE, 1.1);
 
   for (const side of [-1, 1] as const) {
+    // Embaixo da porta
+    mold.wall(side * DOOR_FROM, side * DOOR_TO, PIPE_RADIUS, [LOWEST, 0], PVC);
     const edge = doorway(side, 0, PIPE_RADIUS);
     // Do alto da abertura até o andar de cima
     const above = edge.slice(1, -1);
     let previous = above;
-    for (const height of [TOP - 40, TOP - 18, TOP]) {
+    for (const height of [TOP - 40, TOP - 18, HIGHEST]) {
       const next = above.map(([angle, radius]): Vertex => [angle, radius, height]);
       mold.strip(previous, next, PVC);
       previous = next;
     }
     // Forro escuro: pela porta aberta se vê o outro lado por dentro.
     const lining = above.map(([angle, radius, height]): Vertex => [angle, radius - 1.5, height]);
-    mold.strip(lining, lining.map(([angle, radius]): Vertex => [angle, radius, TOP]), INSIDE);
+    mold.strip(lining, lining.map(([angle, radius]): Vertex => [angle, radius, HIGHEST]), INSIDE);
     const outer = doorway(side, 3, PIPE_RADIUS + 0.3);
     const front = doorway(side, 0, PIPE_RADIUS + 1.2);
     mold.strip(outer, front, TRIM, TRIM, 0.95, 1.2);

@@ -162,6 +162,7 @@ try {
     };
 
     gl.uniform1f(at('uCm'), l.cm);
+    gl.uniform3f(at('uSlab'), ...l.slab);
     gl.uniform3f(at('uBox'), l.box.length, l.box.height, l.box.width);
     gl.uniform1f(at('uBedDepth'), l.bunk.depth);
     gl.uniform1f(at('uRise'), l.bunk.rise);
@@ -214,7 +215,7 @@ try {
     };
     return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
   }, [shader, {
-    scale: layout.VIEW_RESOLUTION, aisle: layout.AISLE, cm: CM, box: PHONE_BOX, bunk: BUNK, marks: MARKS, closet: CLOSET,
+    scale: layout.VIEW_RESOLUTION, aisle: layout.AISLE, cm: CM, slab: [layout.SLAB_HEIGHT, layout.BOARD_THICKNESS, layout.GLASS_RECESS], box: PHONE_BOX, bunk: BUNK, marks: MARKS, closet: CLOSET,
     // No shader, z cresce para a frente
     air: [AIR.main, AIR.hole, AIR.inset, layout.AISLE + layout.FLOOR_LIP - AIR.middle],
     power: [POWER.wire, POWER.copper, POWER.inset, POWER.led.radius, POWER.led.height, layout.AISLE + layout.FLOOR_LIP - POWER.led.depth],
@@ -323,11 +324,13 @@ async function buildMesh(page, scene) {
   const front = layout.AISLE;
   const back = front - depth;
   const edge = front + layout.FLOOR_LIP;
-  const [near, deep] = [layout.DOOR_HALF, -layout.DOOR_HALF].map((half) => front - layout.DOOR_DEPTH + half);
+  const [near, deep] = [layout.DOOR_HALF, -layout.DOOR_HALF].map((half) => edge - layout.DOOR_DEPTH + half);
   const top = layout.DOOR_HEIGHT;
-  const slab = layout.FLOOR_HEIGHT - H;
+  const { BOARD_THICKNESS: board, GLASS_RECESS: recess, SLAB_HEIGHT: slab } = layout;
   /** Lado de fora da parede. */
   const P = W + layout.WALL_WIDTH;
+  /** Onde acaba a tábua da parede e começa o vidro. */
+  const B = W + board;
   const quad = (points, normal, scale) => {
     const turned = normalOf(points, [0, 1, 2]).n.reduce((sum, v, i) => sum + v * normal[i], 0) < 0;
     return flatten(points, turned ? [[0, 2, 1], [0, 3, 2]] : [[0, 1, 2], [0, 2, 3]], normal, scale);
@@ -341,12 +344,18 @@ async function buildMesh(page, scene) {
       ? [wall(-W, -halfWidth, 0), wall(halfWidth, W, 0), wall(-halfWidth, halfWidth, height)] : [wall(-W, W, 0)]),
     quad([[-P, 0, edge], [P, 0, edge], [P, 0, back], [-P, 0, back]], [0, 1, 0]),
     quad([[-P, H, edge], [P, H, edge], [P, H, back], [-P, H, back]], [0, -1, 0], 0.7),
-    quad([[-P, -slab, edge], [P, -slab, edge], [P, 0, edge], [-P, 0, edge]], [0, 0, 1]),
+    // A frente das tábuas do piso e do teto de baixo, e a beirada delas que aparece acima e abaixo do vidro
+    ...[[-board, 0], [-slab, board - slab]].map(([low, high]) =>
+      quad([[-P, low, edge], [P, low, edge], [P, high, edge], [-P, high, edge]], [0, 0, 1])),
+    ...[[-board, -1], [board - slab, 1]].map(([y, up]) =>
+      quad([[-P, y, edge], [P, y, edge], [P, y, edge - recess], [-P, y, edge - recess]], [0, up, 0])),
     ...[-1, 1].flatMap((side) => [
       // Em volta do vão da porta: atrás, na frente e em cima
-      ...[[back, deep, 0], [near, front, 0], [deep, near, top]].map(([from, to, y]) =>
+      ...[[back, deep, 0], [near, edge, 0], [deep, near, top]].map(([from, to, y]) =>
         quad([[side * W, y, from], [side * W, y, to], [side * W, H, to], [side * W, H, from]], [-side, 0, 0])),
-      quad([[side * W, 0, front], [side * P, 0, front], [side * P, H, front], [side * W, H, front]], [0, 0, 1]),
+      // A frente da tábua da parede e a beirada dela, do lado do vidro, que é do jogo (Tank3D.ts)
+      quad([[side * W, 0, edge], [side * B, 0, edge], [side * B, H, edge], [side * W, H, edge]], [0, 0, 1]),
+      quad([[side * B, 0, edge], [side * B, 0, edge - recess], [side * B, H, edge - recess], [side * B, H, edge]], [side, 0, 0]),
     ]),
   ];
 

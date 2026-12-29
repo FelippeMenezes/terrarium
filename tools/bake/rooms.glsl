@@ -16,6 +16,7 @@ uniform vec3 uLampAt[3];
 uniform vec3 uLampTint[3];
 uniform float uLampReach[3];
 uniform float uCm;      // unidades do jogo em 1 cm: ver CM, em map.ts
+uniform vec3 uSlab;     // entre os andares: altura total, grossura de cada tábua e recuo do vidro
 uniform vec3 uBox;      // caixa de smartphone: comprimento, altura e largura
 uniform float uBedDepth; // meio do beliche, a partir do vidro
 uniform float uRise;     // quanto a cama de cima está acima da de baixo
@@ -40,7 +41,9 @@ int room;
 #define W uHalf
 /** Peças avulsas: poço, frente do cano e cascalho. Os números antes de LOOSE são dos ambientes. */
 const int LOOSE = 100, SHAFT = 100, PIPE_FRONT = 101, PEBBLES = 102;
-const float H = 190., SLAB = 40., BACK = -150., FRONT = 14.;
+#define SLAB uSlab.x
+#define BOARD uSlab.y
+const float H = 190., BACK = -150., FRONT = 14.;
 const float EYE_Z = 600.;
 /** Porta lateral: distância do vidro, meia largura e altura. Ver rooms.ts. */
 const vec3 DOOR_AT = vec3(64., 34., 98.);
@@ -73,30 +76,37 @@ void add(inout vec2 m, float d, float id) {
 }
 
 // ---------- Vidro entre os andares ----------
-void glassBand(inout vec2 m, vec3 p, float front) {
+/** A tábua do piso, a do teto de baixo e, recuado entre elas, o vidro. `front`: z da frente das tábuas. */
+void slab(inout vec2 m, vec3 p, float back, float front) {
+  vec3 size = vec3(900., BOARD * .5, (front - back) * .5);
+  p.z -= (front + back) * .5;
+  add(m, box(p - vec3(0, -BOARD * .5, 0), size, 1.2), FLOOR);
+  add(m, box(p - vec3(0, BOARD * .5 - SLAB, 0), size, 1.2), FLOOR);
   // Só nas fotos: no jogo 3D o vidro é desenhado à parte (Tank3D.ts).
-  if (uMode == 0) add(m, box(p - vec3(0, -SLAB * .5, front), vec3(900., SLAB * .5 - 3., 1.), .1), GLASS);
+  if (uMode == 0) add(m, box(p - vec3(0, -SLAB * .5, -uSlab.z * .5), vec3(900., SLAB * .5 - BOARD, size.z - uSlab.z * .5), .1), GLASS);
 }
 /** Vidro grosso visto de lado, com as mesmas cores de Tank3D.ts. */
 vec3 glassColor(vec3 p) {
-  float y = (-3. - p.y) / (SLAB - 6.);
+  float y = (-BOARD - p.y) / (SLAB - 2. * BOARD);
+  // Em pé, dentro da parede
+  if (uPiece < LOOSE && p.y > -BOARD) y = (abs(p.x) - W - BOARD) / (SLAB * .5 - BOARD);
   vec3 c = mix(vec3(.37, .66, .67), vec3(.24, .5, .53), smoothstep(.13, .5, y) * smoothstep(1., .6, y));
   c = mix(c, vec3(.65, .86, .85), smoothstep(.13, .06, y) + smoothstep(.85, .94, y));
   c = mix(c, vec3(.91, 1., .98), smoothstep(.06, .0, y));
   // Emenda das placas, no meio do elevador (JOINT, em glass.ts). A das paredes entre salas é
   // desenhada pelo jogo, porque depende do vizinho.
   float side = abs(p.x);
-  if (uPiece == PIPE_FRONT && side < 9.) {
-    if (side > 7.) return mix(vec3(.96, 1., .99), vec3(.65, .86, .85), y);
-    if (side > 5.5) return vec3(.12, .28, .3);
-    return side > 1. ? mix(vec3(.83, .85, .87), vec3(.48, .53, .55), y) : vec3(.14, .16, .18);
+  if (uPiece == PIPE_FRONT && side < 5.75) {
+    if (side > 3.75) return mix(vec3(.96, 1., .99), vec3(.65, .86, .85), y);
+    if (side > 2.25) return vec3(.12, .28, .3);
+    return mix(vec3(.83, .85, .87), vec3(.48, .53, .55), y);
   }
   // Reflexos inclinados, longe das emendas entre uma foto e outra
   float along = p.x - p.y + W, at = mod(along, 230.);
   bool whole = along - at + 133. < 2. * W;
   float shine = smoothstep(60., 63., at) * smoothstep(98., 90., at) * .3
     + smoothstep(122., 125., at) * smoothstep(133., 130., at) * .2;
-  if (uPiece < LOOSE && whole) c = mix(c, vec3(1), shine);
+  if (uPiece < LOOSE && whole && p.y < -BOARD) c = mix(c, vec3(1), shine);
   return c;
 }
 
@@ -106,17 +116,18 @@ void shell(inout vec2 m, vec3 p) {
   float closet = room == 0 ? max(abs(p.x) - uCloset.x, p.y - uCloset.y) : 1e3;
   add(m, max(p.z - BACK, -closet), WALL);
   add(m, p.z - BACK + uCloset.z, WALL);
-  // Paredes laterais, até o vidro, com o vão da porta. A folha fica recuada dentro da parede.
+  // Paredes laterais, com o vão da porta: a tábua do lado da sala e, recuado, o vidro (o jogo o cobre com o dele,
+  // que muda conforme o vizinho). A folha fica recuada dentro da parede.
   float x = abs(p.x) - W;
-  vec2 q = abs(vec2(p.z - uAisle + DOOR_AT.x, p.y)) - DOOR_AT.yz;
+  vec2 q = abs(vec2(p.z - uAisle - FRONT + DOOR_AT.x, p.y)) - DOOR_AT.yz;
   float gap = max(q.x, q.y);
-  add(m, max(max(max(-x, x - 20.), p.z - uAisle), -gap), WALL);
+  float front = FRONT + uAisle;
+  add(m, max(max(max(-x, x - BOARD), max(p.z - front, -p.y)), -gap), WALL);
+  add(m, max(max(max(BOARD - x, x - 60.), p.z - front + uSlab.z), -gap), uMode == 0 ? GLASS : WALL);
   add(m, max(max(5. - x, x - 9.), gap), DOOR);
   add(m, max(max(max(-1.5 - x, x), gap - 5.), -gap), WOOD);
-  add(m, box(vec3(x - 10., p.y - H * .5, p.z - uAisle), vec3(12., H * .5 + 27., 3.), 1.2), WOOD);
   float back = -230., middle = (back + FRONT + uAisle) * .5, deep = FRONT + uAisle - middle;
-  add(m, box(p - vec3(0, -SLAB * .5, middle), vec3(900., SLAB * .5, deep), 1.6), FLOOR);
-  glassBand(m, p, FRONT + uAisle);
+  slab(m, p, back, front);
   add(m, box(p - vec3(0, H + SLAB * .5, middle), vec3(900., SLAB * .5, deep), 1.6), SLABM);
   add(m, box(p - vec3(0, H - 3., BACK), vec3(700., 4., 3.5), 1.2), WOOD);
 }
@@ -136,17 +147,17 @@ float collars(vec3 p) {
   vec2 q = abs(vec2(length(p.xz) - PIPE - 1.6, p.y + 7.)) - vec2(2.6, 6.2);
   return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - .7;
 }
-/** Anel de vedação de borracha, logo acima da luva. */
-float seal(vec3 p) { return length(vec2(length(p.xz) - PIPE - .8, p.y - .8)) - 1.3; }
+/** Anel de vedação de borracha, onde o cano encosta no vidro. */
+float seal(vec3 p) { return length(vec2(length(p.xz) - PIPE - .8, p.y + BOARD - .8)) - 1.3; }
 vec3 pipeColor(vec3 p) {
   // A marca do fabricante é impressa pelo jogo (pipeBrand.ts)
   return vec3(.84, .83, .78) * (.96 + .06 * noise(vec2(atan(p.x, p.z) * 14., p.y * .06)));
 }
 void shaft(inout vec2 m, vec3 p) {
   add(m, p.z + 75., WALL);
-  add(m, max(58. - abs(p.x), p.z + 40.), WOOD);
-  float slab = box(p - vec3(0, -SLAB * .5, -80.), vec3(900., SLAB * .5, 80. + FRONT), 1.6);
-  add(m, slab, FLOOR);
+  add(m, max(uSize.x * .5 - SLAB * .5 + BOARD - abs(p.x), p.z + 40.), WALL);
+  // O elevador não tem tábuas de piso nem de teto: só o vidro entre um andar e outro
+  add(m, box(p - vec3(0, -SLAB * .5, -80.), vec3(900., SLAB * .5 - BOARD, 80. + FRONT), .1), WALL);
   float back = max(pipe(p), p.z);
   add(m, back, STRIPE + 200.);
   add(m, max(collars(p), p.z), STRIPE + 200.);
@@ -303,9 +314,8 @@ vec2 map(vec3 p) {
   if (uPiece == SHAFT) { shaft(m, p); return m; }
   if (uPiece == PIPE_FRONT) {
     add(m, max(max(pipe(p), -p.z), -doorway(p)), STRIPE + 200.);
-    // O cano fica no fundo do vão: a borda do piso passa na frente dele
-    add(m, box(p - vec3(0, -SLAB * .5, PIPE), vec3(900., SLAB * .5, 6.), 1.6), FLOOR);
-    glassBand(m, p, PIPE + 6.);
+    // O cano fica no fundo do vão: o vidro passa na frente dele
+    add(m, box(p - vec3(0, -SLAB * .5, PIPE + 2.), vec3(900., SLAB * .5 - BOARD, 1.), .1), GLASS);
     add(m, max(max(seal(p), -p.z), -doorway(p)), BLACK);
     // Borda do corte das portas
     add(m, max(length(vec2(doorway(p), length(p.xz) - PIPE)) - 1.5, -p.z) * .8, STRIPE + 200.);
@@ -567,6 +577,24 @@ vec3 board(vec2 u) {
   return c * .85;
 }
 
+/** Pinus visto na grossura da tábua, com os veios ao longo de u.x. */
+vec3 grain(vec2 u) {
+  float line = fbm(vec2(u.x * .012, u.y * .9 + 1.5 * noise(u * vec2(.02, .1))));
+  vec3 c = mix(vec3(.47, .3, .17), vec3(.3, .165, .085), smoothstep(.35, .75, line));
+  return c * (.92 + .16 * noise(u * vec2(.08, 2.6)));
+}
+/** A grossura das tábuas do piso e do teto, vista pelo vidro do aquário: pinus, com os veios deitados. */
+vec3 boardEdge(vec3 p, float front) {
+  bool ceiling = -p.y > SLAB * .5;
+  // 0 no alto da tábua, 1 embaixo
+  float t = (-p.y - (ceiling ? SLAB - BOARD : 0.)) / BOARD;
+  vec2 u = vec2(p.x + W * 3.7, p.y + (ceiling ? 60. : 0.));
+  vec3 c = grain(u);
+  // Quina de cima mais clara, e a de baixo na sombra
+  c *= mix(1.12, .82, t) + .3 * smoothstep(.16, .04, t) - .25 * smoothstep(.86, 1., t);
+  return p.z < front - 1.2 ? c * .4 : c;
+}
+
 /** Parede da sala vazia: papelão cru, sem nada escrito, com as ondas de dentro marcando de leve. */
 vec3 cardboard(vec2 u) {
   vec3 c = vec3(.47, .36, .25) * (.86 + .2 * fbm(u * .04)) * (.95 + .1 * noise(u * vec2(1.4, .12)));
@@ -584,7 +612,15 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
   id = mod(id, 100.);
   if (id == WALL) {
     if (room == LOOSE) return vec3(.1, .2, .22) * (.8 + .3 * noise(p.xy * .05));
-    if (n.z > .5 && abs(p.x) > W) return wood(p.yx, vec3(.25, .15, .12));
+    float side = abs(p.x) - W;
+    if (side > .4 || p.z > FRONT + uAisle - 1.2) {
+      // A grossura da tábua, de pé, na mesma luz das do piso e do teto
+      gloss = 0.;
+      glow = grain(vec2(p.y + 900. + sign(p.x) * 400. + W, side)) * mix(1.04, .84, side / BOARD);
+      glow *= 1. - .25 * smoothstep(.86, 1., side / BOARD);
+      if (p.z < FRONT + uAisle - 1.2) glow *= .4;
+      return vec3(0);
+    }
     vec2 u = abs(n.z) > .5 ? p.xy : vec2(p.z + 30., p.y);
     if (room == 0) {
       // Dentro do closet: escurece para o fundo
@@ -594,7 +630,13 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     return cardboard(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
   }
   if (id == FLOOR) {
-    if (n.y < .5 || p.z > FRONT + uAisle - 2. || room == LOOSE) return wood(p.xy, vec3(.34, .19, .1));
+    float front = FRONT + uAisle;
+    if (p.y < -.4 || p.z > front - 1.2) {
+      // A mesma cor em toda sala: a frente das tábuas recebe a luz da casa, e não a das LEDs
+      glow = boardEdge(p, front);
+      gloss = 0.;
+      return vec3(0);
+    }
     gloss = .22; mirror = .05;
     return board(p.xz);
   }
@@ -716,15 +758,18 @@ vec4 trace(vec2 at) {
   room = min(uPiece, LOOSE);
   // Um andar vai do teto (H) até embaixo do piso (-SLAB). O cascalho é avulso.
   float top = uPiece == PEBBLES ? 0. : H;
-  vec3 target = vec3(at.x - uSize.x * .5, top - at.y, uAisle);
-  vec3 ro = vec3(uEye, 900. + uAisle), rd = normalize(target - ro);
+  // Na borda da frente, onde a profundidade do jogo é 0, a foto sai em tamanho real
+  vec3 target = vec3(at.x - uSize.x * .5, top - at.y, uAisle + FRONT);
+  vec3 ro = vec3(uEye, 900. + uAisle + FRONT), rd = normalize(target - ro);
   if (uPiece >= LOOSE) {
+    // Embaixo do vidro já é o alto do elevador do andar de baixo: sem isto, o cano sairia na sombra do vidro
+    if (uPiece != PEBBLES && target.y < BOARD - SLAB) target.y += H + SLAB;
     // Sem perspectiva: estas peças se emendam uma na outra
     rd = vec3(0, 0, -1.);
     ro = target - rd * EYE_Z;
   }
 
-  float id, start = (uPiece >= LOOSE ? EYE_Z - 60. : 900. - FRONT - 8.) / -rd.z;
+  float id, start = (uPiece >= LOOSE ? EYE_Z - 60. : 900. - 8.) / -rd.z;
   float far = uPiece == PIPE_FRONT ? 700. : 1500.;
   float t = march(ro, rd, start, far, id);
   if (t >= far) return vec4(0);
@@ -743,8 +788,7 @@ vec4 trace(vec2 at) {
   // Ar entre a câmera e o fundo: afasta o cenário e destaca os Reds
   vec3 haze = room < LOOSE ? vec3(.05, .08, .19) : vec3(.04, .1, .12);
   c = mix(c, haze, .22 * smoothstep(uAisle, BACK, p.z));
-  if (uPiece == PIPE_FRONT && id == FLOOR) c *= .7;
-  else if (uPiece == PIPE_FRONT) {
+  if (uPiece == PIPE_FRONT) {
     // Plástico opaco, com um reflexo comprido
     c += id == BLACK ? 0. : smoothstep(4., 1., abs(p.x + 24.)) * .12;
     c *= mix(1., .55, smoothstep(.6, 1., abs(p.x) / PIPE));

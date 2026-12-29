@@ -11,7 +11,8 @@ export const CM = 8.6;
 export const RED_HEIGHT_CM = 10;
 
 export const FLOORS = 25;
-export const CELL_WIDTH = 120;
+/** Cabe o cano do elevador (PVC de 100 mm) entre as metades dos dois vidros que ficam ao lado dele. */
+export const CELL_WIDTH = 132;
 export const SHAFT_WIDTH = CELL_WIDTH;
 export const MODULE_CELLS = 3;
 export const MODULE_WIDTH = CELL_WIDTH * MODULE_CELLS;
@@ -19,8 +20,15 @@ export const MODULE_WIDTH = CELL_WIDTH * MODULE_CELLS;
 export const CELLS = 29;
 export const WORLD_WIDTH = CELLS * CELL_WIDTH;
 
-/** Grossura das paredes laterais. Fica dentro da largura da sala. */
-export const WALL_WIDTH = 20;
+/** Vidro que separa os ambientes, de uns 4 cm, e as tábuas de cada lado dele: piso, teto e paredes. */
+export const GLASS_THICKNESS = 34;
+export const BOARD_THICKNESS = GLASS_THICKNESS / 3;
+/**
+ * Grossura das paredes laterais: a tábua e metade do vidro, porque a outra metade é da sala vizinha.
+ * Fica dentro da largura da sala. Ao lado do elevador, a outra metade avança sobre a casa dele, e nas pontas
+ * do aquário, até a moldura.
+ */
+export const WALL_WIDTH = BOARD_THICKNESS + GLASS_THICKNESS / 2;
 /**
  * Distância do vidro até o meio das portas laterais e do elevador. As portas passam na frente
  * dos móveis, que podem encostar na parede.

@@ -1,16 +1,23 @@
 import type { Modules } from '../sim/furniture.ts';
 import type { Activity } from '../sim/types.ts';
-import { AISLE, BACK_WALL, DOOR_DEPTH, FLOORS, MODULE_WIDTH, SHAFT_WIDTH, WALL_WIDTH, WORLD_WIDTH } from '../sim/map.ts';
+import {
+  AISLE, BACK_WALL, BOARD_THICKNESS, DOOR_DEPTH, FLOORS, GLASS_THICKNESS, MODULE_WIDTH, SHAFT_WIDTH, WALL_WIDTH, WORLD_WIDTH,
+} from '../sim/map.ts';
 
 // Medidas do cenário. O jogo e a ferramenta que fotografa as peças (tools/bake)
 // leem este mesmo arquivo. Se mudar algo, rode "npm run bake:rooms".
 
-export { AISLE, BACK_WALL, DOOR_DEPTH, SHAFT_WIDTH, WALL_WIDTH };
-/** Altura livre da sala e grossura da laje entre os andares, onde fica o vidro. */
+export { AISLE, BACK_WALL, BOARD_THICKNESS, DOOR_DEPTH, GLASS_THICKNESS, SHAFT_WIDTH, WALL_WIDTH };
+/** Altura livre da sala. */
 const ROOM_HEIGHT = 190;
-export const SLAB_HEIGHT = 40;
+/** Quanto o vidro fica recuado entre as tábuas: é o que mostra a grossura delas. */
+export const GLASS_RECESS = 4;
+/** Entre dois andares: a tábua do piso, o vidro e a tábua do teto de baixo. */
+export const SLAB_HEIGHT = GLASS_THICKNESS + BOARD_THICKNESS * 2;
 export const FLOOR_HEIGHT = ROOM_HEIGHT + SLAB_HEIGHT;
 export const MAP_WIDTH = WORLD_WIDTH;
+/** Nas pontas, metade do vidro da parede fica além da última casa, e a moldura começa depois dele. */
+export const SIDE_MARGIN = GLASS_THICKNESS / 2;
 export const MAP_HEIGHT = FLOORS * FLOOR_HEIGHT;
 export const GRAVEL_HEIGHT = 80;
 

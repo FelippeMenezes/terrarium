@@ -1,7 +1,8 @@
 import type { Personality } from '../sim/types.ts';
 import { CLIPS, isLying, type Clip } from './characters.ts';
 import {
-  add, ANKLE, apply, ARM as ARM_LENGTH, dot, FIGURES, legOf, mul, NECK, scale, shoulderOf, solve, SPINE, sub, thighOf, unit,
+  add, ANKLE, apply, ARM as ARM_LENGTH, dot, FIGURES, footSize, legOf, mul, NECK, scale, shoulderOf, solve, SPINE, SPINE_BENDS,
+  sub, thighOf, TOE_JOINT, unit,
   type Figure, type FigureId, type Mat3, type Solved, type Vec3,
 } from './poses.ts';
 
@@ -11,6 +12,11 @@ import {
 export const BONES = [
   'hip', 'chest', 'upperArmL', 'upperArmR', 'forearmL', 'forearmR', 'thighL', 'thighR',
   'shinL', 'shinR', 'footL', 'footR', 'handL', 'handR', 'neck', 'head', 'food',
+  // Na cintura, nas clavículas e nos dedos do pé.
+  'spine', 'collarL', 'collarR', 'toesL', 'toesR',
+  // Giram metade do que a junta dobra: seguram a grossura do cotovelo e do joelho, que com dois ossos
+  // só murchariam como uma mangueira. Também é onde uma cotoveleira ou joelheira se prende.
+  'elbowL', 'elbowR', 'kneeL', 'kneeR',
 ] as const;
 export type Bone = (typeof BONES)[number];
 export const boneIndex = (bone: Bone) => BONES.indexOf(bone);
@@ -72,8 +78,8 @@ function spin([x, y, z]: Vec3, angle: number): Mat3 {
   ];
 }
 
-/** Converte uma pose resolvida nos números que o shader recebe. */
-export function toBones(pose: Solved, rest: Vec3[]): Float32Array<ArrayBuffer> {
+/** Converte uma pose resolvida nos números que o shader recebe. `size`: o do pé (footSize). */
+export function toBones(pose: Solved, rest: Vec3[], size: number): Float32Array<ArrayBuffer> {
   const out = new Float32Array(POSE_SIZE);
   const set = (bone: Bone, turn: Mat3, from: Vec3, to: Vec3, size: Vec3 = [1, 1, 1]) => {
     const at = boneIndex(bone) * 12;
@@ -89,26 +95,34 @@ export function toBones(pose: Solved, rest: Vec3[]): Float32Array<ArrayBuffer> {
   // A respiração estufa o tronco para a frente.
   const swell: Vec3 = [1, 1, 1 + pose.breath * 0.05];
   set('hip', pose.hips, rest[0]!, joint(0), swell);
+  set('spine', pose.spine, add(rest[0]!, [0, SPINE * SPINE_BENDS[0], 0]), pose.spineAt, swell);
   set('chest', pose.chest, rest[1]!, joint(1), swell);
-  // Cada parte do membro continua o giro da anterior, para não torcer.
-  const follow = (bone: Bone, a: number, b: number, base: Mat3): Mat3 => {
+  // Cada parte do membro continua o giro da anterior, para não torcer. `half`: o osso da junta.
+  const follow = (bone: Bone, a: number, b: number, base: Mat3, half?: Bone): Mat3 => {
     const before = apply(base, unit(sub(rest[b]!, rest[a]!)));
-    const turn = mul(arc(before, unit(sub(joint(b), joint(a)))), base);
+    const after = unit(sub(joint(b), joint(a)));
+    if (half) set(half, mul(arc(before, unit(add(before, after))), base), rest[a]!, joint(a));
+    const turn = mul(arc(before, after), base);
     set(bone, turn, rest[a]!, joint(a));
     return turn;
   };
   set('neck', pose.neck, rest[2]!, joint(2));
   (['L', 'R'] as const).forEach((side, i) => {
     const [arm, leg] = [ARM[i]!, LEG[i]!];
-    const upper = follow(`upperArm${side}`, arm, arm + 1, pose.chest);
-    const fore = follow(`forearm${side}`, arm + 1, arm + 2, upper);
+    // A clavícula leva o ombro: o lugar dela sai de onde ele está.
+    set(`collar${side}`, pose.collars[i]!, rest[arm]!, joint(arm));
+    const upper = follow(`upperArm${side}`, arm, arm + 1, pose.collars[i]!);
+    const fore = follow(`forearm${side}`, arm + 1, arm + 2, upper, `elbow${side}`);
     const [palm, forward] = pose.wrists[i]!;
     const flip = i ? -1 : 1;
     const wrist = mul(spin([0, 0, 1], -flip * palm), spin([ARM_REST[1] * -flip, ARM_REST[0], 0], -forward * flip));
     set(`hand${side}`, mul(fore, wrist), rest[arm + 2]!, joint(arm + 2));
     const thigh = follow(`thigh${side}`, leg, leg + 1, pose.hips);
-    follow(`shin${side}`, leg + 1, leg + 2, thigh);
-    set(`foot${side}`, pose.feet[i]!, rest[leg + 2]!, joint(leg + 2));
+    follow(`shin${side}`, leg + 1, leg + 2, thigh, `knee${side}`);
+    const [ankle, foot] = [rest[leg + 2]!, pose.feet[i]!];
+    set(`foot${side}`, foot, ankle, joint(leg + 2));
+    const toes = scale(TOE_JOINT, size);
+    set(`toes${side}`, pose.toes[i]!, add(ankle, toes), add(joint(leg + 2), apply(foot, toes)));
   });
   const hands = scale(add(joint(5), joint(8)), 0.5);
   if (pose.food) set('food', pose.body, [0, 0, 0], add(hands, apply(pose.body, [0, 1.6, 2.6])));
@@ -124,7 +138,8 @@ export function modelClip(clip: Clip): ModelClip {
   return clip === 'runAway' || clip === 'runToward' ? 'run' : clip;
 }
 
-const SAMPLES = 32;
+/** Quem está parado tem um ciclo de quase 10 segundos, e por isso mais amostras. */
+const samplesIn = (clip: ModelClip) => (clip === 'ride' ? 96 : 32);
 const tables = new Map<string, Float32Array[]>();
 
 /**
@@ -138,9 +153,10 @@ function samplesOf(personality: Personality, figure: FigureId, clip: ModelClip):
     const rest = restJoints(FIGURES[figure]);
     // Deitar tem começo e fim; as outras animações se repetem.
     const end = isLying(clip) ? (CLIPS.lie.length - 1) / CLIPS.lie.length : 1;
-    const steps = isLying(clip) ? SAMPLES - 1 : SAMPLES;
-    table = Array.from({ length: SAMPLES }, (_, i) => (
-      toBones(solve(clip, (i / steps) * end, personality, figure, clip === 'walk' || clip === 'run' || clip === 'climb' ? 0 : undefined), rest)
+    const samples = samplesIn(clip);
+    const steps = isLying(clip) ? samples - 1 : samples;
+    table = Array.from({ length: samples }, (_, i) => (
+      toBones(solve(clip, (i / steps) * end, personality, figure, clip === 'walk' || clip === 'run' || clip === 'climb' ? 0 : undefined), rest, footSize(FIGURES[figure]))
     ));
     tables.set(key, table);
   }
@@ -156,9 +172,10 @@ export function samplePose(
   out: Float32Array, personality: Personality, figure: FigureId, clip: ModelClip, cycle: number,
 ): void {
   const table = samplesOf(personality, figure, clip);
-  const position = isLying(clip) ? cycle * (SAMPLES - 1) : (cycle % 1) * SAMPLES;
-  const index = Math.min(SAMPLES - 1, Math.floor(position));
-  const next = isLying(clip) ? Math.min(SAMPLES - 1, index + 1) : (index + 1) % SAMPLES;
+  const { length } = table;
+  const position = isLying(clip) ? cycle * (length - 1) : (cycle % 1) * length;
+  const index = Math.min(length - 1, Math.floor(position));
+  const next = isLying(clip) ? Math.min(length - 1, index + 1) : (index + 1) % length;
   mix(out, table[index]!, table[next]!, position - index);
 }
 

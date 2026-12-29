@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { CHARACTER_SCALE, type Clip, CLIPS, FRAME_WIDTH, isLying, lieFrame, lieLift, ORIGIN_Y } from './characters';
+import { CHARACTER_SCALE, type Clip, CLIPS, frameAt, FRAME_WIDTH, isLying, lieFrame, lieLift, ORIGIN_Y } from './characters';
 import type { Look } from '../sim/types';
 import type { Place, ResidentMotion } from './ResidentMotion';
 import { floorY } from './rooms';
@@ -70,9 +70,8 @@ export class ResidentSprite {
     const turning = now - this.turnedAt < TURN;
     const clip = turning && motion.clip === 'walk' ? 'toward'
       : turning && motion.clip === 'run' ? 'runToward' : motion.clip;
-    const { start, length } = CLIPS[clip];
     const lying = isLying(clip) ? lieFrame(clip, motion.cycle) : null;
-    const frame = lying ? lying.frame : start + Math.floor((motion.cycle % 1) * length);
+    const frame = lying ? lying.frame : CLIPS[clip].start + frameAt(clip, motion.cycle);
     if (clip !== this.clip) {
       this.clip = clip;
       this.previous = this.last;
