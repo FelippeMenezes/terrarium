@@ -40,7 +40,6 @@ Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `C
 - **Beliche:** caixa de smartphone, de 16 x 8,7 x 2,6 cm; o fundo é a cama de baixo e a tampa, a de cima
 - **Elevador:** cano de PVC de 100 mm
 - **Sala:** 22 cm de altura e 42 cm de largura por módulo
-- **Tomada e interruptor:** 7,5 x 12 cm, a 40 cm e a 1,30 m do piso da casa
 
 ## Comandos
 
@@ -72,7 +71,8 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
   - `Tank3D.ts`: moldura, cascalho e o vidro entre os andares
   - `Walls3D.ts` e `Elevators3D.ts`: paredes com portas e elevadores
   - `Doors.ts`: quando cada porta abre e fecha
-  - `Closets3D.ts` e `Curtains.ts`: o closet e a cortina dele
+  - `pipeBrand.ts` e `PipePrints.ts`: a marca impressa nos canos
+  - `Closets3D.ts` e `SaloonDoors.ts`: o closet e a porta de saloon dele
   - `ResidentMotion.ts`: onde cada Red está e o que faz no quadro atual
   - `Actor.ts` e `ResidentModels.ts`: o Red em 3D (`poses.ts` e `skeleton.ts` são o esqueleto)
   - `ResidentSprites.ts`: o Red em imagens, para PCs sem placa de vídeo

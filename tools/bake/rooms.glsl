@@ -36,7 +36,7 @@ out vec4 color;
 int room;
 #define W uHalf
 /** Peças avulsas: poço, frente do cano e cascalho. Os números antes de LOOSE são dos ambientes. */
-const int LOOSE = 100, SHAFT = 100, PIPE_FRONT = 101, PEBBLES = 102;
+const int LOOSE = 100, SHAFT = 100, PIPE_FRONT = 101, PEBBLES = 102, LEAVES = 103;
 const float H = 190., SLAB = 40., BACK = -150., FRONT = 14.;
 const float EYE_Z = 600.;
 /** Porta lateral: distância do vidro, meia largura e altura. Ver rooms.ts. */
@@ -136,11 +136,8 @@ float collars(vec3 p) {
 /** Anel de vedação de borracha, logo acima da luva. */
 float seal(vec3 p) { return length(vec2(length(p.xz) - PIPE - .8, p.y - .8)) - 1.3; }
 vec3 pipeColor(vec3 p) {
-  vec3 c = vec3(.84, .83, .78) * (.96 + .06 * noise(vec2(atan(p.x, p.z) * 14., p.y * .06)));
-  // Impressão do fabricante ao longo do cano: tracinhos que lembram letras miúdas
-  float line = step(abs(p.x - 15.), 1.7) * step(110., p.y) * step(p.y, 158.) * step(0., p.z);
-  float letters = step(.38, hash(floor(vec2(p.x * 1.1, p.y * .8)))) * step(.25, fract(p.y / 9.));
-  return mix(c, vec3(.12, .2, .38), line * letters * .8);
+  // A marca do fabricante é impressa pelo jogo (pipeBrand.ts)
+  return vec3(.84, .83, .78) * (.96 + .06 * noise(vec2(atan(p.x, p.z) * 14., p.y * .06)));
 }
 void shaft(inout vec2 m, vec3 p) {
   add(m, p.z + 75., WALL);
@@ -207,12 +204,11 @@ void bunkBed(inout vec2 m, vec3 p) {
 void dormitory(inout vec2 m, vec3 p) {
   int bed = BED;
   bunkBed(m, vec3((p.x - uAt[bed]) * INNER(bed), p.y, p.z - BED_Z));
-  // Batente do closet e o varão da cortina, que é desenhada pelo jogo (curtainCloth.ts)
+  // Batente do closet. A porta é desenhada pelo jogo (Closets3D.ts), com a estampa de closetDoors
   vec3 q = vec3(abs(p.x), p.y, p.z - BACK);
   add(m, box(q - vec3(uCloset.x + 3.5, uCloset.y * .5, 0), vec3(3.5, uCloset.y * .5, 3.5), 1.), WOOD);
   add(m, box(q - vec3(0, uCloset.y + 3.5, 0), vec3(uCloset.x + 7., 3.5, 3.5), 1.), WOOD);
-  add(m, cap(q, vec3(0, uCloset.y + 11., 7.), vec3(uCloset.x + 12., uCloset.y + 11., 7.), 1.7), METAL);
-  add(m, length(q - vec3(uCloset.x + 13., uCloset.y + 11., 7.)) - 3.2, METAL);
+
   // Três selos e uma foto instantânea (5,4 x 8,6 cm)
   for (int i = 0; i < 3; i++) {
     vec3 k = p - vec3(STAMPS + vec2(float(i - 1) * STAMP_STEP, sin(float(i) * 2.) * 6.), BACK + 1.);
@@ -355,7 +351,7 @@ vec3 boxColor(int bed, vec2 u, inout float gloss, inout float mirror) {
   vec2 v = rot(.13) * u;
   float oval = (length(v / vec2(4.1, 1.42)) - 1.) * 1.42;
   vec3 c = mix(vec3(.74, .75, .77), vec3(.012, .035, .19), smoothstep(.04, -.04, oval));
-  return mix(c, vec3(.95), smoothstep(.035, -.035, sungSam(u / 1.36)));
+  return mix(c, vec3(.95), smoothstep(.035, -.035, sungSam(u / 1.2)));
 }
 
 /** Cor, brilho, reflexo e luz própria de cada material. */
@@ -568,6 +564,26 @@ vec3 bakePoint(vec3 p) {
   return film(mix(c, haze, .22 * smoothstep(uAisle, BACK, p.z)));
 }
 
+/**
+ * As duas folhas da porta do closet, de frente: metade de uma tampa branca e metade de uma
+ * preta, serradas no comprido. A marca de cada uma, no meio da tampa, fica cortada na emenda. A
+ * preta é a da direita porque é nessa metade que estão o sulco e a folha do pêssego. `p`: a partir do meio da porta e do piso.
+ */
+vec3 closetDoors(vec2 p) {
+  int bed = p.x < 0. ? 1 : 0;
+  vec2 size = vec2(uBox.z * .5, uBox.x), at = vec2(abs(p.x), p.y);
+  vec2 u = vec2(p.x, p.y - size.y * .58) / (bed == 0 ? 7. : 8.2);
+  float gloss, mirror;
+  vec3 c = boxColor(bed, u, gloss, mirror);
+  // Quinas arredondadas da caixa, mais claras em cima e escuras embaixo; no corte, papelão cru
+  float edge = min(size.x - at.x, min(at.y, size.y - at.y));
+  c *= mix(.62, 1., smoothstep(0., 2.4, edge)) * (1. + .35 * smoothstep(3.4, 2., edge) * smoothstep(1.2, 2., edge));
+  c = mix(c, vec3(.42, .29, .16), smoothstep(1.1, .8, at.x));
+  // Brilho do papel plastificado, em diagonal, e a luz fria do quarto
+  c += .035 * smoothstep(14., 0., abs(p.x + p.y * .5 - 52.));
+  return film(c * vec3(.5, .54, .74) * (.78 + .3 * p.y / size.y));
+}
+
 void main() {
   room = min(uPiece, LOOSE);
   if (uMode == 1) {
@@ -579,6 +595,15 @@ void main() {
     vec3 dx = dFdx(vPoint) * .25, dy = dFdy(vPoint) * .25, sum = vec3(0);
     for (int i = 0; i < 4; i++) sum += bakePoint(vPoint + dx * (float(i & 1) * 2. - 1.) + dy * (float(i >> 1) * 2. - 1.));
     color = vec4(sum / 4., 1.);
+    return;
+  }
+  if (uPiece == LEAVES) {
+    vec3 mean = vec3(0);
+    for (int i = 0; i < 9; i++) {
+      vec2 at = (gl_FragCoord.xy + uOffset + (vec2(i % 3, i / 3) + .5) / 3. - .5) / uScale;
+      mean += closetDoors(vec2(at.x - uSize.x * .5, uSize.y - at.y));
+    }
+    color = vec4(mean / 9., 1.);
     return;
   }
   vec4 sum = vec4(0);

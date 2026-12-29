@@ -49,10 +49,14 @@ export const BUNK = {
 };
 
 /**
- * Closet: um vão na parede do fundo, no meio da sala, fechado por uma cortina. Quem entra some
- * atrás dela. Medidas em unidades do mundo; `inside`: a profundidade em que se fica lá dentro.
+ * Closet: um vão na parede do fundo, no meio da sala, fechado por uma porta de
+ * saloon. As duas folhas são as metades de uma caixa de smartphone em pé, cortada no comprido: por
+ * isso o vão tem o tamanho dela. `inside`: a profundidade em que o Red fica lá dentro, já longe do
+ * giro das folhas.
  */
-export const CLOSET = { halfWidth: 32, height: 104, deep: 66, inside: BACK_WALL + 38 };
+export const CLOSET = {
+  halfWidth: PHONE_BOX.width / 2, height: PHONE_BOX.length, deep: 92, inside: BACK_WALL + 64,
+};
 export const hasCloset = (activity: Activity) => activity === 'sleep';
 
 /** Para que lado do beliche fica a escada: 1 = direita, -1 = esquerda. `x`: a partir do meio da sala. */

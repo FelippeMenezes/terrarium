@@ -84,7 +84,7 @@ export class ResidentMotion {
     // O id desencontra os relógios, para não ficarem todos em sincronia.
     const seconds = now / 1000 + resident.id * 0.37;
     if (resident.state === 'doing') {
-      // Só aparece por um instante, enquanto a cortina se fecha.
+      // Só aparece por um instante, enquanto a porta de saloon balança.
       if (resident.spot === 'closet') return play('ride', seconds / 2.4);
       if (resident.activity === 'eat') return play('eat', seconds / 1.6);
       if (resident.activity === 'sleep') return play(resident.onSide ? 'sleepSide' : 'sleep', seconds / 2.8);

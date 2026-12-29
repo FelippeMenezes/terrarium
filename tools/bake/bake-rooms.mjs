@@ -157,7 +157,6 @@ try {
       return new Uint8Array(await blob.arrayBuffer()).toBase64();
     };
 
-    gl.uniform1f(at('uScale'), l.scale);
     gl.uniform1f(at('uCm'), l.cm);
     gl.uniform3f(at('uBox'), l.box.length, l.box.height, l.box.width);
     gl.uniform1f(at('uBedDepth'), l.bunk.depth);
@@ -168,8 +167,9 @@ try {
     gl.uniform2f(at('uSleeper'), l.bunk.hip, l.bunk.ladder);
     window.retries = 0;
 
-    window.shoot = async ({ size, eye, ...scene }) => {
-      const [width, height] = size.map((side) => Math.round(side * l.scale));
+    window.shoot = async ({ size, eye, scale = l.scale, ...scene }) => {
+      const [width, height] = size.map((side) => Math.round(side * scale));
+      gl.uniform1f(at('uScale'), scale);
       gl.uniform2f(at('uSize'), ...size);
       gl.bindFramebuffer(gl.FRAMEBUFFER, photoBuffer);
       gl.viewport(0, 0, tile, tile);
@@ -217,6 +217,8 @@ try {
   const jobs = [
     { name: 'shaft-back', piece: 100, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
     { name: 'shaft-front', piece: 101, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
+    // Com mais pontos que o resto: é vista de perto, e tem letras. Também serve ao modo 3D.
+    { name: 'closet-doors', piece: 103, size: [CLOSET.halfWidth * 2, CLOSET.height], eye: [0, 0], scale: 4 },
     { name: 'gravel', piece: 102, size: [3 * MODULE_WIDTH, layout.GRAVEL_HEIGHT], eye: [0, 128] },
   ];
   const scenes = ROOMS.flatMap((activity, piece) => [1, 2, 3].map((modules) => ({

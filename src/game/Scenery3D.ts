@@ -3,7 +3,6 @@ import type { Layout, Room } from '../sim/layout';
 import type { Actor } from './Actor';
 import { CHARACTER_SCALE } from './characters';
 import { Closets3D } from './Closets3D';
-import type { Curtains } from './Curtains';
 import type { Doors } from './Doors';
 import { Elevators3D } from './Elevators3D';
 import {
@@ -13,6 +12,7 @@ import {
 import { House3D } from './House3D';
 import { ResidentModels } from './ResidentModels';
 import { FLOOR_HEIGHT, floorY, MAX_TEXTURE } from './rooms';
+import type { SaloonDoors } from './SaloonDoors';
 import { Shadows } from './Shadows';
 import { Tank3D } from './Tank3D';
 import { Walls3D } from './Walls3D';
@@ -86,7 +86,7 @@ export class Scenery3D {
 
   constructor(
     front: HTMLCanvasElement, private readonly layout: Layout, private readonly doors: Doors,
-    private readonly curtains: Curtains,
+    private readonly saloon: SaloonDoors,
   ) {
     const { canvas } = this;
     // Sem o antialias da placa: no OpenGL da NVIDIA (Linux) ele faz as salas sumirem em
@@ -111,7 +111,7 @@ export class Scenery3D {
     const height = screenHeight * this.oversize;
     const state = `${view.x},${view.y},${view.width},${view.distance},${width},${height}`;
     const still = state === this.lastState;
-    const quiet = still && !actors.length && !this.hadActors && !this.doors.moving && !this.curtains.moving;
+    const quiet = still && !actors.length && !this.hadActors && !this.doors.moving && !this.saloon.moving;
     if (quiet || gl.isContextLost()) return;
     this.lastState = state;
     this.hadActors = actors.length > 0;
@@ -137,7 +137,7 @@ export class Scenery3D {
     this.drawActors(view, actors, far);
   }
 
-  private drawRooms(view: View, visible: Room[], curtains: 'all' | 'closed'): void {
+  private drawRooms(view: View, visible: Room[], closets: 'all' | 'closed'): void {
     const { gl, rooms: { uniforms } } = this;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0.06, 0.14, 0.16, 1);
@@ -155,7 +155,7 @@ export class Scenery3D {
         gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
       }
     }
-    this.closets.draw(view, visible, curtains);
+    this.closets.draw(view, visible, closets);
     this.tank.drawGlass(view);
   }
 
@@ -304,7 +304,10 @@ export class Scenery3D {
     this.house = new House3D(gl);
     this.tank = new Tank3D(gl, this.layout);
     this.walls = new Walls3D(gl, this.layout, this.doors);
-    this.closets = new Closets3D(gl, this.curtains);
+    this.closets = new Closets3D(gl, this.saloon, () => {
+      this.dropPhoto();
+      refresh();
+    });
     this.elevators = new Elevators3D(gl, this.layout, this.doors);
     this.shadows = new Shadows(gl);
     this.models = new ResidentModels(gl, refresh);
