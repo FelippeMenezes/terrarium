@@ -3,6 +3,7 @@ import { CHARACTER_SCALE, type Clip, CLIPS, frameAt, FRAME_WIDTH, isLying, lieFr
 import type { Look } from '../sim/types';
 import type { Place, ResidentMotion } from './ResidentMotion';
 import { floorY } from './rooms';
+import { isRunningInWheel, wheelSide } from './Wheels';
 
 /** Duração da fusão entre uma animação e outra, em milissegundos. */
 const FADE = 150;
@@ -90,9 +91,10 @@ export class ResidentSprite {
   }
 
   private face(now: number): void {
-    const { x, previousX } = this.motion.resident;
-    if (x === previousX || x < previousX === this.facesLeft) return;
-    this.facesLeft = x < previousX;
+    const { resident } = this.motion;
+    const way = isRunningInWheel(resident) ? wheelSide(resident) : resident.x - resident.previousX;
+    if (way === 0 || way < 0 === this.facesLeft) return;
+    this.facesLeft = way < 0;
     this.turnedAt = now;
   }
 

@@ -32,6 +32,12 @@ export function glassWalls({ doors }: Layout): Joint[] {
     .map(({ room, side, floor }) => ({ x: room.left + side * room.width, floor }));
 }
 
+/**
+ * As do vidro em cima do aquário, iguais às do primeiro andar. O andar -1 não existe: é o que ficaria acima, e só a
+ * parte de baixo dele aparece.
+ */
+export const onRoof = (joints: Joint[]): Joint[] => joints.filter(({ floor }) => floor === 0).map(({ x }) => ({ x, floor: -1 }));
+
 /** Todas as emendas: no meio de cada elevador e nas paredes entre salas. */
 export function glassJoints(layout: Layout): Joint[] {
   return [...layout.elevators.map(({ x, floor }) => ({ x, floor })), ...wallJoints(layout)];

@@ -42,19 +42,23 @@ describe('randomPlan', () => {
     }
   });
 
-  it('só há três quartos, um de cada tamanho; o resto são salas vazias', () => {
+  it('só há três quartos e três salas de energia, um de cada tamanho; o resto são salas vazias', () => {
     for (const { rooms } of layouts) {
       const bedrooms = rooms.filter(({ activity }) => activity === 'sleep');
       expect(bedrooms.map(({ modules }) => modules).sort()).toEqual([1, 2, 3]);
-      expect(rooms.filter(({ activity }) => activity === 'idle').length).toBe(rooms.length - 3);
+      const generators = rooms.filter(({ activity }) => activity === 'generate');
+      expect(generators.map(({ modules }) => modules).sort()).toEqual([1, 2, 3]);
+      expect(generators.some(({ locked }) => locked)).toBe(false);
+      expect(rooms.filter(({ activity }) => activity === 'idle').length).toBe(rooms.length - 6);
     }
   });
 
-  it('metade das salas vazias fica trancada, e nenhum quarto', () => {
+  it('metade das salas sem quarto fica trancada, só entre as vazias', () => {
     for (const { rooms } of layouts) {
       const idle = rooms.filter(({ activity }) => activity === 'idle');
-      expect(idle.filter(({ locked }) => locked).length).toBe(Math.floor(idle.length / 2));
-      expect(rooms.some(({ activity, locked }) => activity === 'sleep' && locked)).toBe(false);
+      const locked = rooms.filter((room) => room.locked);
+      expect(locked.every(({ activity }) => activity === 'idle')).toBe(true);
+      expect(Math.abs(locked.length - (idle.length + 3) / 2)).toBeLessThanOrEqual(1);
     }
   });
 

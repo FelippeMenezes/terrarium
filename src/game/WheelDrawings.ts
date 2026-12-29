@@ -1,0 +1,127 @@
+import type Phaser from 'phaser';
+import { GEARS, PINION_HEIGHT, WHEEL, WHEEL_AXLE, WHEEL_REACH } from '../sim/furniture';
+import type { Project } from './ResidentMotion';
+import {
+  GEAR_COLORS, GEAR_HOLES, gearOutline, pinionAngle, SHAFT_RADIUS, type Wheel, type Wheels, WHEEL_SIDES,
+} from './Wheels';
+
+/** Riscos de um arame redondo: a sombra, grossa, e o brilho por cima. */
+const DARK = 0x6d747a;
+const LIGHT = 0xc6cbcf;
+/** O que cada risco cobre da grossura do arame. */
+const STROKES = [[DARK, 1], [LIGHT, 0.55]] as const;
+
+interface Drawing {
+  wheel: Wheel;
+  back: Phaser.GameObjects.Graphics;
+  front: Phaser.GameObjects.Graphics;
+  gear: Phaser.GameObjects.Image;
+  pinion: Phaser.GameObjects.Image;
+  drawnAt: number | null;
+}
+
+/** Pixels por unidade das fotos das engrenagens: são pequenas, e só se veem de perto. */
+const GEAR_SCALE = 4;
+
+/**
+ * As rodas de hamster no modo sem placa de vídeo, riscadas na hora: girar uma foto não serviria, porque a sala é
+ * vista em perspectiva, e o aro da frente aparece maior que o de trás. Roda parada não é riscada de novo. Já as
+ * engrenagens são finas e ficam de frente: nelas, basta girar a imagem.
+ */
+export class WheelDrawings {
+  private readonly drawings: Drawing[];
+
+  constructor(private readonly scene: Phaser.Scene, wheels: Wheels, private readonly project: Project) {
+    // Mesma ordem dos Reds (ResidentSprite): o aro da frente cobre quem corre lá dentro, e o resto fica atrás dele.
+    const layer = (depth: number) => scene.add.graphics().setDepth(10 - depth / 100).setVisible(false);
+    this.paintGear('gear', GEARS.gear, GEAR_COLORS.gear, SHAFT_RADIUS.gear, true);
+    this.paintGear('pinion', GEARS.pinion, GEAR_COLORS.pinion, SHAFT_RADIUS.pinion, false);
+    const placeGear = (key: string, { x: at, floor }: Wheel, depth: number, height: number) => {
+      const { x, y, scale } = project(at, floor, depth, height);
+      return scene.add.image(x, y, key).setScale(scale / GEAR_SCALE).setDepth(10 - depth / 100).setVisible(false);
+    };
+    this.drawings = wheels.all.map((wheel) => ({
+      wheel, back: layer(WHEEL_SIDES.back), front: layer(WHEEL_SIDES.front),
+      gear: placeGear('gear', wheel, GEARS.gear.front, WHEEL_AXLE),
+      pinion: placeGear('pinion', wheel, GEARS.pinion.front, PINION_HEIGHT),
+      drawnAt: null,
+    }));
+  }
+
+  private paintGear(key: string, shape: { radius: number; teeth: number }, color: string, shaft: number, holes: boolean): void {
+    const outline = gearOutline(shape);
+    const size = Math.ceil((Math.max(...outline.map(([, radius]) => radius)) + 1) * 2 * GEAR_SCALE);
+    const texture = this.scene.textures.createCanvas(key, size, size);
+    if (!texture) throw new Error(`Não foi possível criar a textura ${key}`);
+    const { context } = texture;
+    context.translate(size / 2, size / 2);
+    context.scale(GEAR_SCALE, GEAR_SCALE);
+    const disc = (x: number, y: number, radius: number, fill: string) => {
+      context.fillStyle = fill;
+      context.beginPath();
+      context.arc(x, y, radius, 0, Math.PI * 2);
+      context.fill();
+    };
+    context.beginPath();
+    for (const [angle, radius] of outline) context.lineTo(Math.cos(angle) * radius, Math.sin(angle) * radius);
+    context.closePath();
+    context.fillStyle = color;
+    context.fill();
+    context.strokeStyle = 'rgba(40, 32, 16, 0.6)';
+    context.lineWidth = 0.35;
+    context.stroke();
+    for (let i = 0; holes && i < GEAR_HOLES.count; i++) {
+      const angle = ((i + 0.5) / GEAR_HOLES.count) * Math.PI * 2;
+      disc(Math.cos(angle) * GEAR_HOLES.at, Math.sin(angle) * GEAR_HOLES.at, GEAR_HOLES.radius, GEAR_COLORS.hole);
+    }
+    disc(0, 0, shaft, GEAR_COLORS.shaft);
+    texture.refresh();
+  }
+
+  draw(visible: Phaser.Geom.Rectangle): void {
+    for (const drawing of this.drawings) {
+      const { wheel, back, front, gear, pinion } = drawing;
+      const { x, floor, angle } = wheel;
+      const { y } = this.project(x, floor, WHEEL_SIDES.front, WHEEL_AXLE);
+      const shown = x + WHEEL_REACH > visible.left && x - WHEEL_REACH < visible.right
+        && y + WHEEL_REACH > visible.top && y - WHEEL_REACH < visible.bottom;
+      back.setVisible(shown);
+      front.setVisible(shown);
+      // O Phaser gira no sentido do relógio.
+      gear.setVisible(shown).setRotation(-angle);
+      pinion.setVisible(shown).setRotation(-pinionAngle(wheel));
+      if (!shown || drawing.drawnAt === angle) continue;
+      if (drawing.drawnAt === null) this.drawFront(drawing);
+      this.drawBack(drawing);
+      drawing.drawnAt = angle;
+    }
+  }
+
+  /** Um círculo girando é sempre igual: basta uma vez. */
+  private drawFront({ wheel, front }: Drawing): void {
+    const { x, y, scale } = this.project(wheel.x, wheel.floor, WHEEL_SIDES.front, WHEEL_AXLE);
+    for (const [color, part] of STROKES) {
+      front.lineStyle(WHEEL.rim * 2 * scale * part, color).strokeCircle(x, y, (WHEEL.radius + WHEEL.bar) * scale);
+    }
+  }
+
+  private drawBack({ wheel, back }: Drawing): void {
+    const near = this.project(wheel.x, wheel.floor, WHEEL_SIDES.front, WHEEL_AXLE);
+    const far = this.project(wheel.x, wheel.floor, WHEEL_SIDES.back, WHEEL_AXLE);
+    const track = WHEEL.radius + WHEEL.bar;
+    back.clear();
+    for (const [color, part] of STROKES) {
+      back.lineStyle(WHEEL.rim * 2 * far.scale * part, color).strokeCircle(far.x, far.y, track * far.scale);
+      // Todas as travessas e raios em um risco só: bem mais barato que um por vez.
+      back.lineStyle(WHEEL.bar * 2 * far.scale * part, color).beginPath();
+      for (let i = 0; i < WHEEL.bars; i++) {
+        const at = wheel.angle + (i / WHEEL.bars) * Math.PI * 2;
+        const [across, up] = [Math.cos(at) * track, -Math.sin(at) * track];
+        back.moveTo(near.x + across * near.scale, near.y + up * near.scale);
+        back.lineTo(far.x + across * far.scale, far.y + up * far.scale);
+        if (i % (WHEEL.bars / WHEEL.spokes) === 0) back.lineTo(far.x, far.y);
+      }
+      back.strokePath();
+    }
+  }
+}

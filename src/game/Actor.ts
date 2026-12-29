@@ -7,6 +7,7 @@ import { isLying, isTravelling } from './characters';
 import { figureOf } from './poses';
 import type { ResidentMotion } from './ResidentMotion';
 import { isAsleep } from './snore';
+import { isRunningInWheel, wheelSide } from './Wheels';
 import { blendPose, faceOf, modelClip, POSE_SIZE, samplePose, type ModelClip } from './skeleton';
 
 /** Duração da passagem de uma animação para outra, em milissegundos. */
@@ -55,7 +56,8 @@ export class Actor {
 
   /** Altura do que está embaixo dele, o piso ou o colchão: é onde a sombra cai. */
   get ground(): number {
-    const { height, depth, floor, resident } = this.motion;
+    const { height, depth, floor, resident, inWheel } = this.motion;
+    if (inWheel) return floorY(floor) - height;
     const onBed = height > 0 && depth > BUNK.front;
     return floorY(floor) - (onBed ? BUNK.height + (resident.climbed > 0 ? BUNK.rise : 0) : 0);
   }
@@ -82,7 +84,8 @@ export class Actor {
     const { clip, resident } = this.motion;
     // Na escada, fica de costas para o vidro.
     let goal = clip === 'climb' ? Math.PI : 0;
-    if (isTravelling(clip)) {
+    if (isRunningInWheel(resident)) goal = wheelSide(resident) * (Math.PI / 2 - 0.14);
+    else if (isTravelling(clip)) {
       const dx = resident.x - resident.previousX;
       const inward = resident.depth - resident.previousDepth;
       const heading = dx === 0 && inward === 0 ? this.yaw : Math.atan2(dx, -inward);

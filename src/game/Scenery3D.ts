@@ -14,7 +14,7 @@ import { House3D } from './House3D';
 import { figureOf } from './poses';
 import { ResidentModels } from './ResidentModels';
 import { LIGHT_SIZE } from './roomLights';
-import { FLOOR_HEIGHT, floorY, MAX_TEXTURE } from './rooms';
+import { BOARD_THICKNESS, FLOOR_HEIGHT, floorY, MAX_TEXTURE } from './rooms';
 import type { SaloonDoors } from './SaloonDoors';
 import { Shadows } from './Shadows';
 import { POSE_SIZE, samplePose, tiltPose } from './skeleton';
@@ -22,6 +22,8 @@ import { SNORE_ZOOM } from './snore';
 import { Snores3D } from './Snores3D';
 import { Tank3D } from './Tank3D';
 import { Walls3D } from './Walls3D';
+import type { Wheels } from './Wheels';
+import { Wheels3D } from './Wheels3D';
 
 interface Mesh {
   vertices: WebGLBuffer;
@@ -97,6 +99,7 @@ export class Scenery3D {
   private tank!: Tank3D;
   private walls!: Walls3D;
   private closets!: Closets3D;
+  private wheels3D!: Wheels3D;
   private elevators!: Elevators3D;
   private shadows!: Shadows;
   private models!: ResidentModels;
@@ -112,7 +115,7 @@ export class Scenery3D {
 
   constructor(
     front: HTMLCanvasElement, private readonly layout: Layout, private readonly doors: Doors,
-    private readonly saloon: SaloonDoors,
+    private readonly saloon: SaloonDoors, private readonly wheels: Wheels,
   ) {
     const { canvas } = this;
     // Sem o antialias da placa: no OpenGL da NVIDIA (Linux) ele faz as salas sumirem em
@@ -137,7 +140,8 @@ export class Scenery3D {
     const height = screenHeight * this.oversize;
     const state = `${view.x},${view.y},${view.width},${view.distance},${width},${height}`;
     const still = state === this.lastState;
-    const quiet = still && !actors.length && !carry && !this.hadActors && !this.doors.moving && !this.saloon.moving;
+    const quiet = still && !actors.length && !carry && !this.hadActors && !this.doors.moving && !this.saloon.moving
+      && !this.wheels.moving;
     if (quiet || gl.isContextLost()) return;
     this.lastState = state;
     this.hadActors = actors.length > 0 || !!carry;
@@ -155,6 +159,8 @@ export class Scenery3D {
       this.closets.draw(view, visible, 'overPhoto');
       this.walls.drawDepth(view);
     } else this.drawRooms(view, visible, 'all');
+    // Fora da foto da visão de longe, porque giram; e depois da profundidade das paredes, que podem cobri-las.
+    this.wheels3D.draw(view, visible);
     this.tank.drawFrame(view);
     this.walls.draw(view);
     this.drawElevators(view);
@@ -182,10 +188,27 @@ export class Scenery3D {
         gl.uniform1f(uniforms.uUnlit!, room.locked ? 1 : 0);
         gl.uniform3f(uniforms.uRoom!, room.left + room.width / 2, floorY(room.floor), 1 / 16);
         gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+        if (room.floor === 0) this.drawCeilingBoard(view, mesh, room);
       }
     }
     this.closets.draw(view, visible, closets);
     this.tank.drawGlass(view);
+  }
+
+  /**
+   * A tábua do teto de uma sala faz parte da malha da sala de cima. No primeiro andar não há nenhuma: a própria
+   * malha é repetida um andar acima, recortada na altura da tábua, que ali cobre tudo o que está atrás.
+   */
+  private drawCeilingBoard(view: View, mesh: Mesh, room: Room): void {
+    const { gl, canvas, rooms: { uniforms } } = this;
+    const row = (y: number) => Math.round((0.5 + (view.y - y) / view.height) * canvas.height);
+    const [bottom, top] = [row(0), row(-BOARD_THICKNESS)];
+    if (bottom >= canvas.height || top <= 0) return;
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(0, bottom, canvas.width, top - bottom);
+    gl.uniform3f(uniforms.uRoom!, room.left + room.width / 2, floorY(-1), 1 / 16);
+    gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+    gl.disable(gl.SCISSOR_TEST);
   }
 
   /**
@@ -358,6 +381,7 @@ export class Scenery3D {
       this.dropPhoto();
       refresh();
     });
+    this.wheels3D = new Wheels3D(gl, this.wheels);
     this.elevators = new Elevators3D(gl, this.layout, this.doors);
     this.shadows = new Shadows(gl);
     this.models = new ResidentModels(gl, refresh);
