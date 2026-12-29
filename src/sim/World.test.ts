@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BUNK, CLOSET } from './furniture';
 import { Layout, readPlan } from './layout';
 import { BACK_WALL, DOOR_DEPTH, FLOORS, WALL_WIDTH, WORLD_WIDTH } from './map';
-import type { NewResident } from './types';
+import type { NewResident, Resident } from './types';
 import { MAX_RESIDENTS, NEED_OF, World } from './World';
 
 const someone: NewResident = {
@@ -155,6 +155,44 @@ describe('World', () => {
     expect(slept.lower).toBeGreaterThan(0);
     expect(slept.upper).toBeGreaterThan(0);
     expect(positions.size).toBe(2);
+  });
+
+  it('ao acordar, metade sai correndo; e quem dorme deixa de correr', () => {
+    const world = new World(23);
+    for (let i = 0; i < 100; i++) world.add(someone);
+    const isAsleep = ({ state, activity, spot }: Resident) => state === 'doing' && activity === 'sleep' && spot !== 'closet';
+    const before = new Map<number, { asleep: boolean; running: boolean }>();
+    let [woke, ran] = [0, 0];
+    for (let i = 0; i < 4000; i++) {
+      for (const resident of world.residents) before.set(resident.id, { asleep: isAsleep(resident), running: resident.running });
+      world.step();
+      for (const resident of world.residents) {
+        const { asleep, running } = before.get(resident.id)!;
+        if (isAsleep(resident)) expect(resident.running).toBe(false);
+        else if (asleep) {
+          woke++;
+          if (resident.running) ran++;
+        // Só o sono muda a decisão: nem o closet, nem o elevador.
+        } else expect(resident.running).toBe(running);
+      }
+    }
+    expect(woke).toBeGreaterThan(500);
+    expect(ran / woke).toBeGreaterThan(0.45);
+    expect(ran / woke).toBeLessThan(0.55);
+  });
+
+  it('quem corre cobre mais que o dobro da distância de quem anda', () => {
+    const world = new World(29);
+    for (let i = 0; i < 40; i++) world.add(someone);
+    const fastest = { walking: 0, running: 0 };
+    for (let i = 0; i < 2000; i++) {
+      world.step();
+      for (const { running, walked, previousWalked } of world.residents) {
+        const key = running ? 'running' : 'walking';
+        fastest[key] = Math.max(fastest[key], walked - previousWalked);
+      }
+    }
+    expect(fastest.running).toBeGreaterThan(fastest.walking * 2);
   });
 
   it('entra no closet andando para o fundo, não dorme lá e sai pelo mesmo lugar', () => {

@@ -70,9 +70,11 @@ function ResidentPanel({ resident }: { resident: Resident | undefined }) {
     return <section><h2>Red</h2><p>Clique em um Red para ver como ele está.</p></section>;
   }
   const doing = resident.state === 'doing';
+  const [toCloset, toRoom] = resident.running ? ['Correndo ao', 'Correndo para'] : ['Indo ao', 'Indo'];
   const inCloset = resident.spot === 'closet';
   const status = inCloset
-    ? (doing ? 'No closet' : 'Indo ao closet') : `${doing ? 'Agora:' : 'Indo'} ${ACTIVITY_LABELS[resident.activity]}`;
+    ? (doing ? 'No closet' : `${toCloset} closet`)
+    : `${doing ? 'Agora:' : toRoom} ${ACTIVITY_LABELS[resident.activity]}`;
   return (
     <section>
       <h2>{resident.name}</h2>

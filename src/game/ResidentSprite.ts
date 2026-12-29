@@ -55,7 +55,9 @@ export class ResidentSprite {
 
     const now = this.scene.time.now;
     this.face(now);
-    const clip = motion.clip === 'walk' && now - this.turnedAt < TURN ? 'toward' : motion.clip;
+    const turning = now - this.turnedAt < TURN;
+    const clip = turning && motion.clip === 'walk' ? 'toward'
+      : turning && motion.clip === 'run' ? 'runToward' : motion.clip;
     const { start, length } = CLIPS[clip];
     const lying = isLying(clip) ? lieFrame(clip, motion.cycle) : null;
     const frame = lying ? lying.frame : start + Math.floor((motion.cycle % 1) * length);

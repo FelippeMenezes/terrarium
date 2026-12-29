@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import { BUNK } from '../sim/furniture';
 import type { Resident } from '../sim/types';
-import { lieSeat, lieSwing, RUNG, WALK_CYCLE, type Clip } from './characters';
+import { lieSeat, lieSwing, RUN_CYCLE, RUNG, WALK_CYCLE, type Clip } from './characters';
 
 /** Arredonda as curvas do caminho. Quanto maior, mais macio e mais atrasado. */
 const SMOOTHING = 70;
@@ -94,14 +94,15 @@ export class ResidentMotion {
     if (climbed > 0) return play('climb', (climbed * BUNK.rise) / (RUNG * 2));
     if (resident.floor !== resident.previousFloor) return play('ride', seconds / 2.4);
 
-    // Andar segue a DISTÂNCIA, e não o relógio: assim o pé não patina.
+    // Andar e correr seguem a DISTÂNCIA, e não o relógio: assim o pé não patina.
     const walked = lerp(resident.previousWalked, resident.walked, progress);
-    const cycle = resident.id * 0.37 + walked / WALK_CYCLE;
+    const cycle = resident.id * 0.37 + walked / (resident.running ? RUN_CYCLE : WALK_CYCLE);
     const inward = resident.depth - resident.previousDepth;
     // De costas ou de frente quando anda mais em profundidade do que de lado.
     if (Math.abs(inward) > Math.abs(resident.x - resident.previousX) * 1.3) {
+      if (resident.running) return play(inward > 0 ? 'runAway' : 'runToward', cycle);
       return play(inward > 0 ? 'away' : 'toward', cycle);
     }
-    return play('walk', cycle);
+    return play(resident.running ? 'run' : 'walk', cycle);
   }
 }
