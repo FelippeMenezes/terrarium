@@ -31,7 +31,7 @@ const FRAGMENT = `
     gl_FragColor = vec4(ink.rgb * vLight, ink.a);
   }`;
 /** Lados em potência de 2, para ter versões menores (mipmap) e não cintilar de longe. */
-const SHEET = { width: 1024, height: 512 };
+const SHEET = { width: 2048, height: 512 };
 
 export class PipePrints {
   private readonly program: Program;

@@ -9,6 +9,8 @@ export const FRAME_WIDTH = 64;
 export const FRAME_HEIGHT = 78;
 export const GROUND = 74;
 export const SHEET_COLUMNS = 6;
+/** As fotos são tiradas levemente de cima. Em radianos. */
+export const TILT = 0.13;
 
 export type Clip = 'walk' | 'ride' | 'eat' | 'dance' | 'sleep' | 'away' | 'toward' | 'lie' | 'climb' | 'lieSide' | 'sleepSide'
   | 'run' | 'runAway' | 'runToward';
@@ -107,5 +109,10 @@ export const isTravelling = (clip: Clip) => (
 );
 export const ORIGIN_Y = GROUND / FRAME_HEIGHT;
 
+/**
+ * O vermelho do jogo: portas das salas e contorno do selecionado. Nas fotos das salas, a porta é
+ * pintada por `DOOR`, em tools/bake/rooms.glsl.
+ */
+export const RED_COLOR = '#ff2a2a';
 /** Contorno do Red selecionado, nos dois modos de desenho. */
-export const SELECTION_COLOR = '#ff2a2a';
+export const SELECTION_COLOR = RED_COLOR;

@@ -127,8 +127,9 @@ export class AquariumMap {
     for (const room of layout.rooms) {
       this.rooms.push(this.addPiece(room.left, room.floor * FLOOR_HEIGHT, room.width, 0, closedName(room)));
     }
+    // Da cor do cano
     gradientTexture(scene, 'door', false, [
-      [0, '#a87428'], [0.7, '#d99a3a'], [0.85, '#b98130'], [0.86, '#33383b'], [1, '#33383b'],
+      [0, '#aaa79d'], [0.7, '#d8d5ca'], [0.85, '#b7b4aa'], [0.86, '#33383b'], [1, '#33383b'],
     ]);
     addGapTexture(scene, 'gap-left', true);
     addGapTexture(scene, 'gap-right', false);
@@ -267,7 +268,7 @@ export class AquariumMap {
   private printPipes(): void {
     const { textures } = this.scene;
     const { canvas } = textures.get('shaft-front') as Phaser.Textures.CanvasTexture;
-    const prints = drawPrints(768, 384);
+    const prints = drawPrints(256 * PIPE_SIDES, 384);
     for (let side = 0; side < PIPE_SIDES; side++) {
       const texture = textures.createCanvas(`shaft-front-${side}`, canvas.width, canvas.height);
       if (!texture) throw new Error('Não foi possível criar a textura do cano');

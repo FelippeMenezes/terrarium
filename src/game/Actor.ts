@@ -6,6 +6,7 @@ import { floorY } from './rooms';
 import { isLying, isTravelling } from './characters';
 import { figureOf } from './poses';
 import type { ResidentMotion } from './ResidentMotion';
+import { isAsleep } from './snore';
 import { blendPose, faceOf, modelClip, POSE_SIZE, samplePose, type ModelClip } from './skeleton';
 
 /** Duração da passagem de uma animação para outra, em milissegundos. */
@@ -43,7 +44,7 @@ export class Actor {
   }
 
   get asleep(): boolean {
-    return this.clip === 'sleep' || this.clip === 'sleepSide';
+    return this.clip !== null && isAsleep(this.clip);
   }
 
   get riding(): boolean {

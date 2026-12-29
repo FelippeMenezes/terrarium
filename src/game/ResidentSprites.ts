@@ -2,12 +2,15 @@ import type Phaser from 'phaser';
 import type { Elevator, Layout } from '../sim/layout';
 import type { Look, Resident } from '../sim/types';
 import type { Outfit } from '../sim/wardrobe';
-import { CHARACTER_SCALE, CLIPS, FRAME_WIDTH, ORIGIN_Y } from './characters';
+import { CHARACTER_SCALE, CLIPS, FRAME_WIDTH, ORIGIN_Y, TILT } from './characters';
 import type { Place, ResidentMotion } from './ResidentMotion';
 import { affordable, loadOutline, loadResidentSheet, outlineKey, shadowKey } from './residentSheet';
 import { cropToPlace, ResidentSprite } from './ResidentSprite';
 import type { Doors } from './Doors';
 import { PIPE_RADIUS, STRIP_HALF, WALL_WIDTH } from './rooms';
+import { drawLetter, isAsleep, type Letter, letterAt, LETTERS, mouthOf, SNORE_ZOOM, snoreSide } from './snore';
+
+const LETTER_SHEET = 'snore';
 
 /** Reds desenhados com imagens prontas, para PCs sem placa de vídeo. */
 export class ResidentSprites {
@@ -22,16 +25,24 @@ export class ResidentSprites {
   /** Sombras de quem está nos canos, reaproveitadas a cada quadro. */
   private readonly shadows: Phaser.GameObjects.Image[] = [];
   private usedShadows = 0;
+  /** Os "z z z z" de quem dorme, também reaproveitados. */
+  private readonly letters: Phaser.GameObjects.Image[] = [];
+  private usedLetters = 0;
+  private readonly letter: Letter = { x: 0, y: 0, size: 0, turn: 0, alpha: 0 };
 
   constructor(
     private readonly scene: Phaser.Scene, private readonly layout: Layout, private readonly doors: Doors,
-  ) {}
+  ) {
+    scene.textures.addCanvas(LETTER_SHEET, drawLetter(64));
+  }
 
   draw(motions: Iterable<ResidentMotion>, selectedId: number | null): void {
     this.outline?.setVisible(false);
     for (const shadow of this.shadows) shadow.setVisible(false);
     this.usedShadows = 0;
+    this.usedLetters = 0;
     for (const motion of motions) this.drawOne(motion, motion.resident.id === selectedId);
+    for (let i = this.usedLetters; i < this.letters.length; i++) this.letters[i]!.setVisible(false);
   }
 
   private drawOne(motion: ResidentMotion, selected: boolean): void {
@@ -49,6 +60,23 @@ export class ResidentSprites {
       this.drawShadow(resident, sprite.look, pose, motion.screen, shaft);
     }
     if (selected) this.drawOutline(resident, sprite, motion.screen, shaft);
+    if (isAsleep(clip) && this.scene.cameras.main.zoom >= SNORE_ZOOM) this.drawSnore(motion, image.depth);
+  }
+
+  /** As fotos são vistas um pouco de cima (TILT), e por isso a cabeça, lá no fundo, aparece mais alta. */
+  private drawSnore({ resident, clip, cycle, asleepSince, screen: { x, y, scale } }: ResidentMotion, depth: number): void {
+    const { letter } = this;
+    const [aside, up, front] = mouthOf(resident.look, clip);
+    const top = up * Math.cos(TILT) - front * Math.sin(TILT);
+    for (let i = 0; i < LETTERS; i++) {
+      if (!letterAt(letter, i, cycle, asleepSince, snoreSide(clip))) continue;
+      let image = this.letters[this.usedLetters];
+      if (!image) this.letters.push(image = this.scene.add.image(0, 0, LETTER_SHEET));
+      this.usedLetters++;
+      image.setPosition(x + (aside + letter.x) * scale, y - (top + letter.y) * scale).setRotation(letter.turn);
+      image.setDisplaySize(letter.size * scale, letter.size * scale).setAlpha(letter.alpha);
+      image.setDepth(depth + 0.001).setVisible(true);
+    }
   }
 
   /**

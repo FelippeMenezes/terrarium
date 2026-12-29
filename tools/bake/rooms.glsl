@@ -115,7 +115,6 @@ void shell(inout vec2 m, vec3 p) {
   add(m, box(p - vec3(0, -SLAB * .5, middle), vec3(900., SLAB * .5, deep), 1.6), FLOOR);
   glassBand(m, p, FRONT + uAisle);
   add(m, box(p - vec3(0, H + SLAB * .5, middle), vec3(900., SLAB * .5, deep), 1.6), SLABM);
-  add(m, max(box(p - vec3(0, 6., BACK), vec3(700., 6., 3.), 1.2), -closet), WOOD);
   add(m, box(p - vec3(0, H - 3., BACK), vec3(700., 4., 3.5), 1.2), WOOD);
 }
 
@@ -376,6 +375,72 @@ vec3 worn(vec3 c, vec3 p, vec3 n, float seed, bool dark) {
   return mix(c, vec3(.42, .29, .16), bare * .85);
 }
 
+// ---------- Papel de parede: folhas de caderno ----------
+/** Ponta `i` de uma estrela de cinco pontas de raio 1. Cada uma sai um pouco do lugar: é feita à mão. */
+vec2 starTip(int i, float seed) {
+  float a = float(i) * 1.25664 + .16 * (hash(vec2(seed, i)) - .5);
+  return vec2(sin(a), cos(a)) * (.86 + .28 * hash(vec2(i, seed + 4.)));
+}
+/** Distância até o traço de uma estrela rabiscada por alguém do nosso tamanho. */
+float penStar(vec2 p, float r, float seed) {
+  // A mão treme um pouco
+  p += (vec2(noise(p * .22 + seed * 9.), noise(p * .22 + seed * 9. + 40.)) - .5) * 1.7;
+  vec2 u = p / r;
+  float d = 1e3;
+  bool single = hash(vec2(seed, 8.)) < .6;
+  for (int i = 0; i < 5; i++) {
+    vec2 a = starTip(i, seed);
+    if (single) {
+      // Sem tirar a caneta do papel: cada ponta liga à segunda seguinte, e o traço passa do ponto
+      vec2 b = starTip((i + 2) % 5, seed);
+      d = min(d, line(u, a - (b - a) * .03, b + (b - a) * .05));
+    } else {
+      // Só o contorno
+      vec2 b = starTip((i + 1) % 5, seed), dent = (a + b) * .27;
+      d = min(d, min(line(u, a, dent), line(u, dent, b)));
+    }
+  }
+  return d * r;
+}
+/**
+ * Folhas de caderno universitário (20 cm de largura) coladas lado a lado: pautas a cada 8 mm, margem
+ * vermelha e furos. Vão do teto ao chão, sem rodapé. `u`: posição na parede.
+ */
+vec3 notebook(vec2 u) {
+  float wide = 19.4 * uCm, at = floor(u.x / wide);
+  vec2 s = vec2(u.x - (at + .5) * wide, u.y - 120.);
+  s = rot((hash(vec2(at, 3.)) - .5) * .03) * s;
+  s.y += (hash(vec2(at, 6.)) - .5) * 5.;
+  float left = s.x + wide * .5;
+  vec3 c = vec3(.47, .455, .4) * (.93 + .1 * hash(vec2(at, 1.))) * (.95 + .1 * fbm(u * .05));
+  float rule = abs(mod(s.y, .8 * uCm) - .4 * uCm);
+  if (s.y < 46.) c = mix(c, vec3(.17, .27, .47), .55 * smoothstep(.75, .2, rule));
+  c = mix(c, vec3(.55, .1, .12), .7 * smoothstep(.85, .3, abs(left - 3. * uCm)));
+  // Furos do espiral, por onde se vê o papelão atrás
+  float hole = length(vec2(left - .8 * uCm, mod(s.y, 1.6 * uCm) - .8 * uCm));
+  c = mix(c, vec3(.1, .08, .07), smoothstep(2.6, 2., hole));
+  // Cada folha passa por cima da vizinha
+  c *= mix(.62, 1., smoothstep(0., 5., wide - left)) * mix(1.12, 1., smoothstep(.4, 1.4, left));
+  // Fita adesiva no alto da emenda
+  vec2 tape = rot(.12) * (vec2(min(left, abs(left - wide)) * (left < wide * .5 ? 1. : -1.), u.y - 170.));
+  if (abs(tape.x) < 10. && abs(tape.y) < 5.5) c = mix(c, vec3(.46, .33, .14), .7);
+
+  vec2 grid = vec2(58., 45.), cell = floor(u / grid);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 k = cell + vec2(x, y);
+    float seed = hash(k + 2.) * 50.;
+    if (hash(k + 11.) < .2) continue;
+    vec2 q = u - (k + .5 + (vec2(hash(k), hash(k + 5.)) - .5) * .5) * grid;
+    float r = mix(1., 2.1, hash(k + 7.)) * uCm;
+    if (length(q) > r * 1.6) continue;
+    q = rot((hash(k + 9.) - .5) * 1.1) * q;
+    // Passou a caneta duas vezes, sem acertar bem em cima
+    float d = min(penStar(q, r, seed), penStar(q + vec2(.9, -.6), r * 1.03, seed + .01));
+    c = mix(c, vec3(.025, .05, .3), .9 * smoothstep(1.05, .35, d));
+  }
+  return c;
+}
+
 /** Cor, brilho, reflexo e luz própria de cada material. */
 vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out vec3 glow) {
   gloss = .08; mirror = 0.; glow = vec3(0);
@@ -388,13 +453,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     if (room == 0) {
       // Dentro do closet: escurece para o fundo
       if (p.z < BACK - .5) return vec3(.06, .04, .035) * mix(.25, 1., smoothstep(-uCloset.z, 0., p.z - BACK));
-      vec3 c = vec3(.07, .105, .235);
-      if (p.y < 52.) { float g = abs(fract(u.x / 22.) - .5) * 22.; return wood(u.yx, vec3(.2, .16, .22)) * smoothstep(.2, 1.4, g); }
-      if (p.y < 56.) return vec3(.26, .2, .26);
-      vec2 cell = floor(u / 26.), f = (fract(u / 26.) - .5) * 26.;
-      f += (vec2(hash(cell), hash(cell + 5.)) - .5) * 10.;
-      float a = atan(f.x, f.y), star = length(f) * (1. + .32 * cos(a * 5.));
-      return mix(c, vec3(.5, .46, .3), smoothstep(3., 2.2, star));
+      return notebook(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
     }
     return vec3(.5);
   }
@@ -436,7 +495,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     int bed = BED;
     return (p.x - uAt[bed]) * INNER(bed) - uSleeper.y > 14.8 ? vec3(.6, .06, .04) : vec3(.66, .47, .26) * (.85 + .25 * noise(p.xy * vec2(.4, .9)));
   }
-  if (id == DOOR) { gloss = .35; return abs(p.y - 46.) < 2. ? vec3(.8, .7, .5) : vec3(.62, .3, .05); }
+  if (id == DOOR) { gloss = .35; return abs(p.y - 46.) < 2. ? vec3(.8, .7, .5) : vec3(.8, .02, .02); }
   if (id == COTTON) { gloss = .02; return vec3(.86, .87, .92); }
   if (id == CLOTH) {
     vec3 c = fabric(float(BED) + 1.);

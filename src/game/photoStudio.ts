@@ -1,7 +1,7 @@
 import type { Look, Personality } from '../sim/types';
 import {
   CHARACTER_SCALE, type Clip, CLIPS, FRAME_COUNT, FRAME_HEIGHT, FRAME_WIDTH, GROUND, isLying, lieLift,
-  SHEET_COLUMNS, SIDE_FROM,
+  SHEET_COLUMNS, SIDE_FROM, TILT,
 } from './characters';
 import type { View } from './gl';
 import { figureOf, FIGURES, solve } from './poses';
@@ -17,8 +17,7 @@ import { BONES, restJoints, toBones } from './skeleton';
 
 /** Cada foto sai com o dobro do tamanho e é reduzida: é o que deixa as bordas lisas. */
 const OVERSIZE = 2;
-/** Câmera levemente de cima, em radianos, e tão longe que a perspectiva some. */
-const TILT = 0.13;
+/** Tão longe que a perspectiva some. */
 const VIEW: View = {
   x: 0, y: (FRAME_HEIGHT / 2 - GROUND) * CHARACTER_SCALE,
   width: FRAME_WIDTH * CHARACTER_SCALE, height: FRAME_HEIGHT * CHARACTER_SCALE, distance: 20000,
@@ -32,7 +31,7 @@ const LIGHT = new Float32Array([
   0.72, 0.4, -0.56, 0.14, 0.14, 0.16,
 ]);
 
-/** O que uma foto mostra. Contorno e silhueta usam a versão 'plain', sem sombra nem "z". */
+/** O que uma foto mostra. Contorno e silhueta usam a versão 'plain', sem sombra. */
 export type Shot = 'full' | 'plain';
 
 /** Quadros de todas as animações, na ordem da folha. */
@@ -42,7 +41,7 @@ const FRAMES = (Object.keys(CLIPS) as Clip[]).flatMap((clip) => (
     const index = clip === 'lieSide' ? SIDE_FROM + i : i;
     const length = clip === 'lieSide' ? CLIPS.lie.length : CLIPS[clip].length;
     const lift = isLying(clip) ? lieLift(index / (CLIPS.lie.length - 1)) : 0;
-    return { clip, time: index / length, cycle: i / CLIPS[clip].length, lift };
+    return { clip, time: index / length, lift };
   })
 ));
 
@@ -98,9 +97,8 @@ export class PhotoStudio {
     for (let first = 0; first < FRAME_COUNT; first += SHEET_COLUMNS) {
       // Uma fileira por vez: um canvas pequeno cabe em qualquer computador.
       const top = (first / SHEET_COLUMNS) * cell.height;
-      FRAMES.slice(first, first + SHEET_COLUMNS).forEach(({ clip, time, cycle, lift }, column) => {
-        const solved = solve(clip, time, personality, figure);
-        const pose = toBones(solved, rest);
+      FRAMES.slice(first, first + SHEET_COLUMNS).forEach(({ clip, time, lift }, column) => {
+        const pose = toBones(solve(clip, time, personality, figure), rest);
         tilt(pose);
         const red: Posed = {
           x: 0, y: -lift * CHARACTER_SCALE, depth: 0, yaw: 0, shaft: null, pose, light: LIGHT,
@@ -112,7 +110,6 @@ export class PhotoStudio {
         models.begin(VIEW, 'solid');
         models.draw(red, false, false);
         if (shot === 'full' && lift === 0) drawShadow(context, column * cell.width, top, cell);
-        if (shot === 'full' && solved.sleep) drawSnore(context, column * cell.width, top, cycle);
       });
       context.drawImage(canvas, 0, top, sheet.width, cell.height);
       // Devolve o controle ao navegador entre uma fileira e outra, para o jogo não travar.
@@ -136,12 +133,4 @@ function drawShadow(
   context.fillStyle = fade;
   context.fillRect(-radius, -radius, radius * 2, radius * 2);
   context.restore();
-}
-
-/** O "z" de quem dorme sobe, cresce e some. */
-function drawSnore(context: CanvasRenderingContext2D, x: number, y: number, cycle: number): void {
-  const at = (units: number) => units * CHARACTER_SCALE;
-  context.fillStyle = `rgba(255,255,255,${0.95 - cycle * 0.7})`;
-  context.font = `bold ${at(8 + cycle * 5)}px sans-serif`;
-  context.fillText('z', x + at(44 + cycle * 8), y + at(52 - cycle * 24));
 }
