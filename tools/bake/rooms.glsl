@@ -80,7 +80,8 @@ vec3 glassColor(vec3 p) {
   vec3 c = mix(vec3(.37, .66, .67), vec3(.24, .5, .53), smoothstep(.13, .5, y) * smoothstep(1., .6, y));
   c = mix(c, vec3(.65, .86, .85), smoothstep(.13, .06, y) + smoothstep(.85, .94, y));
   c = mix(c, vec3(.91, 1., .98), smoothstep(.06, .0, y));
-  // Emenda das placas, no meio do elevador (JOINT, em Tank3D.ts)
+  // Emenda das placas, no meio do elevador (JOINT, em glass.ts). A das paredes entre salas é
+  // desenhada pelo jogo, porque depende do vizinho.
   float side = abs(p.x);
   if (uPiece == PIPE_FRONT && side < 9.) {
     if (side > 7.) return mix(vec3(.96, 1., .99), vec3(.65, .86, .85), y);
@@ -174,7 +175,7 @@ void boxBed(inout vec2 m, vec3 p) {
   float foam = box(p - vec3(0, 13.5, 0), vec3(b.x - 2.4, 9., b.z - 2.4), 4.);
   add(m, foam + noise(p.xz * .12) * .6, COTTON);
   // Travesseiro: uma bolinha de algodão achatada, onde a cabeça chega
-  vec3 k = p - vec3(0, 23., uBedDepth - uSleeper.x - 48.);
+  vec3 k = p - vec3(0, 23., uBedDepth - uSleeper.x - 39.);
   add(m, smin(ell(k - vec3(-7., 0, 0), vec3(14., 6., 12.5)), ell(k - vec3(7., 0, 0), vec3(14., 6., 12.5)), 5.) + noise(p.xz * .4 + p.y * .4) * .8, COTTON);
   // Coberta: um paninho de limpar tela, estendido embaixo de quem dorme
   float fold = sin(p.z * .22 + p.x * .1) * .5 + sin(p.x * .3 - p.z * .08) * .3;

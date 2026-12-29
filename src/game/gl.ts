@@ -85,7 +85,7 @@ export function useAttributes(
   gl: WebGLRenderingContext, stride: number,
   list: [size: number, type: number, normalized: boolean, offset: number][],
 ): void {
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 6; i++) {
     const attribute = list[i];
     if (attribute) {
       const [size, type, normalized, offset] = attribute;

@@ -1,4 +1,5 @@
 import type { Activity, HairStyle, Personality } from './sim/types';
+import type { Build, ClothesId, Gender, Slot } from './sim/wardrobe';
 
 export const PERSONALITY_LABELS: Record<Personality, string> = {
   glutton: 'Guloso',
@@ -18,4 +19,35 @@ export const ACTIVITY_LABELS: Record<Activity, string> = {
   eat: 'comer',
   sleep: 'dormir',
   party: 'festejar',
+};
+
+export const GENDER_LABELS: Record<Gender, string> = {
+  female: 'Feminino',
+  male: 'Masculino',
+};
+
+export const BUILD_LABELS: Record<Build, string> = {
+  athletic: 'Atlético',
+  slim: 'Magro',
+  heavy: 'Gordo',
+};
+
+export const SLOT_LABELS: Record<Slot, string> = {
+  top: 'Parte de cima',
+  bottom: 'Parte de baixo',
+  shoes: 'Calçado',
+};
+
+export const CLOTHES_LABELS: Record<ClothesId, string> = {
+  'tee-basic': 'Camiseta básica',
+  'tee-vneck': 'Camiseta gola V',
+  'tee-oversized': 'Camiseta larga',
+  'tank-basic': 'Regata básica',
+  'tank-racer': 'Regata nadador',
+  'tank-jersey': 'Regata de basquete',
+  pants: 'Calça',
+  shorts: 'Bermuda',
+  sneakers: 'Tênis',
+  flats: 'Sapatilha',
+  'flip-flops': 'Chinelo',
 };

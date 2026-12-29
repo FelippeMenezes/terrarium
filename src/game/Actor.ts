@@ -4,6 +4,7 @@ import { DOOR_DEPTH, WALL_WIDTH } from '../sim/map';
 import { lightAt, LIGHT_SIZE } from './roomLights';
 import { floorY } from './rooms';
 import { isLying } from './characters';
+import { figureOf } from './poses';
 import type { ResidentMotion } from './ResidentMotion';
 import { blendPose, faceOf, POSE_SIZE, samplePose, type ModelClip } from './skeleton';
 
@@ -82,8 +83,8 @@ export class Actor {
       const dx = resident.x - resident.previousX;
       const inward = resident.depth - resident.previousDepth;
       const heading = dx === 0 && inward === 0 ? this.yaw : Math.atan2(dx, -inward);
-      // De lado, vira um pouco menos que o caminho: assim o rosto aparece.
-      goal = dx === 0 && inward === 0 ? heading : heading - 0.42 * Math.sin(heading);
+      // Só um pouco menos que o caminho, para o rosto aparecer. Mais que isso, anda de lado.
+      goal = dx === 0 && inward === 0 ? heading : heading - 0.14 * Math.sin(heading);
     }
     // Pelo lado mais curto.
     const away = ((goal - this.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI;
@@ -99,7 +100,7 @@ export class Actor {
       this.clip = clip;
       this.changedAt = fresh ? -Infinity : now;
     }
-    samplePose(pose, this.resident.personality, clip, motion.cycle);
+    samplePose(pose, this.resident.personality, figureOf(this.resident.look), clip, motion.cycle);
     const time = (now - this.changedAt) / FADE;
     if (time < 1) blendPose(pose, from, 1 - time * time * (3 - 2 * time));
 

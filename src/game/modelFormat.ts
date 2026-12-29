@@ -1,12 +1,15 @@
-// Formato de public/models/residents.bin, combinado entre tools/bake/bake-models.mjs, que
-// grava, e ResidentModels.ts, que lê.
+// Formato dos arquivos de public/models, combinado entre tools/bake/bake-models.mjs, que grava, e
+// ResidentModels.ts, que lê.
 
-/** Por vértice: posição (3 Int16), 2 ossos, normal (3 Int8), peso, luz, material e 2 de sobra. */
-export const VERTEX_BYTES = 16;
+/**
+ * Por vértice: posição (3 Int16), 2 ossos, normal (3 Int8), peso, luz, material + 16 x a parte do
+ * corpo (REGIONS), altura nessa parte (CHARTS), folga de um pano largo (LOOSE_MAX) e lugar na
+ * skin (2 Uint16).
+ */
+export const VERTEX_BYTES = 20;
 /** Unidades do Red x este número = valor gravado. */
 export const POSITION_SCALE = 512;
 
 export const MATERIALS = {
-  SKIN: 1, HAIR: 2, SHIRT: 3, PANTS: 4, SHOE: 5, EYE: 6, BREAD: 7, LEAF: 8, MEAT: 9,
-  SOLE: 11, BROW: 12, FACE: 14,
+  SKIN: 1, HAIR: 2, CLOTH: 3, EYE: 6, BREAD: 7, LEAF: 8, MEAT: 9, SOLE: 11, FACE: 14,
 } as const;

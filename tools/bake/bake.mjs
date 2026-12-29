@@ -1,68 +1,57 @@
-// Fotografa os Reds 3D em public/characters. Só PCs sem placa de vídeo usam estas
-// imagens; os outros usam os modelos de bake-models.mjs.
-// Uso: npm run bake                 (todos)
-//      npm run bake -- grumpy-bun   (só um)
+// Fotos de reserva em public/characters: um Red de cada corpo, com uma roupa só. Só são usadas em
+// navegadores sem WebGL nenhum, nem o imitado pelo processador. Nos outros, o próprio jogo
+// fotografa os Reds já vestidos (src/game/photoStudio.ts). Aqui roda o mesmo estúdio.
+// Uso: npm run bake                   (todos)
+//      npm run bake -- female-slim    (só um)
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import * as layout from '../../src/game/characters.ts';
-import { BODIES, HAIRS, solve } from '../../src/game/poses.ts';
-import { openBrowser, requireGpu } from './browser.mjs';
+import { fileURLToPath } from 'node:url';
+import { build } from 'vite';
+import { FIGURE_IDS } from '../../src/game/poses.ts';
+import { clothesFor, WARDROBE } from '../../src/sim/wardrobe.ts';
+import { openBrowser } from './browser.mjs';
 
-const here = (path) => new URL(path, import.meta.url);
-const output = here('../../public/characters/');
+const at = (path) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
 const only = process.argv[2];
+if (only && !FIGURE_IDS.includes(only)) throw new Error(`Não conheço "${only}". Existem: ${FIGURE_IDS.join(', ')}`);
 
-const read = (path) => readFile(here(path), 'utf8');
-const renderer = await read('./renderer.js');
-const shader = await read('./shader.glsl');
+const [{ output }] = await build({
+  root: at('.'), configFile: false, logLevel: 'warn', publicDir: false,
+  build: { write: false, lib: { entry: at('src/game/photoStudio.ts'), formats: ['iife'], name: 'Studio' } },
+});
+const { code } = output[0];
 
 const browser = await openBrowser();
 try {
   const page = await browser.newPage();
-  await page.addScriptTag({
-    type: 'module',
-    content: `${renderer}\nObject.assign(window, { createRenderer });`,
+  // Um site de mentira, só para o estúdio achar os modelos de public/.
+  await page.route('http://bake.local/**', async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === '/') await route.fulfill({ contentType: 'text/html', body: '<!doctype html>' });
+    else await route.fulfill({ body: await readFile(at(`public${pathname}`)) });
   });
-  await page.waitForFunction(() => 'createRenderer' in window);
-  const gpu = await page.evaluate(([source, config]) => {
-    window.renderer = window.createRenderer(source, config);
-    return window.renderer.gpu;
-  }, [shader, {
-    frameWidth: layout.FRAME_WIDTH, frameHeight: layout.FRAME_HEIGHT, ground: layout.GROUND,
-    pixels: layout.BAKED_RESOLUTION, columns: layout.SHEET_COLUMNS, frameCount: layout.FRAME_COUNT,
-  }]);
-  requireGpu(gpu);
+  await page.goto('http://bake.local/');
+  await page.addScriptTag({ content: code });
 
-  await mkdir(output, { recursive: true });
-  const names = Object.keys(BODIES).flatMap((p) => Object.keys(HAIRS).map((h) => [p, h]));
-  for (const [personality, hair] of names) {
-    const name = `${personality}-${hair}`;
-    if (only && only !== name) continue;
-    const poses = Object.entries(layout.CLIPS).flatMap(([clip, { length }]) => (
-      Array.from({ length }, (_, i) => {
-        // Deitar de ladinho só tem os quadros que diferem de deitar de costas.
-        const lie = layout.CLIPS.lie.length;
-        const index = clip === 'lieSide' ? layout.SIDE_FROM + i : i;
-        const pose = solve(clip, index / (clip === 'lieSide' ? lie : length), personality, hair);
-        const lift = layout.isLying(clip) ? layout.lieLift(index / (lie - 1)) : 0;
-        const raise = ([x, y, z]) => [x, y + lift, z];
-        return {
-          t: i / length, ...pose, joints: pose.joints.map(raise), uHeadPos: raise(pose.uHeadPos),
-          // A sombra fica no chão do quadro, que ali já não é o colchão.
-          shadow: pose.shadow && lift === 0,
-        };
-      })
-    ));
-    // Luz com leve compressão; máscara sem perda (qualidade 1), para as cores não vazarem.
-    for (const [pass, suffix, quality] of [[0, 'shade', 0.9], [1, 'mask', 1]]) {
-      const base64 = await page.evaluate(async ([p, n, q]) => {
-        const blob = await window.renderer.sheet(p, n, q);
-        const bytes = new Uint8Array(await blob.arrayBuffer());
-        return bytes.toBase64();
-      }, [poses, pass, quality]);
-      const data = Buffer.from(base64, 'base64');
-      await writeFile(new URL(`${name}-${suffix}.webp`, output), data);
-      console.log(`${name}-${suffix}.webp  ${Math.round(data.length / 1024)} kB`);
-    }
+  await mkdir(at('public/characters'), { recursive: true });
+  for (const figure of FIGURE_IDS.filter((id) => !only || id === only)) {
+    const [gender, build] = figure.split('-');
+    const wear = (slot) => {
+      const [item] = clothesFor(slot, gender);
+      return { item, color: WARDROBE[item].colors[0] };
+    };
+    const look = {
+      gender, build, skin: '#d9a074', hair: '#2b1d18', hairStyle: gender === 'female' ? 'long' : 'short',
+      outfit: { top: wear('top'), bottom: wear('bottom'), shoes: wear('shoes') },
+    };
+    const base64 = await page.evaluate(async (red) => {
+      window.studio ??= window.Studio.PhotoStudio.open();
+      const sheet = await window.studio.photograph(red, 'social', 'full');
+      const blob = await new Promise((done) => { sheet.toBlob(done, 'image/webp', 0.9); });
+      return new Uint8Array(await blob.arrayBuffer()).toBase64();
+    }, look);
+    const data = Buffer.from(base64, 'base64');
+    await writeFile(at(`public/characters/${figure}.webp`), data);
+    console.log(`${figure}.webp  ${Math.round(data.length / 1024)} kB`);
   }
 } finally {
   await browser.close();

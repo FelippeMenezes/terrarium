@@ -1,6 +1,7 @@
 // Tipos da simulação. Nada aqui (nem em src/sim) conhece Phaser ou React.
 
 import type { SpotKind } from './furniture.ts';
+import type { Build, Gender, Outfit } from './wardrobe.ts';
 
 export type Personality = 'glutton' | 'lazy' | 'social' | 'grumpy';
 export type Activity = 'eat' | 'sleep' | 'party';
@@ -15,10 +16,12 @@ export interface Needs {
 export type HairStyle = 'short' | 'long' | 'curly' | 'bun';
 
 export interface Look {
+  gender: Gender;
+  build: Build;
   skin: string;
   hair: string;
   hairStyle: HairStyle;
-  shirt: string;
+  outfit: Outfit;
 }
 
 /** Um dos Reduzidos, ou Reds: as pessoas encolhidas que moram no aquário. */

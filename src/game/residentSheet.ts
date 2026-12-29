@@ -1,80 +1,49 @@
 import type Phaser from 'phaser';
 import type { Look, Personality } from '../sim/types';
+import { SLOTS } from '../sim/wardrobe';
 import {
-  BAKED_RESOLUTION, CHARACTER_SCALE, CLIPS, FRAME_COUNT, FRAME_HEIGHT, FRAME_WIDTH, GROUND,
+  CHARACTER_SCALE, CLIPS, FRAME_COUNT, FRAME_HEIGHT, FRAME_WIDTH, GROUND,
   SELECTION_COLOR, SHEET_COLUMNS,
 } from './characters';
+import { loadImage } from './gl';
+import { PhotoStudio, type Shot } from './photoStudio';
+import { figureOf } from './poses';
 
-// Só para PCs sem placa de vídeo. Cada Red vem em duas imagens, geradas por "npm run bake":
-//   shade: a luz e a sombra do modelo 3D, com pele, cabelo e roupa em branco
-//   mask:  onde fica cada parte (vermelho = pele, verde = cabelo, azul = roupa)
-// Juntando as duas com as cores escolhidas, 16 modelos viram milhares de combinações.
+// Só para PCs sem placa de vídeo. O estúdio (photoStudio.ts) fotografa cada Red já vestido, em
+// todas as poses, e aqui as fotos viram a folha de imagens que o Phaser desenha.
 
-/** Tom em que a cor aparece cheia. Acima dele, caminha para o branco (brilho). */
-const FULL_COLOR = 0.7;
+/** Pixels por unidade. A foto já sai no tamanho exato: ampliar a cada quadro custa caro. */
+const SHEET_SCALE = CHARACTER_SCALE;
 
 const pixels = (scale: number) => ({
   width: Math.round(FRAME_WIDTH * scale),
   height: Math.round(FRAME_HEIGHT * scale),
 });
 
-async function loadCanvas(name: string) {
-  const source = new Image();
-  source.src = `${import.meta.env.BASE_URL}characters/${name}.webp`;
-  await source.decode();
+let studio: PhotoStudio | null | undefined;
+
+async function photograph(look: Look, personality: Personality, shot: Shot): Promise<HTMLCanvasElement> {
+  studio ??= PhotoStudio.open();
+  if (studio) return studio.photograph(look, personality, shot);
+  // Sem WebGL nenhum, nem o imitado: fotos prontas de cada corpo, com uma roupa só.
+  const image = await loadImage(`characters/${figureOf(look)}.webp`);
   const canvas = document.createElement('canvas');
-  canvas.width = source.width;
-  canvas.height = source.height;
-  const context = canvas.getContext('2d', { willReadFrequently: true })!;
-  context.drawImage(source, 0, 0);
-  return { canvas, context };
+  canvas.width = image.width;
+  canvas.height = image.height;
+  canvas.getContext('2d', { willReadFrequently: true })!.drawImage(image, 0, 0);
+  return canvas;
 }
 
-async function readImage(name: string): Promise<{ canvas: HTMLCanvasElement; image: ImageData }> {
-  const { canvas, context } = await loadCanvas(name);
-  return { canvas, image: context.getImageData(0, 0, canvas.width, canvas.height) };
-}
-
-// A imagem já sai no tamanho exato: ampliar a cada quadro custa caro.
-const SHEET_SCALE = CHARACTER_SCALE;
-
-/** Tabela pronta de 256 tons para cada canal da cor: evita refazer a conta por pixel. */
-function toneTable(color: string): Uint8ClampedArray[] {
-  return [1, 3, 5].map((offset) => {
-    const channel = parseInt(color.slice(offset, offset + 2), 16);
-    return Uint8ClampedArray.from({ length: 256 }, (_, i) => {
-      const tone = i / 255;
-      return tone < FULL_COLOR
-        ? (channel * tone) / FULL_COLOR
-        : channel + ((255 - channel) * (tone - FULL_COLOR)) / (1 - FULL_COLOR);
-    });
-  });
-}
-
-function paint(shade: Uint8ClampedArray, mask: Uint8ClampedArray, look: Look): void {
-  const tables = [toneTable(look.skin), toneTable(look.hair), toneTable(look.shirt)];
-  for (let i = 0; i < shade.length; i += 4) {
-    const skin = mask[i]!;
-    const hair = mask[i + 1]!;
-    const shirt = mask[i + 2]!;
-    const rest = 255 - skin - hair - shirt;
-    if (shade[i + 3] === 0 || rest === 255) continue;
-    for (let c = 0; c < 3; c++) {
-      const tone = shade[i + c]!;
-      shade[i + c] =
-        (tables[0]![c]![tone]! * skin +
-          tables[1]![c]![tone]! * hair +
-          tables[2]![c]![tone]! * shirt +
-          tone * rest) / 255;
-    }
-  }
-}
+/** Tudo o que muda a forma do Red, sem as cores. */
+const shapeKey = ({ gender, build, hairStyle, outfit }: Look, personality: Personality) =>
+  [personality, gender, build, hairStyle, ...SLOTS.map((slot) => outfit[slot].item)].join('-');
 
 interface Box { x: number; y: number; width: number; height: number }
 
 /** Menor retângulo com desenho em cada quadro. O resto é vazio e não precisa de memória. */
-function drawnBoxes({ data, width }: ImageData): Box[] {
-  const frame = pixels(BAKED_RESOLUTION);
+function drawnBoxes(sheet: HTMLCanvasElement): Box[] {
+  const { data, width } = sheet.getContext('2d')!.getImageData(0, 0, sheet.width, sheet.height);
+  const frame = pixels(SHEET_SCALE);
   return Array.from({ length: FRAME_COUNT }, (_, i) => {
     const left = (i % SHEET_COLUMNS) * frame.width;
     const top = Math.floor(i / SHEET_COLUMNS) * frame.height;
@@ -130,27 +99,16 @@ function packSheet(
   texture.refresh();
 }
 
-/** Recorte equivalente em outra escala, com uma folga em volta. */
-const scaleBox = (box: Box, scale: number, padding: number): Box => {
-  const x = Math.floor(box.x * scale);
-  const y = Math.floor(box.y * scale);
-  return {
-    x, y,
-    width: Math.ceil((box.x + box.width) * scale) - x + padding * 2,
-    height: Math.ceil((box.y + box.height) * scale) - y + padding * 2,
-  };
-};
-
 /** Como o contorno, a sombra só depende da forma do Red. */
 export const shadowKey = (look: Look, personality: Personality) =>
-  `shadow-${personality}-${look.hairStyle}`;
+  `shadow-${shapeKey(look, personality)}`;
 /** Bem pequena de propósito: ampliada, sai borrada, como sombra atrás de plástico. */
 const SHADOW_RESOLUTION = 0.4;
 
 /** Silhueta escura dos quadros do elevador, vista através da parede do cano. */
-function addShadow(scene: Phaser.Scene, key: string, mask: HTMLCanvasElement): void {
+function addShadow(scene: Phaser.Scene, key: string, sheet: HTMLCanvasElement): void {
   if (scene.textures.exists(key)) return;
-  const from = pixels(BAKED_RESOLUTION);
+  const from = pixels(SHEET_SCALE);
   const to = pixels(SHADOW_RESOLUTION);
   const { start, length } = CLIPS.ride;
   const texture = scene.textures.createCanvas(key, to.width * length, to.height);
@@ -160,7 +118,7 @@ function addShadow(scene: Phaser.Scene, key: string, mask: HTMLCanvasElement): v
   for (let i = 0; i < length; i++) {
     const frame = start + i;
     context.drawImage(
-      mask,
+      sheet,
       (frame % SHEET_COLUMNS) * from.width, Math.floor(frame / SHEET_COLUMNS) * from.height,
       from.width, from.height,
       i * to.width, 0, to.width, to.height,
@@ -180,22 +138,14 @@ const loading = new Map<string, Promise<string>>();
 async function build(
   scene: Phaser.Scene, key: string, look: Look, personality: Personality,
 ): Promise<string> {
-  const name = `${personality}-${look.hairStyle}`;
-  const [shade, mask] = await Promise.all([readImage(`${name}-shade`), readImage(`${name}-mask`)]);
-  paint(shade.image.data, mask.image.data, look);
-  shade.canvas.getContext('2d')!.putImageData(shade.image, 0, 0);
-
-  addShadow(scene, shadowKey(look, personality), mask.canvas);
-
-  const from = pixels(BAKED_RESOLUTION);
-  const to = pixels(SHEET_SCALE);
-  const boxes = drawnBoxes(shade.image).map((box) => scaleBox(box, SHEET_SCALE / BAKED_RESOLUTION, 0));
-  packSheet(scene, key, to, boxes, (context, i, box, x, y) => {
+  const sheet = await photograph(look, personality, 'full');
+  addShadow(scene, shadowKey(look, personality), sheet);
+  const frame = pixels(SHEET_SCALE);
+  packSheet(scene, key, frame, drawnBoxes(sheet), (context, i, box, x, y) => {
     context.drawImage(
-      shade.canvas,
-      (i % SHEET_COLUMNS) * from.width, Math.floor(i / SHEET_COLUMNS) * from.height,
-      from.width, from.height,
-      x - box.x, y - box.y, to.width, to.height,
+      sheet,
+      (i % SHEET_COLUMNS) * frame.width + box.x, Math.floor(i / SHEET_COLUMNS) * frame.height + box.y,
+      box.width, box.height, x, y, box.width, box.height,
     );
   });
   return key;
@@ -208,7 +158,8 @@ async function build(
 export function loadResidentSheet(
   scene: Phaser.Scene, look: Look, personality: Personality,
 ): Promise<string> {
-  const key = ['resident', personality, look.hairStyle, look.skin, look.hair, look.shirt].join('-');
+  const colors = [look.skin, look.hair, ...SLOTS.map((slot) => look.outfit[slot].color)];
+  const key = ['resident', shapeKey(look, personality), ...colors].join('-');
   const existing = loading.get(key);
   if (existing) return existing;
   const result = queue.then(() => build(scene, key, look, personality));
@@ -222,7 +173,7 @@ const OUTLINE_WIDTH = 1.6;
 
 /** O contorno só depende da forma, e não das cores do Red. */
 export const outlineKey = (look: Look, personality: Personality) =>
-  `outline-${personality}-${look.hairStyle}`;
+  `outline-${shapeKey(look, personality)}`;
 
 export interface Outline {
   key: string;
@@ -240,7 +191,6 @@ export async function loadOutline(
 ): Promise<Outline> {
   const key = outlineKey(look, personality);
   const scale = SHEET_SCALE;
-  const from = pixels(BAKED_RESOLUTION);
   const to = pixels(scale);
   const radius = OUTLINE_WIDTH * scale;
   const pad = Math.ceil(radius) + 1;
@@ -248,10 +198,11 @@ export async function loadOutline(
   const height = to.height + pad * 2;
   const outline = { key, scale, originY: (pad + GROUND * scale) / height };
 
-  const { canvas, context } = await loadCanvas(`${personality}-${look.hairStyle}-mask`);
+  const canvas = await photograph(look, personality, 'plain');
   if (scene.textures.exists(key)) return outline;
-  const boxes = drawnBoxes(context.getImageData(0, 0, canvas.width, canvas.height))
-    .map((box) => scaleBox(box, scale / BAKED_RESOLUTION, pad));
+  const boxes = drawnBoxes(canvas)
+    .map((box) => ({ ...box, width: box.width + pad * 2, height: box.height + pad * 2 }));
+  const context = canvas.getContext('2d')!;
   // Pinta só onde já existe Red.
   context.globalCompositeOperation = 'source-in';
   context.fillStyle = SELECTION_COLOR;
@@ -264,8 +215,8 @@ export async function loadOutline(
       const angle = (copy / COPIES) * Math.PI * 2;
       target.drawImage(
         canvas,
-        (i % SHEET_COLUMNS) * from.width, Math.floor(i / SHEET_COLUMNS) * from.height,
-        from.width, from.height,
+        (i % SHEET_COLUMNS) * to.width, Math.floor(i / SHEET_COLUMNS) * to.height,
+        to.width, to.height,
         x - box.x + pad + Math.cos(angle) * radius, y - box.y + pad + Math.sin(angle) * radius,
         to.width, to.height,
       );
