@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AIR, BUNK, CLOSET, DORMITORY, type Modules, PHONE_BOX, spotsOf } from './furniture';
+import { AIR, BUNK, CLOSET, DORMITORY, ledsOf, type Modules, PHONE_BOX, POWER, spotsOf } from './furniture';
 import { DOOR_HEIGHT, DOOR_HALF, ROOM_INNER } from '../game/rooms';
 import { BACK_WALL, CM, DOOR_DEPTH, MODULE_WIDTH, RED_HEIGHT_CM, WALL_WIDTH } from './map';
 
@@ -55,6 +55,24 @@ describe('Quarto', () => {
     expect(AIR.hole).toBeLessThan(AIR.main);
     expect(AIR.middle).toBeGreaterThan(0);
     expect(AIR.middle).toBeLessThan(BACK_WALL);
+  });
+
+  it('os fios passam entre os canudos de ar e o teto, sem encostar em nenhum dos dois', () => {
+    expect(POWER.inset).toBeGreaterThan(POWER.wire);
+    expect(POWER.inset + POWER.wire).toBeLessThan(AIR.inset - AIR.main);
+    expect(POWER.copper).toBeLessThan(POWER.wire);
+  });
+
+  it('a LED fica entre o vidro e a saída de ar do meio do teto, sem encostar nela', () => {
+    // O canudo dobra e ainda avança uns 15 para a frente
+    expect(POWER.led.depth + POWER.led.radius).toBeLessThan(AIR.middle - 15 - AIR.main);
+    expect(POWER.led.depth - POWER.led.radius).toBeGreaterThan(0);
+  });
+
+  it('há uma lâmpada por módulo, em lugares simétricos', () => {
+    expect(ledsOf(1)).toEqual([0]);
+    expect(ledsOf(2)).toEqual([-MODULE_WIDTH / 2, MODULE_WIDTH / 2]);
+    expect(ledsOf(3)).toEqual([-MODULE_WIDTH, 0, MODULE_WIDTH]);
   });
 
   it('dentro do closet, o Red fica todo atrás da parede do fundo', () => {

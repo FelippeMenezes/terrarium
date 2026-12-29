@@ -1,6 +1,6 @@
 # Terrarium
 
-Simulador dos **Reduzidos**, ou **Reds**: pessoas encolhidas que moram em um aquário na parede de uma casa. Você cria cada Red, escolhe a personalidade e a aparência, e acompanha a vida dele. Os ambientes estão sendo refeitos em tamanho real: por enquanto, o aquário só tem quartos.
+Simulador dos **Reduzidos**, ou **Reds**: pessoas encolhidas que moram em um aquário na parede de uma casa. Você cria cada Red, escolhe a personalidade e a aparência, e acompanha a vida dele. Os ambientes estão sendo refeitos em tamanho real: por enquanto, o aquário tem três quartos, e o resto são salas vazias, metade delas trancada e de luz apagada.
 
 ![Salas do aquário, com os Reds e o elevador](docs/terrarium.webp)
 
@@ -77,7 +77,7 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
 - `src/sim`: regras do jogo
   - `map.ts`: a régua do jogo e as medidas da grade de andares e casas
   - `layout.ts`: a planta do aquário; funde salas iguais e vizinhas (até 3 módulos), liga as portas e calcula os caminhos
-  - `randomPlan.ts`: sorteia o aquário de demonstração
+  - `randomPlan.ts`: sorteia o aquário de demonstração, com um quarto de cada tamanho nos cantos e salas vazias no resto, e tranca metade delas sem isolar nenhuma sala aberta
   - `wardrobe.ts`: corpos e roupas que existem, quem pode vestir e as cores
   - `furniture.ts`: os ambientes que existem, e o tamanho e o lugar de cada móvel
 - `src/game`: desenho e cliques. O mundo 3D (`Scenery3D.ts`) usa WebGL direto; o Phaser 3 cuida da câmera, do mouse e do modo sem placa de vídeo

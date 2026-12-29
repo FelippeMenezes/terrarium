@@ -43,22 +43,28 @@ const VERTEX = `
   attribute vec3 aPoint;
   attribute vec2 aUv;
   uniform vec3 uRoom;   // meio da sala, altura do piso, escala das coordenadas
+  uniform float uUnlit;  // 1 = sala trancada, de luz apagada
   varying vec2 vUv;
+  varying vec3 vLight;
   ${PROJECT}
   void main() {
     vec3 p = aPoint * uRoom.z;
     gl_Position = project(vec3(uRoom.x + p.x, uRoom.y - p.y, p.z), p.z);
     vUv = aUv;
+    // Apagada, resta a luz da casa, que entra pelo vidro e se perde até o fundo
+    vLight = mix(vec3(1), mix(vec3(.5, .53, .6), vec3(.17, .2, .29), clamp(p.z / 230., 0., 1.)), uUnlit);
   }`;
 const FRAGMENT = `
   precision mediump float;
   uniform sampler2D uTexture;
   varying vec2 vUv;
-  void main() { gl_FragColor = vec4(texture2D(uTexture, vUv).rgb, 1.0); }`;
+  varying vec3 vLight;
+  void main() { gl_FragColor = vec4(texture2D(uTexture, vUv).rgb * vLight, 1.0); }`;
 const COPY_VERTEX = `
   attribute vec2 aPoint;
   varying vec2 vUv;
-  void main() { vUv = aPoint * .5 + .5; gl_Position = vec4(aPoint, 0., 1.); }`;
+  varying vec3 vLight;
+  void main() { vLight = vec3(1); vUv = aPoint * .5 + .5; gl_Position = vec4(aPoint, 0., 1.); }`;
 
 /**
  * O mundo em 3D: casa, salas, canos e Reds, em um canvas próprio atrás do canvas do
@@ -155,6 +161,7 @@ export class Scenery3D {
       this.bind(mesh);
       for (const room of visible) {
         if (room.activity !== scene.activity || room.modules !== scene.modules) continue;
+        gl.uniform1f(uniforms.uUnlit!, room.locked ? 1 : 0);
         gl.uniform3f(uniforms.uRoom!, room.left + room.width / 2, floorY(room.floor), 1 / 16);
         gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
       }

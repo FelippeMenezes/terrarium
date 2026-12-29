@@ -93,6 +93,8 @@ export class ResidentMotion {
     if (resident.state === 'doing') {
       // Trocando de roupa: só aparece por um instante, enquanto a porta de saloon balança.
       if (resident.changing) return play('ride', seconds / 2.4);
+      // À toa em uma sala vazia: parado, em pé
+      if (resident.activity === 'idle') return play('ride', seconds / 2.4);
       if (resident.activity === 'eat') return play('eat', seconds / 1.6);
       if (resident.activity === 'sleep') return play(resident.onSide ? 'sleepSide' : 'sleep', seconds / 2.8);
       return play('dance', seconds / 0.9);

@@ -124,8 +124,9 @@ export class AquariumMap {
     const names = new Set(['gravel', 'shaft-back', 'shaft-front', CLOSET_SHEET, ...layout.rooms.map(flatName)]);
     await Promise.all([...names].map((name) => this.loadTexture(name)));
     this.addSaloons();
+    this.addUnlit();
     for (const room of layout.rooms) {
-      this.rooms.push(this.addPiece(room.left, room.floor * FLOOR_HEIGHT, room.width, 0, closedName(room)));
+      this.rooms.push(this.addPiece(room.left, room.floor * FLOOR_HEIGHT, room.width, 0, photoName(room)));
     }
     // Da cor do cano
     gradientTexture(scene, 'door', false, [
@@ -133,8 +134,8 @@ export class AquariumMap {
     ]);
     addGapTexture(scene, 'gap-left', true);
     addGapTexture(scene, 'gap-right', false);
-    layout.doors.forEach(({ room, side, floor, leadsTo }, door) => {
-      if (!leadsTo) return;
+    layout.doors.forEach(({ room, side, floor, locked }, door) => {
+      if (locked) return;
       const image = scene.add.image(0, floorY(floor) - GAP.bottom, side ? 'gap-right' : 'gap-left').setOrigin(side ? 1 : 0, 1);
       image.setX(room.left + room.width / 2 + (side ? 1 : -1) * gapNear(room.modules));
       image.setDepth(0.5).setDisplaySize(gapWidth(room.modules), GAP.height).setVisible(false);
@@ -248,6 +249,27 @@ export class AquariumMap {
     // A foto sem porta e a folha com todas as caixas já cumpriram o papel delas.
     scene.textures.remove(CLOSET_SHEET);
     for (const name of new Set(layout.rooms.filter(({ activity }) => hasCloset(activity)).map(flatName))) scene.textures.remove(name);
+  }
+
+  /**
+   * Uma foto escurecida para cada tipo de sala trancada. Pronta ao carregar: escurecer a cada quadro
+   * custaria caro no processador.
+   */
+  private addUnlit(): void {
+    const { scene, layout } = this;
+    for (const room of layout.rooms) {
+      if (!room.locked || scene.textures.exists(photoName(room))) continue;
+      const { canvas: photo } = scene.textures.get(closedName(room)) as Phaser.Textures.CanvasTexture;
+      const texture = scene.textures.createCanvas(photoName(room), photo.width, photo.height);
+      if (!texture) throw new Error('Não foi possível criar a foto da sala trancada');
+      const { context } = texture;
+      context.drawImage(photo, 0, 0);
+      context.globalCompositeOperation = 'multiply';
+      context.fillStyle = UNLIT;
+      // Só o interior: a frente das paredes e o vidro entre os andares continuam na luz da casa.
+      context.fillRect(WALL_WIDTH, 0, photo.width - WALL_WIDTH * 2, ROOM_INNER.height);
+      texture.refresh();
+    }
   }
 
   private drawSaloons(visible: Phaser.Geom.Rectangle): void {
@@ -384,6 +406,10 @@ const flatName = ({ activity, modules }: Pick<Room, 'activity' | 'modules'>) => 
 const leafName = (brand: ClosetBrand) => `closet-leaf-${brand}`;
 /** A mesma foto, já com a porta do closet fechada. */
 const closedName = (room: Room) => (hasCloset(room.activity) ? `${flatName(room)}-${closetBrands(room).join('-')}` : flatName(room));
+/** A foto que vai para a tela: apagada, se a sala estiver trancada. */
+const photoName = (room: Room) => (room.locked ? `${closedName(room)}-unlit` : closedName(room));
+/** Quanto da luz sobra em uma sala trancada. No 3D, varia com a profundidade (Scenery3D). */
+const UNLIT = '#3f4458';
 
 /** Desenhado para a parede direita da sala; `mirrored`, para a esquerda. */
 function addGapTexture(scene: Phaser.Scene, key: string, mirrored: boolean): void {

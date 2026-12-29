@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { hasCloset } from '../sim/furniture';
 import { World } from '../sim/World';
 import { CELL_WIDTH, FLOORS } from '../sim/map';
 import { CLOSET_BRANDS, closetBrands } from './closetBrand';
 
 describe('closetBrands', () => {
-  const rooms = Array.from({ length: 5 }, (_, seed) => new World(seed + 1).layout.rooms).flat().filter(({ activity }) => hasCloset(activity));
+  // O sorteio depende só do lugar: serve qualquer sala, não só os quartos.
+  const rooms = Array.from({ length: 5 }, (_, seed) => new World(seed + 1).layout.rooms).flat();
 
   it('é um sorteio fixo: o mesmo quarto mostra sempre as mesmas caixas', () => {
     for (const room of rooms) expect(closetBrands(room)).toEqual(closetBrands({ ...room }));

@@ -1,4 +1,5 @@
 import type { Modules } from '../sim/furniture.ts';
+import type { Activity } from '../sim/types.ts';
 import { AISLE, BACK_WALL, DOOR_DEPTH, FLOORS, MODULE_WIDTH, SHAFT_WIDTH, WALL_WIDTH, WORLD_WIDTH } from '../sim/map.ts';
 
 // Medidas do cenário. O jogo e a ferramenta que fotografa as peças (tools/bake)
@@ -30,10 +31,15 @@ export const innerHalf = (modules: Modules) => (modules * MODULE_WIDTH) / 2 - WA
 export const FLOOR_LIP = 14;
 /** Interior das salas. */
 export const ROOM_INNER = { height: ROOM_HEIGHT, depth: BACK_WALL - FLOOR_LIP };
-/** Tamanho da textura, conforme os módulos da sala. Potência de 2: placas antigas exigem. */
-export const ATLAS_SIZE = { 1: [1024, 512], 2: [1024, 1024], 3: [2048, 1024] } as const;
+type Sizes = Record<Modules, readonly [width: number, height: number]>;
+const FURNISHED: Sizes = { 1: [1024, 512], 2: [1024, 1024], 3: [2048, 1024] };
+/** Sem móveis, metade da memória dá a mesma nitidez. */
+const BARE: Sizes = { 1: [512, 512], 2: [1024, 512], 3: [1024, 1024] };
+/** Tamanho da textura de uma sala. Potência de 2: placas antigas exigem. */
+export const atlasSize = (activity: Activity, modules: Modules) => (activity === 'idle' ? BARE : FURNISHED)[modules];
 export const MAX_TEXTURE = 2048;
-export const FURNITURE_TRIANGLES_PER_MODULE = 3400;
+/** Triângulos por módulo, fora a casca da sala. Na vazia, são só os canudos, os fios e a LED. */
+export const furnitureTriangles = (activity: Activity) => (activity === 'idle' ? 600 : 3400);
 /** Pixels por unidade nas imagens gravadas. */
 export const VIEW_RESOLUTION = 1.5;
 /** Altura da câmera na foto única de cada sala, usada sem placa de vídeo. */

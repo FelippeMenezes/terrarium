@@ -22,7 +22,7 @@ const VERTEX = `
   attribute vec4 aColor;   // opacidade 0 = luz própria, que não recebe o tom da sala
   uniform vec3 uPlace;     // meio do vão, altura do piso e espelhamento (-1 ou 1)
   uniform float uOpen;
-  uniform vec3 uTint;
+  uniform vec3 uTint;      // só o vão do elevador não é escurecido em uma sala trancada
   varying vec4 vColor;
   ${PROJECT}
   void main() {
@@ -47,8 +47,11 @@ const BACK = DOOR_DEPTH + 60;
 const SLIDE = DOOR_HALF * 2 - 3;
 
 const TINT: Record<Activity, Color> = {
-  sleep: [0.7, 0.74, 0.96], party: [0.96, 0.74, 0.86], eat: [1, 0.93, 0.82],
+  sleep: [0.7, 0.74, 0.96], party: [0.96, 0.74, 0.86], eat: [1, 0.93, 0.82], idle: [0.9, 0.86, 0.8],
 };
+
+/** Quanto da luz sobra na porta de uma sala trancada, que fica apagada. */
+const UNLIT: Color = [0.4, 0.43, 0.52];
 
 type Point = [x: number, height: number, depth: number];
 interface Part { first: number; count: number }
@@ -92,10 +95,12 @@ export class Walls3D {
   }
 
   draw(view: View): void {
-    this.each(view, ({ leadsTo }) => {
+    const { gl, program: { uniforms } } = this;
+    this.each(view, ({ leadsTo, locked, room }) => {
       if (leadsTo === 'elevator') this.drawPart(this.niche);
+      if (room.locked) gl.uniform3f(uniforms.uTint!, ...UNLIT);
       this.drawPart(this.door);
-      this.drawPart(leadsTo ? this.lamps.free : this.lamps.locked);
+      this.drawPart(locked ? this.lamps.locked : this.lamps.free);
     });
   }
 

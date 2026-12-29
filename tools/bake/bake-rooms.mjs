@@ -6,7 +6,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/closetBrand.ts';
 import * as layout from '../../src/game/rooms.ts';
 import { lightingOf } from '../../src/game/roomLights.ts';
-import { AIR, BUNK, CLOSET, DORMITORY, hasCloset, PHONE_BOX, ROOMS } from '../../src/sim/furniture.ts';
+import { AIR, airHolesOf, BUNK, CLOSET, DORMITORY, hasCloset, ledsOf, PHONE_BOX, POWER, ROOMS } from '../../src/sim/furniture.ts';
 import { CM, MODULE_WIDTH } from '../../src/sim/map.ts';
 import { cutCharts, extractSurface, flatten, normalOf, simplify, unwrap } from './mesh.js';
 import { openBrowser, requireGpu } from './browser.mjs';
@@ -15,6 +15,7 @@ import { paintBoxes } from './paint-boxes.js';
 const output = new URL('../../public/rooms/', import.meta.url);
 const shader = await readFile(new URL('./rooms.glsl', import.meta.url), 'utf8');
 const only = process.argv[2];
+const AWAY = 5000;
 /** Meio das marcas de cada caixa: altura, na ponta; e z, embaixo da tampa. Ver boxColor, em rooms.glsl. */
 const MARKS = { y: 10.5, z: 38 };
 
@@ -65,6 +66,7 @@ try {
       if (!room) return;
       gl.uniform1f(at('uHalf'), room.half);
       gl.uniform1fv(at('uAt'), room.furniture);
+      gl.uniform1fv(at('uLeds'), room.leds);
       gl.uniform3fv(at('uAmbient'), room.ambient);
       gl.uniform3fv(at('uLampAt'), room.lamps.flatMap((lamp) => lamp.at));
       gl.uniform3fv(at('uLampTint'), room.lamps.flatMap((lamp) => lamp.tint));
@@ -168,6 +170,7 @@ try {
     gl.uniform3f(at('uCloset'), l.closet.halfWidth, l.closet.height, l.closet.deep);
     gl.uniform2f(at('uSleeper'), l.bunk.hip, l.bunk.ladder);
     gl.uniform1fv(at('uAir'), l.air);
+    gl.uniform1fv(at('uPower'), l.power);
     window.retries = 0;
 
     window.shoot = async ({ size, eye, scale = l.scale, ...scene }) => {
@@ -214,6 +217,7 @@ try {
     scale: layout.VIEW_RESOLUTION, aisle: layout.AISLE, cm: CM, box: PHONE_BOX, bunk: BUNK, marks: MARKS, closet: CLOSET,
     // No shader, z cresce para a frente
     air: [AIR.main, AIR.hole, AIR.inset, layout.AISLE + layout.FLOOR_LIP - AIR.middle],
+    power: [POWER.wire, POWER.copper, POWER.inset, POWER.led.radius, POWER.led.height, layout.AISLE + layout.FLOOR_LIP - POWER.led.depth],
   }]);
   requireGpu(gpu);
 
@@ -250,7 +254,7 @@ try {
     const started = Date.now();
     const mesh = await buildMesh(page, scene);
     const texture = await page.evaluate(
-      ([r, m, w, h]) => window.bakeTexture(r, m, w, h), [scene, mesh, ...layout.ATLAS_SIZE[scene.modules]],
+      ([r, m, w, h]) => window.bakeTexture(r, m, w, h), [scene, mesh, ...layout.atlasSize(scene.activity, scene.modules)],
     );
     await writeFile(new URL(`${name}.webp`, output), Buffer.from(texture, 'base64'));
     const file = encodeMesh(mesh);
@@ -263,13 +267,14 @@ try {
   await browser.close();
 }
 
-/** O que o shader precisa saber de uma sala. */
+/** O que o shader precisa saber de uma sala. O que ela não tem fica em AWAY, muito longe. */
 function roomOf(activity, modules) {
   const { ambient, lamps } = lightingOf(activity, modules);
   const front = layout.AISLE + layout.FLOOR_LIP;
   return {
     half: layout.innerHalf(modules),
     furniture: furnitureOf(activity, modules),
+    leds: Array.from({ length: 3 }, (_, i) => ledsOf(modules)[i] ?? AWAY),
     ambient,
     // No jogo a profundidade cresce para o fundo; no shader, z cresce para a frente.
     lamps: lamps.map(({ at: [x, y, depth], ...lamp }) => ({ ...lamp, at: [x, y, front - depth] })),
@@ -278,13 +283,14 @@ function roomOf(activity, modules) {
 
 /** Posições na ordem dos #define de rooms.glsl. O que a sala não tem fica muito longe. */
 function furnitureOf(activity, modules) {
-  const AWAY = 5000;
   const list = (items, size) => Array.from({ length: size }, (_, i) => items[i] ?? AWAY);
   const places = () => {
     if (activity === 'sleep') {
       const { bunks, stamps, photo } = DORMITORY[modules];
       return [...list(bunks, 6), stamps, photo];
     }
+    // Sala vazia: só os furos do canudo de ar, na mesma posição da lista dos beliches
+    if (activity === 'idle') return airHolesOf(modules);
     throw new Error(`Faltam os móveis do ambiente ${activity}`);
   };
   return list(places(), 12);
@@ -348,7 +354,8 @@ async function buildMesh(page, scene) {
 
   const cell = 1.25;
   const origin = [-W - 5, -5, back - 5];
-  const size = [2 * W + 10, H + 10, 160].map((length) => Math.ceil(length / cell));
+  // Do fundo até um pouco à frente da LED, que é o móvel mais perto do vidro
+  const size = [2 * W + 10, H + 10, edge - POWER.led.depth + 10 - origin[2]].map((length) => Math.ceil(length / cell));
   const base64 = await page.evaluate(
     ([p, s, o, c]) => window.sampleField(p, s, o, c), [scene, size, origin, cell],
   );
@@ -363,21 +370,22 @@ async function buildMesh(page, scene) {
       return y > 0 && y < H && z > back;
     }) && !(n[1] < -0.9 && surface.positions[t[0]][1] < 3);
   });
-  const light = simplify({ positions: surface.positions, triangles: seen }, layout.FURNITURE_TRIANGLES_PER_MODULE * scene.modules);
-  // Os canudos de ar são finos e listrados: ganham o dobro de pontos na textura. Cada trecho reto é
-  // recortado à parte, senão os dois formariam um "T", com muita textura vazia em volta.
+  const light = simplify({ positions: surface.positions, triangles: seen }, layout.furnitureTriangles(scene.activity) * scene.modules);
+  // Os canudos de ar e os fios são finos: ganham o dobro de pontos na textura. Cada trecho reto é
+  // recortado à parte, senão formariam um "T", com muita textura vazia em volta. O do fundo vai em duas
+  // metades: inteiro, o da sala de 3 módulos não caberia na largura da textura.
   const pieces = new Map();
   for (const t of light.triangles) {
     const [x, y, z] = [0, 1, 2].map((i) => t.reduce((sum, v) => sum + light.positions[v][i], 0) / 3);
-    // Só os canudos passam dessa altura
-    const piece = y < H - 40 ? 'furniture' : z > back + 20 && Math.abs(x) < 10 ? 'middle' : 'back';
+    // Só eles e a LED passam dessa altura
+    const piece = y < H - 40 ? 'furniture' : z > back + 20 ? `ceiling${Math.round(x / 60)}` : x < 0 ? 'left' : 'right';
     if (!pieces.has(piece)) pieces.set(piece, []);
     pieces.get(piece).push(t);
   }
   const furniture = [...pieces].flatMap(([piece, triangles]) =>
     cutCharts({ positions: light.positions, triangles })
       .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: 2 })));
-  const mesh = unwrap([...shell, ...furniture], ...layout.ATLAS_SIZE[scene.modules], layout.VIEW_RESOLUTION);
+  const mesh = unwrap([...shell, ...furniture], ...layout.atlasSize(scene.activity, scene.modules), layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];
   for (let i = 0; i < mesh.positions.length; i += 3) mesh.shell.push(0);

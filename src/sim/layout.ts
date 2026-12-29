@@ -8,8 +8,8 @@ import type { Activity, Stop } from './types.ts';
 // A planta é só uma lista de peças, do jeito que o jogador vai construir: "um módulo de
 // cozinha no andar 2, casa 9". Salas, portas e caminhos são sempre calculados a partir dela.
 
-/** Uma peça da planta. `cell`: a primeira casa que ela ocupa. */
-export interface Placement { kind: Activity | 'elevator'; floor: number; cell: number }
+/** Uma peça da planta. `cell`: a primeira casa que ela ocupa. `locked`: módulo de uma sala trancada. */
+export interface Placement { kind: Activity | 'elevator'; floor: number; cell: number; locked?: boolean }
 
 /** Um ou mais módulos iguais e vizinhos, já fundidos. */
 export interface Room {
@@ -19,6 +19,8 @@ export interface Room {
   /** Borda esquerda. */
   left: number;
   width: number;
+  /** Ninguém entra nem passa por ela: as portas não abrem e a luz fica apagada. */
+  locked: boolean;
 }
 
 /** O trecho de um elevador em um andar. `doors`: a porta da esquerda e a da direita, em Layout.doors. */
@@ -32,12 +34,14 @@ export interface Door {
   /** Meio da parede. */
   x: number;
   floor: number;
-  /** null = não há nada do outro lado, e ela fica trancada. */
+  /** O que há do outro lado, mesmo que não se possa passar. */
   leadsTo: 'elevator' | 'room' | null;
+  /** Não abre: não há nada do outro lado, ou uma das duas salas está trancada. */
+  locked: boolean;
 }
 
 interface Position { x: number; floor: number }
-/** Casa ocupada. `corridor`: trecho do andar que se percorre a pé, sem elevador. */
+/** Casa ocupada. `corridor`: trecho do andar que se percorre a pé, sem elevador. Uma sala trancada o interrompe. */
 interface Spot { room: Room | null; elevator: Elevator | null; corridor: number }
 
 export const MAX_MODULES = 3;
@@ -182,9 +186,11 @@ export class Layout {
   private arrange(pieces: Placement[]): void {
     let end = -1;
     let room = null as Room | null;
-    for (const { kind, floor, cell } of pieces) {
+    for (const { kind, floor, cell, locked = false } of pieces) {
       const touches = cell === end;
-      if (!touches) this.areas.push(this.areas.length);
+      const merges = touches && room?.activity === kind && room.locked === locked && room.modules < MAX_MODULES;
+      // Sala trancada é um corredor à parte: o que vem depois dela já é outro.
+      if (!touches || (!merges && (locked || room?.locked))) this.areas.push(this.areas.length);
       const corridor = this.areas.length - 1;
       const left = cell * CELL_WIDTH;
       let elevator: Elevator | null = null;
@@ -192,11 +198,11 @@ export class Layout {
         room = null;
         elevator = { x: left + SHAFT_WIDTH / 2, floor, shaft: -1, doors: [null, null] };
         this.elevators.push(elevator);
-      } else if (touches && room?.activity === kind && room.modules < MAX_MODULES) {
+      } else if (room && merges) {
         room.modules++;
         room.width += MODULE_WIDTH;
       } else {
-        room = { activity: kind, modules: 1, floor, left, width: MODULE_WIDTH };
+        room = { activity: kind, modules: 1, floor, left, width: MODULE_WIDTH, locked };
         this.rooms.push(room);
       }
       end = cell + (elevator ? 1 : MODULE_CELLS);
@@ -224,7 +230,10 @@ export class Layout {
         const beyond = edge + (side ? 1 : -1) * (CELL_WIDTH / 2);
         const neighbor = beyond < 0 || beyond > CELLS * CELL_WIDTH ? undefined : this.spotAt(beyond, room.floor);
         const leadsTo = !neighbor ? null : neighbor.elevator ? 'elevator' : 'room';
-        const door: Door = { room, side, x: edge - (side ? 1 : -1) * (WALL_WIDTH / 2), floor: room.floor, leadsTo };
+        const door: Door = {
+          room, side, x: edge - (side ? 1 : -1) * (WALL_WIDTH / 2), floor: room.floor, leadsTo,
+          locked: !neighbor || room.locked || !!neighbor.room?.locked,
+        };
         // A porta à direita da sala é a que fica à esquerda do elevador.
         if (neighbor?.elevator) neighbor.elevator.doors[side ? 0 : 1] = this.doors.length;
         this.doors.push(door);
@@ -234,8 +243,8 @@ export class Layout {
   }
 }
 
-/** Uma letra por módulo, da esquerda para a direita; | é um elevador e . é uma casa vazia. */
-const LETTERS: Record<string, Placement['kind']> = { s: 'sleep', p: 'party', e: 'eat', '|': 'elevator' };
+/** Uma letra por módulo, da esquerda para a direita; | é um elevador, x é uma sala vazia trancada e . é uma casa vazia. */
+const LETTERS: Record<string, Placement['kind']> = { s: 'sleep', p: 'party', e: 'eat', i: 'idle', x: 'idle', '|': 'elevator' };
 
 /** Lê uma planta escrita com LETTERS, um texto por andar. */
 export function readPlan(floors: string[]): Placement[] {
@@ -246,7 +255,8 @@ export function readPlan(floors: string[]): Placement[] {
       if (!kind && letter !== '.') throw new Error(`Letra desconhecida na planta: ${letter}`);
       const at = cell;
       cell += kind && kind !== 'elevator' ? MODULE_CELLS : 1;
-      return kind ? [{ kind, floor, cell: at }] : [];
+      if (!kind) return [];
+      return [letter === 'x' ? { kind, floor, cell: at, locked: true } : { kind, floor, cell: at }];
     });
   });
 }

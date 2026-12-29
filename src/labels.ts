@@ -19,6 +19,7 @@ export const ACTIVITY_LABELS: Record<Activity, string> = {
   eat: 'comer',
   sleep: 'dormir',
   party: 'festejar',
+  idle: 'ficar à toa',
 };
 
 export const GENDER_LABELS: Record<Gender, string> = {

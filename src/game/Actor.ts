@@ -48,7 +48,9 @@ export class Actor {
   }
 
   get riding(): boolean {
-    return this.clip === 'ride' && this.resident.state !== 'waiting';
+    // A mesma pose serve para quem espera o banheiro e para quem está à toa, que têm chão embaixo.
+    const { state, activity, changing } = this.resident;
+    return this.clip === 'ride' && state !== 'waiting' && !(state === 'doing' && activity === 'idle' && !changing);
   }
 
   /** Altura do que está embaixo dele, o piso ou o colchão: é onde a sombra cai. */

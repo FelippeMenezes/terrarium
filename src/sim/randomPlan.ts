@@ -1,7 +1,6 @@
-import { ROOMS } from './furniture.ts';
-import type { Placement } from './layout.ts';
-import { CELLS, FLOORS, MODULE_CELLS } from './map.ts';
-import type { Activity } from './types.ts';
+import type { Modules } from './furniture.ts';
+import { Layout, type Placement, type Room } from './layout.ts';
+import { CELL_WIDTH, CELLS, FLOORS, MODULE_CELLS } from './map.ts';
 
 // Sorteia um aquário inteiro, enquanto não existem as regras de construção.
 
@@ -33,9 +32,17 @@ function arrangements(count: number): Shafts[] {
   return extend([], 0);
 }
 
+/** O aquário tem só um quarto de cada tamanho. O resto são salas vazias. */
+const BEDROOMS: Modules[] = [1, 2, 3];
+interface Corner { right: boolean; bottom: boolean }
+const CORNERS: Corner[] = [false, true].flatMap((bottom) => [false, true].map((right) => ({ right, bottom })));
+
 const CHOICES = { few: arrangements(FEW), many: arrangements(MANY) };
 
-/** Não sobram casas vazias, e há sempre caminho entre quaisquer duas salas. */
+/** Parte das salas vazias que fica trancada. */
+const LOCKED = 0.5;
+
+/** Não sobram casas vazias, e há sempre caminho entre quaisquer duas salas abertas. */
 export function randomPlan(random: () => number): Placement[] {
   const pick = <T>(list: T[]): T => list[Math.floor(random() * list.length)]!;
   const plan: Placement[] = [];
@@ -48,9 +55,9 @@ export function randomPlan(random: () => number): Placement[] {
       changeAt = floor + STRETCH.min + Math.floor(random() * (STRETCH.max - STRETCH.min + 1));
     }
     plan.push(...shafts!.map((cell): Placement => ({ kind: 'elevator', floor, cell })));
-    addRooms(plan, floor, shafts!, pick);
+    addRooms(plan, floor, shafts!);
   }
-  return plan;
+  return lockRooms(furnish(plan), random);
 }
 
 /** Outro arranjo, que mantém pelo menos um elevador: é ele que liga os dois trechos. */
@@ -66,13 +73,85 @@ function nextShafts(current: Shafts | null, crowded: boolean, pick: (list: Shaft
 }
 
 /**
- * Preenche o espaço entre os elevadores com módulos sorteados. Vizinhos iguais se fundem, então
+ * Preenche o espaço entre os elevadores com módulos vazios. Vizinhos iguais se fundem, então
  * o tamanho das salas vem da distância entre os elevadores.
  */
-function addRooms(plan: Placement[], floor: number, shafts: Shafts, pick: (list: Activity[]) => Activity): void {
+function addRooms(plan: Placement[], floor: number, shafts: Shafts): void {
   let cell = 0;
   for (const end of [...shafts, CELLS]) {
-    for (; cell < end; cell += MODULE_CELLS) plan.push({ kind: pick(ROOMS), floor, cell });
+    for (; cell < end; cell += MODULE_CELLS) plan.push({ kind: 'idle', floor, cell });
     cell = end + 1;
   }
+}
+
+/** Módulos de um quarto, e a quantos andares do canto ele ficou. */
+interface Bedroom { pieces: Placement[]; away: number }
+
+/**
+ * Monta os três quartos, um de cada tamanho e cada um em um canto diferente do aquário; o quarto canto
+ * continua vazio. O quarto toma os módulos junto à parede de fora, e os que sobram ao lado se fundem
+ * de novo. Se um elevador passar perto demais do canto, o quarto fica no andar mais próximo em que caiba.
+ */
+function furnish(plan: Placement[]): Placement[] {
+  const fit = (modules: Modules, { right, bottom }: Corner): Bedroom | null => {
+    for (let away = 0; away < FLOORS; away++) {
+      const floor = bottom ? FLOORS - 1 - away : away;
+      const pieces = plan.filter((piece) => piece.floor === floor)
+        .sort((a, b) => (right ? b.cell - a.cell : a.cell - b.cell)).slice(0, modules);
+      if (pieces.every(({ kind }) => kind !== 'elevator')) return { pieces, away };
+    }
+    return null;
+  };
+  // São só 24 jeitos de distribuir: testa todos e fica com o que deixa os quartos mais nos cantos.
+  let best: Bedroom[] = [];
+  const total = (bedrooms: Bedroom[]) => bedrooms.reduce((sum, { away }) => sum + away, 0);
+  const distribute = (chosen: Bedroom[], corners: Corner[]): void => {
+    const modules = BEDROOMS[chosen.length];
+    if (!modules) {
+      if (!best.length || total(chosen) < total(best)) best = chosen;
+      return;
+    }
+    for (const corner of corners) {
+      const bedroom = fit(modules, corner);
+      if (bedroom) distribute([...chosen, bedroom], corners.filter((other) => other !== corner));
+    }
+  };
+  distribute([], CORNERS);
+  const taken = new Set(best.flatMap(({ pieces }) => pieces));
+  return plan.map((piece) => (taken.has(piece) ? { ...piece, kind: 'sleep' } : piece));
+}
+
+/**
+ * Tranca parte das salas vazias, sorteadas uma a uma. Uma sala trancada também deixa de ser passagem;
+ * por isso, a que isolaria um quarto, ou qualquer outra sala aberta, continua aberta.
+ */
+function lockRooms(plan: Placement[], random: () => number): Placement[] {
+  const waiting = new Layout(plan).rooms.filter(({ activity }) => activity === 'idle');
+  const target = Math.floor(waiting.length * LOCKED);
+  let current = plan;
+  let locked = 0;
+  // Uma sala recusada pode ser aceita mais tarde: se tudo o que dependia dela já foi trancado, ela
+  // não faz mais falta. Por isso ela volta para a lista, até uma volta inteira sem nenhum avanço.
+  for (let refused = 0; locked < target && refused < waiting.length;) {
+    const [room] = waiting.splice(refused + Math.floor(random() * (waiting.length - refused)), 1);
+    const next = current.map((piece) => (isPartOf(piece, room!) ? { ...piece, locked: true } : piece));
+    if (allConnected(new Layout(next))) {
+      current = next;
+      locked++;
+      refused = 0;
+    } else {
+      // As já recusadas nesta volta ficam no começo da lista, fora do sorteio.
+      waiting.unshift(room!);
+      refused++;
+    }
+  }
+  return current;
+}
+
+const isPartOf = ({ floor, cell }: Placement, room: Room): boolean =>
+  floor === room.floor && cell * CELL_WIDTH >= room.left && cell * CELL_WIDTH < room.left + room.width;
+
+function allConnected(layout: Layout): boolean {
+  const [first, ...others] = layout.rooms.filter(({ locked }) => !locked).map(({ left, floor }) => ({ x: left, floor }));
+  return others.every((room) => layout.reachable(first!, room));
 }
