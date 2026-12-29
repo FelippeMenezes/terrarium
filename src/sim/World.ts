@@ -14,6 +14,9 @@ export const STEP_SECONDS = 0.1;
 /** Distância mínima da borda da sala onde alguém para. */
 const WALL_MARGIN = 75;
 const WALK_SPEED = 60; // unidades por segundo
+const RUN_SPEED = 145;
+/** Chance de quem acorda sair correndo. */
+const RUN_CHANCE = 0.5;
 const ELEVATOR_SPEED = 0.9; // andares por segundo
 
 /** Sem cama livre, dorme-se nos tapetes, em frente a elas. */
@@ -81,6 +84,7 @@ export class World {
       previousFloor: floor,
       depth,
       previousDepth: depth,
+      running: false,
       walked: 0,
       previousWalked: 0,
       spot: null,
@@ -167,6 +171,7 @@ export class World {
         return;
       }
       resident.state = 'doing';
+      if (this.isAsleep(resident)) resident.running = false;
       resident.remaining = 4 + this.random() * 5;
     }
   }
@@ -176,7 +181,7 @@ export class World {
    * cruza a sala de lado e, chegando ao ponto, entra até a profundidade final.
    */
   private walk(resident: Resident, x: number, finalDepth: number): void {
-    const stride = WALK_SPEED * STEP_SECONDS;
+    const stride = (resident.running ? RUN_SPEED : WALK_SPEED) * STEP_SECONDS;
     const { x: fromX, depth: fromDepth, floor } = resident;
     const { layout } = this;
 
@@ -205,7 +210,15 @@ export class World {
       resident.needs[need] = clamp(resident.needs[need] + RECOVERY_PER_SECOND * STEP_SECONDS);
     }
     resident.remaining -= STEP_SECONDS;
-    if (resident.remaining <= 0) this.startNextActivity(resident);
+    if (resident.remaining > 0) return;
+    // Sorteia ao acordar, e vale até dormir de novo, mesmo que faça outras coisas no caminho.
+    if (this.isAsleep(resident)) resident.running = this.random() < RUN_CHANCE;
+    this.startNextActivity(resident);
+  }
+
+  /** No closet, a atividade da sala é dormir, mas ninguém dorme. */
+  private isAsleep({ state, activity, spot }: Resident): boolean {
+    return state === 'doing' && activity === 'sleep' && spot !== 'closet';
   }
 
   private startNextActivity(resident: Resident): void {

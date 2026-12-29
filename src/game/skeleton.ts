@@ -117,8 +117,12 @@ export function toBones(pose: Solved, rest: Vec3[]): Float32Array<ArrayBuffer> {
   return out;
 }
 
-/** Animações do modelo 3D. De costas e de frente são o mesmo andar, com o Red girado. */
-export type ModelClip = Exclude<Clip, 'away' | 'toward'>;
+/** Animações do modelo 3D. De costas e de frente são o mesmo andar (ou correr), com o Red girado. */
+export type ModelClip = Exclude<Clip, 'away' | 'toward' | 'runAway' | 'runToward'>;
+export function modelClip(clip: Clip): ModelClip {
+  if (clip === 'away' || clip === 'toward') return 'walk';
+  return clip === 'runAway' || clip === 'runToward' ? 'run' : clip;
+}
 
 const SAMPLES = 32;
 const tables = new Map<string, Float32Array[]>();
@@ -136,7 +140,7 @@ function samplesOf(personality: Personality, figure: FigureId, clip: ModelClip):
     const end = isLying(clip) ? (CLIPS.lie.length - 1) / CLIPS.lie.length : 1;
     const steps = isLying(clip) ? SAMPLES - 1 : SAMPLES;
     table = Array.from({ length: SAMPLES }, (_, i) => (
-      toBones(solve(clip, (i / steps) * end, personality, figure, clip === 'walk' || clip === 'climb' ? 0 : undefined), rest)
+      toBones(solve(clip, (i / steps) * end, personality, figure, clip === 'walk' || clip === 'run' || clip === 'climb' ? 0 : undefined), rest)
     ));
     tables.set(key, table);
   }

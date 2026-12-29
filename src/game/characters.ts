@@ -10,7 +10,8 @@ export const FRAME_HEIGHT = 78;
 export const GROUND = 74;
 export const SHEET_COLUMNS = 6;
 
-export type Clip = 'walk' | 'ride' | 'eat' | 'dance' | 'sleep' | 'away' | 'toward' | 'lie' | 'climb' | 'lieSide' | 'sleepSide';
+export type Clip = 'walk' | 'ride' | 'eat' | 'dance' | 'sleep' | 'away' | 'toward' | 'lie' | 'climb' | 'lieSide' | 'sleepSide'
+  | 'run' | 'runAway' | 'runToward';
 const LENGTHS: Record<Clip, number> = {
   walk: 14,
   ride: 6,
@@ -28,6 +29,10 @@ const LENGTHS: Record<Clip, number> = {
   /** Deitar de ladinho. O começo é igual a `lie`: ver lieFrame. */
   lieSide: 8,
   sleepSide: 6,
+  /** Correndo de lado, para o fundo e para a frente. */
+  run: 10,
+  runAway: 6,
+  runToward: 6,
 };
 
 /** Primeiro quadro e quantidade de quadros de cada animação, em sequência na folha. */
@@ -88,6 +93,18 @@ const MODEL_HEIGHT = 61;
 export const CHARACTER_SCALE = (RED_HEIGHT_CM * CM) / MODEL_HEIGHT;
 /** Distância percorrida em um ciclo de caminhada. Com ela o pé não "patina". */
 export const WALK_CYCLE = ((STEP_REACH * 2) / STANCE) * CHARACTER_SCALE;
+
+/** Corrida: o pé pisa quase embaixo do corpo e empurra bem atrás dele. */
+export const RUN_REACH = { front: 6, back: 18 };
+/** Menos da metade do ciclo: entre um pé e outro, o corpo fica no ar. */
+export const RUN_STANCE = 0.35;
+/** Distância percorrida em um ciclo de corrida, como WALK_CYCLE. */
+export const RUN_CYCLE = ((RUN_REACH.front + RUN_REACH.back) / RUN_STANCE) * CHARACTER_SCALE;
+
+/** Animações em que o Red vira o corpo para onde vai. */
+export const isTravelling = (clip: Clip) => (
+  clip === 'walk' || clip === 'away' || clip === 'toward' || clip === 'run' || clip === 'runAway' || clip === 'runToward'
+);
 export const ORIGIN_Y = GROUND / FRAME_HEIGHT;
 
 /** Contorno do Red selecionado, nos dois modos de desenho. */

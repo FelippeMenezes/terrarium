@@ -3,10 +3,10 @@ import type { Layout } from '../sim/layout';
 import { DOOR_DEPTH, WALL_WIDTH } from '../sim/map';
 import { lightAt, LIGHT_SIZE } from './roomLights';
 import { floorY } from './rooms';
-import { isLying } from './characters';
+import { isLying, isTravelling } from './characters';
 import { figureOf } from './poses';
 import type { ResidentMotion } from './ResidentMotion';
-import { blendPose, faceOf, POSE_SIZE, samplePose, type ModelClip } from './skeleton';
+import { blendPose, faceOf, modelClip, POSE_SIZE, samplePose, type ModelClip } from './skeleton';
 
 /** Duração da passagem de uma animação para outra, em milissegundos. */
 const FADE = 260;
@@ -79,7 +79,7 @@ export class Actor {
     const { clip, resident } = this.motion;
     // Na escada, fica de costas para o vidro.
     let goal = clip === 'climb' ? Math.PI : 0;
-    if (clip === 'walk' || clip === 'away' || clip === 'toward') {
+    if (isTravelling(clip)) {
       const dx = resident.x - resident.previousX;
       const inward = resident.depth - resident.previousDepth;
       const heading = dx === 0 && inward === 0 ? this.yaw : Math.atan2(dx, -inward);
@@ -93,8 +93,7 @@ export class Actor {
 
   private animate(now: number, fresh: boolean): void {
     const { motion, pose, from } = this;
-    // De costas e de frente é o mesmo andar: quem muda é o giro.
-    const clip = motion.clip === 'away' || motion.clip === 'toward' ? 'walk' : motion.clip;
+    const clip = modelClip(motion.clip);
     if (clip !== this.clip) {
       from.set(pose);
       this.clip = clip;

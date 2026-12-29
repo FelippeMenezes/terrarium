@@ -48,6 +48,8 @@ export interface Resident {
   climbed: number;
   /** 0 = em pé, junto à cama; 1 = deitado. */
   inBed: number;
+  /** Acordou com pressa: corre, em vez de andar, até dormir de novo. */
+  running: boolean;
   /** Total já caminhado. Move as pernas na animação. */
   walked: number;
   /** Posição no passo anterior, usada pelo desenho para suavizar o movimento. */

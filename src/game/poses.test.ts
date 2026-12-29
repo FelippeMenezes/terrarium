@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Personality } from '../sim/types.ts';
-import { CLIPS, type Clip, STANCE, STEP_REACH } from './characters.ts';
+import { CLIPS, type Clip, RUN_REACH, RUN_STANCE, STANCE, STEP_REACH } from './characters.ts';
 import { ANKLE, ARM, FACES, FIGURE_IDS, FIGURES, legOf, solve } from './poses.ts';
 
 const PERSONALITIES = Object.keys(FACES) as Personality[];
@@ -27,6 +27,35 @@ describe('caminhada', () => {
   it('nenhum pé afunda no chão', () => {
     for (let t = 0; t < 1; t += 0.02) {
       expect(solve('walk', t, 'grumpy', 'male-heavy', 0).joints[LEFT_ANKLE]![1]).toBeGreaterThan(ANKLE - 0.15);
+    }
+  });
+});
+
+describe('corrida', () => {
+  const left = (t: number, figure = FIGURE_IDS[0]!) => solve('run', t, 'social', figure, 0).joints[LEFT_ANKLE]!;
+
+  it('o pé assentado não patina', () => {
+    const [from, to] = [0.06, 0.16];
+    for (const figure of FIGURE_IDS) {
+      const travelled = ((RUN_REACH.front + RUN_REACH.back) * (to - from)) / RUN_STANCE;
+      expect(left(from, figure)[2] - left(to, figure)[2]).toBeCloseTo(travelled, 1);
+    }
+  });
+
+  it('entre um passo e outro, os dois pés saem do chão', () => {
+    for (const personality of PERSONALITIES) for (const figure of FIGURE_IDS) {
+      const { joints } = solve('run', (RUN_STANCE + 0.5) / 2, personality, figure, 0);
+      // O de trás está com a ponta para baixo, e por isso o tornozelo dele precisa estar mais alto.
+      expect(joints[LEFT_ANKLE]![1]).toBeGreaterThan(ANKLE + 4);
+      expect(joints[RIGHT_ANKLE]![1]).toBeGreaterThan(ANKLE + 0.8);
+    }
+  });
+
+  it('o pé não dá saltos: nem ao sair do chão, nem ao pisar', () => {
+    const step = 0.005;
+    for (let t = 0; t < 1; t += step) {
+      const [a, b] = [left(t), left(t + step)];
+      expect(Math.hypot(b[1] - a[1], b[2] - a[2]), `t = ${t}`).toBeLessThan(0.8);
     }
   });
 });
