@@ -1,6 +1,6 @@
 import { CLOSET, hasCloset, PHONE_BOX } from '../sim/furniture';
 import type { Room } from '../sim/layout';
-import { CLOSET_BRANDS, type ClosetBrand, closetBrand, closetImage } from './closetBrand';
+import { CLOSET_BRANDS, CLOSET_SHEET, closetBrands } from './closetBrand';
 import { type Color, hex } from './ColorMesh';
 import {
   createBuffer, createProgram, createTexture, loadImage, PROJECT, useAttributes, useProgram, type Program,
@@ -9,9 +9,9 @@ import {
 import { BACK_WALL, floorY } from './rooms';
 import type { SaloonDoors } from './SaloonDoors';
 
-// Closets: o vão escuro atrás da parede do fundo e a porta de saloon, feita de uma tampa de
-// caixa de smartphone serrada ao meio. A parede com a abertura e o batente fazem parte da malha da sala
-// (tools/bake), e a estampa das folhas, das imagens closet-doors-*.webp.
+// Closets: o vão escuro atrás da parede do fundo e a porta de saloon, feita de duas
+// caixas de creme dental achatadas. A parede com a abertura e o batente fazem parte da malha da sala
+// (tools/bake), e a estampa das folhas, da imagem closet-boxes.webp.
 
 const VERTEX = `
   attribute vec4 aPoint;   // vão: x, altura, profundidade e 0. Folha: distância da dobradiça, altura, grossura e lado (-1 ou 1)
@@ -19,6 +19,7 @@ const VERTEX = `
   attribute vec4 aColor;   // opacidade 0 = usa a imagem
   uniform vec2 uPlace;     // meio da sala e altura do piso
   uniform vec2 uTurn;      // cosseno e seno do giro
+  uniform vec2 uBoxes;     // coluna da caixa de cada folha: esquerda e direita
   varying vec2 vUv;
   varying vec4 vColor;
   ${PROJECT}
@@ -31,7 +32,7 @@ const VERTEX = `
       light = .45 + .55 * abs(uTurn.x);
     }
     gl_Position = project(vec3(uPlace.x + p.x, uPlace.y - p.y, p.z), p.z);
-    vUv = aUv;
+    vUv = vec2((aUv.x + (side < 0. ? uBoxes.x : uBoxes.y)) / ${CLOSET_BRANDS.length.toFixed(1)}, aUv.y);
     vColor = vec4(aColor.rgb * light, aColor.a);
   }`;
 const FRAGMENT = `
@@ -48,7 +49,7 @@ const STRIDE = 28;
 /** A luz fria do quarto. */
 const TINT: Color = [0.72, 0.76, 0.98];
 /** Lados em potência de 2, para ter versões menores (mipmap) e não cintilar de longe. */
-const SHEET = { width: 256, height: 512 };
+const SHEET = 1024;
 
 type Corner = [x: number, height: number, depth: number, light?: number];
 
@@ -59,17 +60,12 @@ export class Closets3D {
   private readonly points: number[] = [];
   private readonly colors: number[] = [];
   private readonly triangles: number[] = [];
-  /** Trecho dos triângulos de cada marca: as folhas dela e o vão, que fica no meio e serve às duas. */
-  private readonly parts: Record<ClosetBrand, { first: number; count: number }>;
-  private readonly textures = new Map<ClosetBrand, WebGLTexture>();
+  private texture: WebGLTexture | null = null;
 
   constructor(private readonly gl: WebGLRenderingContext, private readonly doors: SaloonDoors, onLoad: () => void) {
-    this.addLeaves(hex('#17181c'));
-    const niche = this.triangles.length;
     this.addNiche();
-    const white = this.triangles.length;
-    this.addLeaves(hex('#a9adb8'));
-    this.parts = { peach: { first: 0, count: white }, sungsam: { first: niche, count: this.triangles.length - niche } };
+    this.addLeaf(-1);
+    this.addLeaf(1);
     const total = this.points.length / 6;
     const data = new ArrayBuffer(total * STRIDE);
     const floats = new Float32Array(data);
@@ -81,7 +77,7 @@ export class Closets3D {
     this.program = createProgram(gl, VERTEX, FRAGMENT, ['aPoint', 'aUv', 'aColor']);
     this.vertices = createBuffer(gl, gl.ARRAY_BUFFER, bytes);
     this.indices = createBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(this.triangles));
-    Promise.all(CLOSET_BRANDS.map((brand) => this.load(brand))).then(onLoad).catch((error: unknown) => {
+    this.load().then(onLoad).catch((error: unknown) => {
       console.error('Não foi possível carregar a porta do closet', error);
     });
   }
@@ -91,49 +87,50 @@ export class Closets3D {
    * cima dessa foto.
    */
   draw(view: View, rooms: Room[], mode: 'all' | 'closed' | 'overPhoto'): void {
-    const { gl, program: { uniforms }, textures } = this;
-    if (textures.size < CLOSET_BRANDS.length) return;
+    const { gl, program: { uniforms }, texture } = this;
+    if (!texture) return;
     useProgram(gl, this.program, view);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vertices);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indices);
     useAttributes(gl, STRIDE, [
       [4, gl.FLOAT, false, 0], [2, gl.FLOAT, false, 16], [4, gl.UNSIGNED_BYTE, true, 24],
     ]);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
     for (const room of rooms) {
       if (!hasCloset(room.activity)) continue;
       const angle = mode === 'closed' ? 0 : this.doors.angle(room);
       if (mode === 'overPhoto' && angle === 0) continue;
-      const brand = closetBrand(room);
-      const { first, count } = this.parts[brand];
-      gl.bindTexture(gl.TEXTURE_2D, textures.get(brand)!);
+      const [left, right] = closetBrands(room);
+      gl.uniform2f(uniforms.uBoxes!, CLOSET_BRANDS.indexOf(left), CLOSET_BRANDS.indexOf(right));
       gl.uniform2f(uniforms.uPlace!, room.left + room.width / 2, floorY(room.floor));
       gl.uniform2f(uniforms.uTurn!, Math.cos(angle), Math.sin(angle));
-      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, first * 2);
+      gl.drawElements(gl.TRIANGLES, this.triangles.length, gl.UNSIGNED_SHORT, 0);
     }
   }
 
-  private async load(brand: ClosetBrand): Promise<void> {
-    const image = await loadImage(`rooms/${closetImage(brand)}.webp`);
+  private async load(): Promise<void> {
+    const image = await loadImage(`rooms/${CLOSET_SHEET}.webp`);
     const { gl } = this;
     const sheet = document.createElement('canvas');
-    sheet.width = SHEET.width;
-    sheet.height = SHEET.height;
+    sheet.width = sheet.height = SHEET;
     const context = sheet.getContext('2d')!;
     context.imageSmoothingQuality = 'high';
-    context.drawImage(image, 0, 0, SHEET.width, SHEET.height);
-    this.textures.set(brand, createTexture(gl, sheet, gl.RGB));
+    context.drawImage(image, 0, 0, SHEET, SHEET);
+    this.texture = createTexture(gl, sheet, gl.RGB);
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   }
 
-  /** `side`: 0 = parado, no vão; senão, a folha. `printed`: usa a imagem, e não a cor. */
-  private quad(corners: [Corner, Corner, Corner, Corner], color: Color, side = 0, printed = false): void {
+  /**
+   * `side`: 0 = parado, no vão; senão, a folha. `print`: em vez da cor, usa a estampa, e diz que ponto
+   * dela (0 a 1, a partir do alto à esquerda da caixa) cai em cada canto.
+   */
+  private quad(corners: [Corner, Corner, Corner, Corner], color: Color, side = 0, print?: [number, number][]): void {
     const at = this.points.length / 6;
-    const { halfWidth, height: top } = CLOSET;
-    for (const [x, height, depth, light = 1] of corners) {
-      this.points.push(x, height, depth, side, 0.5 + (side * (halfWidth - x)) / (2 * halfWidth), 1 - height / top);
-      this.colors.push(...color.map((c, i) => Math.min(255, printed ? 255 : c * light * TINT[i]!)), printed ? 0 : 255);
-    }
+    corners.forEach(([x, height, depth, light = 1], i) => {
+      this.points.push(x, height, depth, side, ...(print?.[i] ?? [0, 0]));
+      this.colors.push(...color.map((c, j) => Math.min(255, 255 * light * (print ? 1 : (c / 255) * TINT[j]!))), print ? 0 : 255);
+    });
     this.triangles.push(at, at + 1, at + 2, at, at + 2, at + 3);
   }
 
@@ -150,32 +147,33 @@ export class Closets3D {
     this.quad([[-w, h, near, 0.2], [w, h, near, 0.2], [w, h, far, 0.06], [-w, h, far, 0.06]], plaster);
   }
 
-  private addLeaves(card: Color): void {
-    this.addLeaf(-1, card);
-    this.addLeaf(1, card);
-  }
-
-  /** Metade de uma caixa, cortada no comprido: a face com a marca, as bordas e o avesso oco. */
-  private addLeaf(side: -1 | 1, card: Color): void {
+  /**
+   * Uma caixa inteira, impressa dos seis lados. As beiradas esticam a borda da estampa, como o
+   * papelão que dobra: assim cada marca tem a sua cor sem precisar de uma malha própria.
+   */
+  private addLeaf(side: -1 | 1): void {
     const [length, bottom, top] = [CLOSET.halfWidth - 0.3, 1, CLOSET.height - 0.5];
-    // Uma tampa rasa: metade da altura do fundo da caixa, que é o que vira cama.
-    const front = -PHONE_BOX.height / 8;
+    // Bem achatada: uns 3 mm no total, um oitavo da altura da caixa das camas.
+    const front = -PHONE_BOX.height / 16;
     const back = -front;
-    const wall = 0.9;
-    const quad = (corners: [Corner, Corner, Corner, Corner], color = card, printed = false) =>
-      this.quad(corners, color, side, printed);
-    quad([[0, bottom, front], [length, bottom, front], [length, top, front], [0, top, front]], card, true);
-    // Papelão cru no corte, onde as duas folhas se encontram
-    quad([[length, bottom, front], [length, bottom, back], [length, top, back], [length, top, front]], hex('#a37d52'));
-    quad([[0, bottom, front], [0, bottom, back], [0, top, back], [0, top, front]]);
-    quad([[0, top, front, 1.2], [length, top, front, 1.2], [length, top, back, 1.2], [0, top, back, 1.2]]);
-    quad([[0, bottom, front, 0.5], [length, bottom, front, 0.5], [length, bottom, back, 0.5], [0, bottom, back, 0.5]]);
-    // O avesso: o fundo da caixa, mais escuro, e a beirada em volta
-    const inner = front + wall;
-    quad([[0, bottom, inner, 0.55], [length, bottom, inner, 0.7], [length, top, inner, 0.6], [0, top, inner, 0.45]]);
-    for (const [from, to] of [[bottom, bottom + wall], [top - wall, top]] as const) {
-      quad([[0, from, back, 0.9], [length, from, back, 0.9], [length, to, back, 0.9], [0, to, back, 0.9]]);
+    // Longe da emenda com a caixa vizinha, senão a cor dela vaza para esta quando vista de longe.
+    const [start, end] = [0.02, 0.98];
+    /** `x` conta da dobradiça, que na folha direita fica no fim da estampa. */
+    const [hinge, tip] = side < 0 ? [start, end] : [end, start];
+    const quad = (corners: [Corner, Corner, Corner, Corner], print: [number, number][]) =>
+      this.quad(corners, [255, 255, 255], side, print);
+    quad([[0, bottom, front], [length, bottom, front], [length, top, front], [0, top, front]],
+      [[hinge, 1], [tip, 1], [tip, 0], [hinge, 0]]);
+    // O verso, espelhado, para o nome também se ler por trás
+    quad([[0, bottom, back, 0.8], [length, bottom, back, 0.8], [length, top, back, 0.8], [0, top, back, 0.8]],
+      [[tip, 1], [hinge, 1], [hinge, 0], [tip, 0]]);
+    for (const [x, u] of [[0, hinge], [length, tip]] as const) {
+      quad([[x, bottom, front, 0.75], [x, bottom, back, 0.75], [x, top, back, 0.75], [x, top, front, 0.75]],
+        [[u, 1], [u, 1], [u, 0], [u, 0]]);
     }
-    quad([[0, bottom, back, 0.9], [wall, bottom, back, 0.9], [wall, top, back, 0.9], [0, top, back, 0.9]]);
+    for (const [y, v, light] of [[top, 0.01, 1], [bottom, 0.99, 0.5]] as const) {
+      quad([[0, y, front, light], [length, y, front, light], [length, y, back, light], [0, y, back, light]],
+        [[hinge, v], [tip, v], [tip, v], [hinge, v]]);
+    }
   }
 }

@@ -58,6 +58,11 @@ export const NECK = 5.6;
 export const HEAD = 6.1;
 /** O rosto é modelado em uma régua própria, com uns 10 de raio. */
 export const HEAD_SCALE = 0.54;
+/**
+ * Beirada da touca, na régua do rosto: um plano mais alto na testa que na nuca (altura no meio da
+ * cabeça e inclinação). O modelo e o shader, que amassa o cabelo embaixo dela, leem o mesmo.
+ */
+export const CAP_LINE = { height: 4.5, slope: 0.26 };
 /** Braço e antebraço têm este comprimento, cada um. */
 export const ARM = 8;
 /** Altura do tornozelo, com o pé no chão. */

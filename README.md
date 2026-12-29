@@ -70,7 +70,7 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
 ## Opções na URL
 
 - `?renderer=canvas`: força o modo sem placa de vídeo
-- `?reds=100`: muda a população inicial (padrão de 100, máximo de 200)
+- `?reds=100`: muda a população inicial (padrão de 200, máximo de 400)
 
 ## Organização
 
@@ -86,7 +86,7 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
   - `Walls3D.ts` e `Elevators3D.ts`: paredes com portas e elevadores
   - `Doors.ts`: quando cada porta abre e fecha
   - `pipeBrand.ts` e `PipePrints.ts`: a marca impressa nos canos
-  - `Closets3D.ts` e `SaloonDoors.ts`: o closet e a porta de saloon dele; `closetBrand.ts` sorteia a marca de cada uma
+  - `Closets3D.ts` e `SaloonDoors.ts`: o banheiro (`closet` no código), onde os Reds trocam de roupa, e a porta de saloon dele, feita de duas caixas de creme dental; `closetBrand.ts` sorteia a marca de cada folha
   - `ResidentMotion.ts`: onde cada Red está e o que faz no quadro atual
   - `Actor.ts` e `ResidentModels.ts`: o Red em 3D (`poses.ts` e `skeleton.ts` são o esqueleto)
   - `garments.ts`: o corte de cada roupa; `skinLayout.ts`: o molde, que diz que ponto da imagem veste que ponto do corpo

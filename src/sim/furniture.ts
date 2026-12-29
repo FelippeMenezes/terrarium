@@ -49,9 +49,9 @@ export const BUNK = {
 };
 
 /**
- * Closet: um vão na parede do fundo, no meio da sala, fechado por uma porta de
- * saloon. As duas folhas são as metades de uma caixa de smartphone em pé, cortada no comprido: por
- * isso o vão tem o tamanho dela. `inside`: a profundidade em que o Red fica lá dentro, já longe do
+ * Closet, que para quem joga é o banheiro, onde os Reds trocam de roupa: um vão na parede do fundo, no meio da sala, fechado por uma porta de
+ * saloon. As duas folhas são caixas de creme dental em pé, e o vão tem o tamanho de uma caixa de
+ * smartphone. `inside`: a profundidade em que o Red fica lá dentro, já longe do
  * giro das folhas.
  */
 export const CLOSET = {

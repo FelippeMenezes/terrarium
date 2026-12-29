@@ -3,13 +3,14 @@
 // Uso: npm run bake:rooms           (tudo)
 //      npm run bake:rooms -- sleep    (só os nomes que começam assim: sleep-1, sleep-1-flat, sleep-2...)
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { CLOSET_BRANDS, closetImage } from '../../src/game/closetBrand.ts';
+import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/closetBrand.ts';
 import * as layout from '../../src/game/rooms.ts';
 import { lightingOf } from '../../src/game/roomLights.ts';
 import { BUNK, CLOSET, DORMITORY, hasCloset, PHONE_BOX, ROOMS } from '../../src/sim/furniture.ts';
 import { CM, MODULE_WIDTH } from '../../src/sim/map.ts';
 import { cutCharts, extractSurface, flatten, normalOf, simplify, unwrap } from './mesh.js';
 import { openBrowser, requireGpu } from './browser.mjs';
+import { paintBoxes } from './paint-boxes.js';
 
 const output = new URL('../../public/rooms/', import.meta.url);
 const shader = await readFile(new URL('./rooms.glsl', import.meta.url), 'utf8');
@@ -218,10 +219,6 @@ try {
   const jobs = [
     { name: 'shaft-back', piece: 100, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
     { name: 'shaft-front', piece: 101, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
-    // Com mais pontos que o resto: é vista de perto, e tem letras. Também serve ao modo 3D.
-    ...CLOSET_BRANDS.map((brand, i) => (
-      { name: closetImage(brand), piece: 103 + i, size: [CLOSET.halfWidth * 2, CLOSET.height], eye: [0, 0], scale: 4 }
-    )),
     { name: 'gravel', piece: 102, size: [3 * MODULE_WIDTH, layout.GRAVEL_HEIGHT], eye: [0, 128] },
   ];
   const scenes = ROOMS.flatMap((activity, piece) => [1, 2, 3].map((modules) => ({
@@ -230,6 +227,13 @@ try {
   for (const { name, modules, piece, room } of scenes) {
     const size = [modules * MODULE_WIDTH, layout.FLOOR_HEIGHT];
     jobs.push({ name: `${name}-flat`, piece, room, size, eye: [0, layout.FLAT_EYE_Y] });
+  }
+  // Caixas da porta do closet, nos dois modos. Com mais pontos que o resto: são vistas de perto, e têm letras.
+  if (!only || CLOSET_SHEET.startsWith(only)) {
+    const boxes = { brands: CLOSET_BRANDS, size: 1024, ratio: CLOSET.height / CLOSET.halfWidth };
+    const data = Buffer.from(await page.evaluate(paintBoxes, boxes), 'base64');
+    await writeFile(new URL(`${CLOSET_SHEET}.webp`, output), data);
+    console.log(`${CLOSET_SHEET}.webp  ${Math.round(data.length / 1024)} kB`);
   }
   for (const { name, ...job } of jobs) {
     if (only && !name.startsWith(only)) continue;

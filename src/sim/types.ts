@@ -39,6 +39,12 @@ export interface Resident {
   depth: number;
   /** Lugar reservado nesta viagem. null = dorme no tapete. */
   spot: SpotKind | null;
+  /** O que vai vestir no banheiro: o pijama, antes de dormir, ou a roupa do dia, ao acordar. */
+  changing: 'nightwear' | 'daywear' | null;
+  /** Há quantos segundos espera o banheiro. Quem espera há mais tempo entra primeiro. */
+  waited: number;
+  /** A última roupa do dia, para a próxima ser outra. */
+  dayOutfit: Outfit;
   leavingBed: boolean;
   /** De que lado do beliche está a escada: 1 = direita, -1 = esquerda. Vale até sair da cama. */
   bedSide: 1 | -1;
@@ -69,7 +75,8 @@ export interface Resident {
   onLane: boolean;
   /** Viagens de elevador que faltam até o destino. */
   route: Stop[];
-  state: 'moving' | 'doing';
+  /** 'waiting': parado diante do banheiro ocupado. */
+  state: 'moving' | 'waiting' | 'doing';
   /** Segundos que faltam para terminar a atividade atual. */
   remaining: number;
 }

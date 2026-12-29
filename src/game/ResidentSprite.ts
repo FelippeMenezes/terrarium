@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { CHARACTER_SCALE, type Clip, CLIPS, FRAME_WIDTH, isLying, lieFrame, lieLift, ORIGIN_Y } from './characters';
+import type { Look } from '../sim/types';
 import type { Place, ResidentMotion } from './ResidentMotion';
 import { floorY } from './rooms';
 
@@ -32,9 +33,20 @@ export class ResidentSprite {
   private facesLeft = false;
 
   constructor(
-    private readonly scene: Phaser.Scene, private readonly motion: ResidentMotion, sheet: string,
+    private readonly scene: Phaser.Scene, private readonly motion: ResidentMotion,
+    /** O visual fotografado, que pode não ser ainda o que a simulação já trocou. */
+    public look: Look, sheet: string,
   ) {
     this.image = scene.add.image(0, 0, sheet, 0).setOrigin(0.5, ORIGIN_Y);
+  }
+
+  /** Troca de roupa, sem fusão com a anterior: acontece atrás da porta do banheiro. */
+  wear(look: Look, sheet: string): void {
+    this.look = look;
+    this.previous = null;
+    this.last = null;
+    this.image.setTexture(sheet, this.image.frame.name);
+    this.ghost?.setTexture(sheet, this.image.frame.name);
   }
 
   /** Devolve false, sem gastar mais nada, quando o Red está fora da tela. */

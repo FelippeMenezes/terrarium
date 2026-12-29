@@ -2,27 +2,36 @@ import { describe, expect, it } from 'vitest';
 import { hasCloset } from '../sim/furniture';
 import { World } from '../sim/World';
 import { CELL_WIDTH, FLOORS } from '../sim/map';
-import { closetBrand, MAX_REPEATS } from './closetBrand';
+import { CLOSET_BRANDS, closetBrands } from './closetBrand';
 
-describe('closetBrand', () => {
+describe('closetBrands', () => {
   const rooms = Array.from({ length: 5 }, (_, seed) => new World(seed + 1).layout.rooms).flat().filter(({ activity }) => hasCloset(activity));
 
-  it('é um sorteio fixo: o mesmo quarto mostra sempre a mesma marca', () => {
-    for (const room of rooms) expect(closetBrand(room)).toBe(closetBrand({ ...room }));
+  it('é um sorteio fixo: o mesmo quarto mostra sempre as mesmas caixas', () => {
+    for (const room of rooms) expect(closetBrands(room)).toEqual(closetBrands({ ...room }));
   });
 
-  it('mistura as duas marcas, perto de meio a meio', () => {
-    const share = rooms.filter((room) => closetBrand(room) === 'peach').length / rooms.length;
+  it('nunca põe a mesma marca nas duas folhas de uma porta', () => {
+    for (const room of rooms) expect(new Set(closetBrands(room)).size).toBe(2);
+  });
+
+  it('mistura as quatro marcas, perto de um quarto para cada, nos dois lados', () => {
     expect(rooms.length).toBeGreaterThan(100);
-    expect(share).toBeGreaterThan(0.4);
-    expect(share).toBeLessThan(0.6);
+    for (const side of [0, 1] as const) {
+      for (const brand of CLOSET_BRANDS) {
+        const share = rooms.filter((room) => closetBrands(room)[side] === brand).length / rooms.length;
+        expect(share).toBeGreaterThan(0.15);
+        expect(share).toBeLessThan(0.35);
+      }
+    }
   });
 
-  it('reveza: nunca empilha mais de duas portas iguais', () => {
+  it('não repete a caixa do mesmo lado no andar de baixo', () => {
     for (let cell = 0; cell < 29; cell++) {
-      const column = Array.from({ length: FLOORS }, (_, floor) => closetBrand({ left: cell * CELL_WIDTH, floor }));
-      for (let floor = MAX_REPEATS; floor < FLOORS; floor++) {
-        expect(new Set(column.slice(floor - MAX_REPEATS, floor + 1)).size).toBe(2);
+      for (let floor = 1; floor < FLOORS; floor++) {
+        const [above, below] = [floor - 1, floor].map((at) => closetBrands({ left: cell * CELL_WIDTH, floor: at }));
+        expect(below![0]).not.toBe(above![0]);
+        expect(below![1]).not.toBe(above![1]);
       }
     }
   });

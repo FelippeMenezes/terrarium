@@ -7,7 +7,7 @@ import {
   BACK_WALL, DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLAT_EYE_DISTANCE, FLAT_EYE_Y, FLOOR_HEIGHT, floorY, GRAVEL_HEIGHT,
   innerHalf, MAP_HEIGHT, MAP_WIDTH, ROOM_INNER, SHAFT_WIDTH, STRIP_HALF, VIEW_RESOLUTION, WALL_WIDTH,
 } from './rooms';
-import { CLOSET_BRANDS, closetBrand, closetImage } from './closetBrand';
+import { CLOSET_BRANDS, type ClosetBrand, CLOSET_SHEET, closetBrands } from './closetBrand';
 import { drawPrints, PIPE_SIDES, pipeSide, printOnPhoto } from './pipeBrand';
 import type { SaloonDoors } from './SaloonDoors';
 import type { Actor } from './Actor';
@@ -121,7 +121,7 @@ export class AquariumMap {
   /** Só sem placa de vídeo: no 3D, tudo isto é modelo. */
   private async load(): Promise<void> {
     const { layout, scene } = this;
-    const names = new Set(['gravel', 'shaft-back', 'shaft-front', ...CLOSET_BRANDS.map(closetImage), ...layout.rooms.map(flatName)]);
+    const names = new Set(['gravel', 'shaft-back', 'shaft-front', CLOSET_SHEET, ...layout.rooms.map(flatName)]);
     await Promise.all([...names].map((name) => this.loadTexture(name)));
     this.addSaloons();
     for (const room of layout.rooms) {
@@ -191,20 +191,23 @@ export class AquariumMap {
   }
 
   /**
-   * Faz uma foto da sala com a porta fechada, por tamanho e marca. Assim só as portas que estão se
+   * Faz uma foto da sala com a porta fechada, por tamanho e par de marcas. Assim só as portas que estão se
    * mexendo custam algo por quadro.
    */
   private addSaloons(): void {
     const { scene, layout } = this;
-    const doors = (room: Room) => (scene.textures.get(closetImage(closetBrand(room))) as Phaser.Textures.CanvasTexture).canvas;
+    const { canvas: sheet } = scene.textures.get(CLOSET_SHEET) as Phaser.Textures.CanvasTexture;
+    const column = sheet.width / CLOSET_BRANDS.length;
+    const drawBox = (context: CanvasRenderingContext2D, brand: ClosetBrand, x: number, y: number, width: number, tall: number) => {
+      context.imageSmoothingQuality = 'high';
+      context.drawImage(sheet, CLOSET_BRANDS.indexOf(brand) * column, 0, column, sheet.height, x, y, width, tall);
+    };
     for (const brand of CLOSET_BRANDS) {
-      const { canvas } = scene.textures.get(closetImage(brand)) as Phaser.Textures.CanvasTexture;
-      for (const side of [0, 1]) {
-        const leaf = scene.textures.createCanvas(`closet-leaf-${brand}-${side}`, Math.floor(canvas.width / 2), canvas.height);
-        if (!leaf) throw new Error('Não foi possível criar a textura da porta do closet');
-        leaf.context.drawImage(canvas, (-side * canvas.width) / 2, 0);
-        leaf.refresh();
-      }
+      const [width, tall] = [CLOSET.halfWidth, CLOSET.height].map((side) => Math.round(side * VIEW_RESOLUTION)) as [number, number];
+      const leaf = scene.textures.createCanvas(leafName(brand), width, tall);
+      if (!leaf) throw new Error('Não foi possível criar a textura da porta do closet');
+      drawBox(leaf.context, brand, 0, 0, width, tall);
+      leaf.refresh();
     }
     // A porta é vista de frente, no meio da foto: não precisa de perspectiva própria.
     const scale = flatScale(BACK_WALL);
@@ -226,22 +229,23 @@ export class AquariumMap {
       if (!scene.textures.exists(closedName(room))) {
         const closed = scene.textures.createCanvas(closedName(room), photo.width, photo.height);
         if (!closed) throw new Error('Não foi possível criar a foto da sala');
-        closed.context.imageSmoothingQuality = 'high';
         closed.context.drawImage(photo, 0, 0);
-        closed.context.drawImage(doors(room), ...area(photo));
+        const [x, y, width, tall] = area(photo);
+        closetBrands(room).forEach((brand, side) => drawBox(closed.context, brand, x + (side * width) / 2, y, width / 2, tall));
         closed.refresh();
       }
       const center = room.left + room.width / 2;
       const y = room.floor * FLOOR_HEIGHT + bottom;
       const gap = scene.add.image(center, y, gapKey).setOrigin(0.5, 1).setDepth(0.5)
         .setDisplaySize(half * 2, height).setVisible(false);
-      const leaves = [0, 1].map((side) => scene.add.image(center + (side ? half : -half), y, `closet-leaf-${closetBrand(room)}-${side}`)
+      const leaves = closetBrands(room).map((brand, side) => scene.add.image(center + (side ? half : -half), y, leafName(brand))
         .setOrigin(side, 1).setDisplaySize(half, height)
         // Mesma ordem dos Reds (ResidentSprite): cobre quem está atrás da parede do fundo.
         .setDepth(10 - BACK_WALL / 100).setVisible(false));
       this.saloons.push({ gap, leaves, room });
     }
-    // A foto sem porta já cumpriu o papel dela.
+    // A foto sem porta e a folha com todas as caixas já cumpriram o papel delas.
+    scene.textures.remove(CLOSET_SHEET);
     for (const name of new Set(layout.rooms.filter(({ activity }) => hasCloset(activity)).map(flatName))) scene.textures.remove(name);
   }
 
@@ -254,7 +258,7 @@ export class AquariumMap {
       for (const leaf of leaves) {
         leaf.setVisible(shown);
         // De lado, sobra só a grossura da caixa.
-        if (shown) leaf.displayWidth = CLOSET.halfWidth * scale * Math.max(0.06, Math.cos(angle));
+        if (shown) leaf.displayWidth = CLOSET.halfWidth * scale * Math.max(0.03, Math.cos(angle));
       }
     }
   }
@@ -376,8 +380,9 @@ const gapNear = (modules: Modules) => innerHalf(modules) * GAP.near;
 const gapWidth = (modules: Modules) => innerHalf(modules) * (GAP.near - GAP.far);
 
 const flatName = ({ activity, modules }: Pick<Room, 'activity' | 'modules'>) => `${activity}-${modules}-flat`;
+const leafName = (brand: ClosetBrand) => `closet-leaf-${brand}`;
 /** A mesma foto, já com a porta do closet fechada. */
-const closedName = (room: Room) => (hasCloset(room.activity) ? `${flatName(room)}-${closetBrand(room)}` : flatName(room));
+const closedName = (room: Room) => (hasCloset(room.activity) ? `${flatName(room)}-${closetBrands(room).join('-')}` : flatName(room));
 
 /** Desenhado para a parede direita da sala; `mirrored`, para a esquerda. */
 function addGapTexture(scene: Phaser.Scene, key: string, mirrored: boolean): void {

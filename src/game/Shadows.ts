@@ -18,7 +18,7 @@ const FRAGMENT = `
   void main() { gl_FragColor = texture2D(uTexture, vUv); }`;
 
 const FLOATS = 6;
-const MAX_QUADS = 256;
+const MAX_QUADS = 1024;
 
 /** Manchas escuras no chão, sob os Reds. */
 export class Shadows {
