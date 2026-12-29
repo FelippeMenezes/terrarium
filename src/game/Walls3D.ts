@@ -1,5 +1,6 @@
 import type { Door, Layout } from '../sim/layout';
 import type { Activity } from '../sim/types';
+import { RED_COLOR } from './characters';
 import { type Color, COLOR_FRAGMENT, hex } from './ColorMesh';
 import type { Doors } from './Doors';
 import {
@@ -185,11 +186,11 @@ export class Walls3D {
     this.quad([[INNER, 0, FAR], [OUTER, 0, FAR], [OUTER, DOOR_HEIGHT, FAR], [INNER, DOOR_HEIGHT, FAR]], frame, 0.8);
     this.quad([[INNER, DOOR_HEIGHT, NEAR], [OUTER, DOOR_HEIGHT, NEAR], [OUTER, DOOR_HEIGHT, FAR], [INNER, DOOR_HEIGHT, FAR]], frame, 0.35);
 
-    const [yellow, rubber, stripe] = [hex('#e2a03c'), hex('#33383b'), hex('#fff0cf')];
+    const [red, rubber, stripe] = [hex(RED_COLOR), hex('#33383b'), hex('#fff0cf')];
     const seal = NEAR + 4;
     for (const [x, out, light] of [[OUTER - 6, 0.3, 0.95], [INNER + 6, -0.3, 0.5]] as const) {
       this.side(x, NEAR, seal, 0, DOOR_HEIGHT, rubber, light, SLIDE);
-      this.side(x, seal, FAR, 0, DOOR_HEIGHT, yellow, [light, light * 0.85, light * 0.75, light * 0.9], SLIDE);
+      this.side(x, seal, FAR, 0, DOOR_HEIGHT, red, [light, light * 0.85, light * 0.75, light * 0.9], SLIDE);
       this.side(x + out, seal, FAR, 44, 48, stripe, light, SLIDE);
     }
     this.quad([

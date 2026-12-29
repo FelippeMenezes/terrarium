@@ -14,6 +14,8 @@ import { ResidentModels } from './ResidentModels';
 import { FLOOR_HEIGHT, floorY, MAX_TEXTURE } from './rooms';
 import type { SaloonDoors } from './SaloonDoors';
 import { Shadows } from './Shadows';
+import { SNORE_ZOOM } from './snore';
+import { Snores3D } from './Snores3D';
 import { Tank3D } from './Tank3D';
 import { Walls3D } from './Walls3D';
 
@@ -76,6 +78,7 @@ export class Scenery3D {
   private elevators!: Elevators3D;
   private shadows!: Shadows;
   private models!: ResidentModels;
+  private snores!: Snores3D;
   /** Foto do cenário para a visão de longe. */
   private photo: { target: WebGLFramebuffer; texture: WebGLTexture; state: string } | null = null;
   private lastState = '';
@@ -135,6 +138,7 @@ export class Scenery3D {
     this.drawShadows(view, actors);
     this.drawSilhouettes(view, actors, far);
     this.drawActors(view, actors, far);
+    if (screenWidth / view.width >= SNORE_ZOOM) this.snores.draw(view, actors);
   }
 
   private drawRooms(view: View, visible: Room[], closets: 'all' | 'closed'): void {
@@ -311,6 +315,7 @@ export class Scenery3D {
     this.elevators = new Elevators3D(gl, this.layout, this.doors);
     this.shadows = new Shadows(gl);
     this.models = new ResidentModels(gl, refresh);
+    this.snores = new Snores3D(gl);
 
     this.meshes.clear();
     for (const { name } of SCENES) {

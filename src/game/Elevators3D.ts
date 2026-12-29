@@ -46,7 +46,6 @@ const PRINT_FLOORS = 14;
 
 const PVC = hex('#f0eee6');
 const TRIM = hex('#9aa6ab');
-const DOOR = hex('#e2a03c');
 const RUBBER = hex('#33383b');
 const INSIDE = hex('#4b4f50');
 
@@ -166,10 +165,10 @@ function addDoors(mold: Mold): void {
       const angle = side * turn * (Math.abs(middle - edge) + 0.02);
       mold.slide = side < 0 ? [angle, 0] : [0, angle];
       const seal = middle + turn * 0.05;
-      mold.wall(side * edge, side * seal, radius, heights, DOOR);
+      mold.wall(side * edge, side * seal, radius, heights, PVC);
       mold.wall(side * seal, side * middle, radius, heights, RUBBER);
-      // Friso claro, na altura da mão
-      mold.wall(side * edge, side * seal, radius + 0.4, [44, 48], hex('#fff0cf'));
+      // Da cor do cano, a folha só se distingue pela borracha e por este friso, na altura da mão
+      mold.wall(side * edge, side * seal, radius + 0.4, [44, 48], TRIM);
     }
   }
   mold.slide = [0, 0];

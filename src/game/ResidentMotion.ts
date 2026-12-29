@@ -1,7 +1,8 @@
 import type Phaser from 'phaser';
 import { BUNK } from '../sim/furniture';
 import type { Resident } from '../sim/types';
-import { lieSeat, lieSwing, RUN_CYCLE, RUNG, WALK_CYCLE, type Clip } from './characters';
+import { isLying, lieSeat, lieSwing, RUN_CYCLE, RUNG, WALK_CYCLE, type Clip } from './characters';
+import { isAsleep } from './snore';
 
 /** Arredonda as curvas do caminho. Quanto maior, mais macio e mais atrasado. */
 const SMOOTHING = 70;
@@ -37,6 +38,8 @@ export class ResidentMotion {
   /** Lugar e tamanho na tela, já com a perspectiva. */
   screen: Place = { x: 0, y: 0, scale: 1 };
   visible = false;
+  /** Ponto do relógio do sono (`cycle`) em que adormeceu. -Infinity: já dormia ao aparecer na tela. */
+  asleepSince = -Infinity;
   private smooth: { x: number; depth: number } | null = null;
 
   constructor(readonly resident: Resident) {}
@@ -78,6 +81,8 @@ export class ResidentMotion {
   private pose(progress: number, inBed: number, climbed: number, now: number): void {
     const { resident } = this;
     const play = (clip: Clip, cycle: number) => {
+      if (!isAsleep(clip)) this.asleepSince = -Infinity;
+      else if (isLying(this.clip)) this.asleepSince = cycle;
       this.clip = clip;
       this.cycle = cycle;
     };

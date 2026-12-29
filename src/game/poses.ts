@@ -167,7 +167,7 @@ interface Pose {
   eyeOpen?: number; smile?: number; mouthOpen?: number; gaze?: [number, number];
 }
 export interface Solved {
-  sleep: boolean; food: boolean;
+  food: boolean;
   /** quadril, peito, pescoço, 2x (ombro, cotovelo, punho), 2x (coxa, joelho, tornozelo) */
   joints: Vec3[];
   body: Mat3; hips: Mat3; chest: Mat3; neck: Mat3; head: Mat3; headAt: Vec3;
@@ -611,7 +611,7 @@ export function solve(clip: Clip, t: number, personality: Personality, figure: F
     return mul(footing, mul(rotY(SIDES[i] * out), rotX(-pitch)));
   };
   return {
-    sleep: clip === 'sleep' || clip === 'sleepSide', food: !!pose.food,
+    food: !!pose.food,
     joints: joints.map((point) => apply(turn, point)),
     body: turn, hips: mul(turn, hips), chest: mul(turn, chest), neck: mul(turn, neckTurn), head: mul(turn, head),
     headAt: apply(turn, headAt),

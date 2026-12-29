@@ -2,12 +2,13 @@ import { CELL_WIDTH } from '../sim/map';
 import { createRandom } from '../sim/random';
 import { PIPE_RADIUS } from './rooms';
 
-// A marca dos canos: "Lince", com uma pata de lince. O mesmo cano tem três lados impressos, e
-// cada andar mostra um deles. É desenhada aqui, sem arquivo de imagem, e vale para os dois modos.
+// As marcas dos canos: "Lince", com uma pata de lince, e "Amonca", com dois arcos. Cada marca tem
+// três desenhos, e cada andar mostra um dos seis. É desenhada aqui, sem arquivo de imagem, e vale para os dois modos.
 
-export const PIPE_SIDES = 3;
+/** Quantos desenhos existem, das duas marcas. */
+export const PIPE_SIDES = 6;
 /** Trecho impresso de um lado: um terço da volta (em ângulo, a partir do meio) e as alturas. */
-export const PRINT = { angle: Math.PI / PIPE_SIDES, bottom: 8, top: 160 };
+export const PRINT = { angle: Math.PI / 3, bottom: 8, top: 160 };
 /** Abaixo da altura `below`, as portas ocupam as laterais: a impressão vai só até este ângulo. */
 export const NARROW = { angle: 0.62, below: 106 };
 
@@ -15,15 +16,17 @@ const WIDTH = 2 * PRINT.angle * PIPE_RADIUS;
 const HEIGHT = PRINT.top - PRINT.bottom;
 const NAVY = '#16346b';
 const ORANGE = '#e07a1a';
+const BLUE = '#0b559c';
+const GREEN = '#0f9a48';
 
 /**
- * Que lado do cano aparece em um andar. É um sorteio fixo por lugar, só de aparência: não muda ao
- * reabrir o jogo, e dois andares seguidos do mesmo cano nunca mostram o mesmo lado.
+ * Que desenho aparece em um andar. É um sorteio fixo por lugar, só de aparência: não muda ao
+ * reabrir o jogo, e dois andares seguidos do mesmo cano nunca mostram o mesmo.
  */
 export function pipeSide(x: number, floor: number): number {
   const random = createRandom(Math.floor(x / CELL_WIDTH) + 101);
   let side = Math.floor(random() * PIPE_SIDES);
-  for (let i = 0; i < floor; i++) side += random() < 0.5 ? 1 : 2;
+  for (let i = 0; i < floor; i++) side += 1 + Math.floor(random() * (PIPE_SIDES - 1));
   return side % PIPE_SIDES;
 }
 
@@ -53,17 +56,56 @@ function paw(context: Context, x: number, y: number, size: number): void {
 }
 
 /** Texto centralizado, com `width` de comprimento. `turn`: -90 graus = lido de baixo para cima. */
-function text(context: Context, words: string, x: number, y: number, width: number, size: number, turn = 0): void {
+function text(
+  context: Context, words: string, x: number, y: number, width: number, size: number, turn = 0, color = NAVY,
+): void {
   context.save();
   context.translate(x, y);
   context.rotate(turn);
-  context.fillStyle = NAVY;
+  context.fillStyle = color;
   context.font = `italic 900 ${size}px Arial, Helvetica, sans-serif`;
   context.textAlign = 'center';
   context.textBaseline = 'middle';
   // A largura fixa compensa a diferença de fonte entre um PC e outro.
   context.scale(width / context.measureText(words).width, 1);
   context.fillText(words, 0, 0);
+  context.restore();
+}
+
+/** Os dois arcos da Amonca, um verde e um azul, com `width` de comprimento e (x, y) no meio. */
+function arcs(context: Context, x: number, y: number, width: number): void {
+  context.save();
+  context.translate(x, y);
+  context.scale(width / 608, width / 608);
+  context.translate(-354, -120);
+  context.fillStyle = GREEN;
+  context.beginPath();
+  context.moveTo(652, 82);
+  context.bezierCurveTo(560, 30, 330, 30, 180, 75);
+  context.bezierCurveTo(90, 100, 50, 130, 50, 155);
+  context.bezierCurveTo(50, 180, 95, 197, 147, 198);
+  context.bezierCurveTo(110, 170, 115, 140, 170, 115);
+  context.bezierCurveTo(300, 55, 540, 35, 652, 82);
+  context.fill();
+  context.fillStyle = BLUE;
+  context.beginPath();
+  context.moveTo(658, 94);
+  context.bezierCurveTo(590, 50, 440, 45, 300, 80);
+  context.bezierCurveTo(200, 105, 158, 130, 158, 157);
+  context.bezierCurveTo(158, 180, 200, 200, 245, 203);
+  context.bezierCurveTo(215, 175, 215, 150, 262, 128);
+  context.bezierCurveTo(380, 75, 560, 50, 658, 94);
+  context.fill();
+  context.restore();
+}
+
+/** Marca completa: o nome embaixo dos arcos. */
+function amonca(context: Context, x: number, y: number, width: number, turn = 0): void {
+  context.save();
+  context.translate(x, y);
+  context.rotate(turn);
+  arcs(context, 0, 0, width);
+  text(context, 'AMONCA', width * 0.2, width * 0.055, width * 0.66, width * 0.15, 0, BLUE);
   context.restore();
 }
 
@@ -85,6 +127,19 @@ const DRAWINGS: ((context: Context) => void)[] = [
     paw(context, 0, 82, 48);
     text(context, 'LINCE', 0, 118, 44, 15);
     text(context, 'TUBO PVC 100 mm', 0, 28, 62, 7);
+  },
+  // Amonca ao longo do cano
+  (context) => amonca(context, 0, 78, 126, -Math.PI / 2),
+  // Amonca acima das portas, e a especificação ao longo do cano
+  (context) => {
+    amonca(context, 0, 30, 74);
+    text(context, 'ESGOTO PVC 100 mm', 0, 100, 84, 9, -Math.PI / 2, BLUE);
+  },
+  // Arcos grandes, com o nome embaixo
+  (context) => {
+    text(context, 'ESGOTO PVC 100 mm', 0, 28, 64, 7, 0, BLUE);
+    arcs(context, 0, 82, 52);
+    text(context, 'AMONCA', 0, 102, 50, 14, 0, BLUE);
   },
 ];
 
@@ -141,7 +196,7 @@ function wear(context: Context, side: number): void {
   context.restore();
 }
 
-/** Os três lados abertos em uma folha, um ao lado do outro, com fundo transparente. */
+/** Todos os desenhos abertos em uma folha, um ao lado do outro, com fundo transparente. */
 export function drawPrints(width: number, height: number): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = width;

@@ -11,6 +11,7 @@ import { type Project, ResidentMotion } from './ResidentMotion';
 import { ResidentSprites } from './ResidentSprites';
 import { floorY } from './rooms';
 import { SaloonDoors } from './SaloonDoors';
+import { isAsleep } from './snore';
 
 const STEP_MS = STEP_SECONDS * 1000;
 /** Depois de uma travada longa, o jogo perde tempo em vez de tentar recuperar tudo. */
@@ -105,7 +106,7 @@ export class AquariumScene extends Phaser.Scene {
     let nearest: ResidentMotion | null = null;
     for (const motion of this.motions.values()) {
       if (!motion.visible) continue;
-      const lying = motion.clip === 'sleep' || motion.clip === 'sleepSide';
+      const lying = isAsleep(motion.clip);
       const size = CHARACTER_SCALE * motion.screen.scale;
       const [halfWidth, height] = lying ? [20 * size, 32 * size] : [19 * size, 66 * size];
       const inside = Math.abs(at.x - motion.screen.x) < halfWidth
