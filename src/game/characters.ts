@@ -90,3 +90,6 @@ export const CHARACTER_SCALE = (RED_HEIGHT_CM * CM) / MODEL_HEIGHT;
 /** Distância percorrida em um ciclo de caminhada. Com ela o pé não "patina". */
 export const WALK_CYCLE = ((STEP_REACH * 2) / STANCE) * CHARACTER_SCALE;
 export const ORIGIN_Y = GROUND / FRAME_HEIGHT;
+
+/** Contorno do Red selecionado, nos dois modos de desenho. */
+export const SELECTION_COLOR = '#ff2a2a';
