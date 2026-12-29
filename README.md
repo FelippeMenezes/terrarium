@@ -31,7 +31,8 @@ Depois, abra <http://localhost:5173>.
 - **A simulação anda em passos fixos.** São 10 por segundo, seja qual for o FPS, e o desenho suaviza o movimento entre eles. Um PC lento mostra menos quadros, mas segue as mesmas regras.
 - **O sorteio é repetível.** A mesma semente gera sempre a mesma história, o que torna os testes confiáveis.
 - **A luz das salas vem pronta.** Ela é calculada uma vez, por uma ferramenta, e gravada na textura. O jogo não gasta a placa de vídeo com isso.
-- **Há um plano B sem placa de vídeo.** Nesse caso, o jogo troca o 3D por imagens prontas, com as mesmas regras.
+- **Há um plano B sem placa de vídeo.** Nesse caso, o jogo troca o 3D por imagens, com as mesmas regras. Ao abrir, ele fotografa cada Red já vestido, então toda roupa nova funciona nos dois modos.
+- **Camisa e calça são skins.** São 6 corpos com o mesmo molde, então uma imagem de poucos kB veste todos eles. O corpo engorda um pouco sob o pano, para a roupa ter volume, e a cor é aplicada na hora. Só o calçado é um modelo 3D. O jogo baixa apenas o que alguém está usando.
 
 ## Tamanho das coisas
 
@@ -40,6 +41,15 @@ Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `C
 - **Beliche:** caixa de smartphone, de 16 x 8,7 x 2,6 cm; o fundo é a cama de baixo e a tampa, a de cima
 - **Elevador:** cano de PVC de 100 mm
 - **Sala:** 22 cm de altura e 42 cm de largura por módulo
+
+## Criar uma roupa
+
+1. Em `src/sim/wardrobe.ts`, dê um nome à peça, diga onde ela vai (em cima, embaixo ou nos pés) e escolha 3 cores.
+2. Em `src/game/garments.ts`, defina o corte: folga, manga, barra, gola e estampa.
+3. Em `src/labels.ts`, escreva o nome que aparece no painel.
+4. Rode `npm run bake:skins -- nome-da-peca` (calçado: `bake:models`).
+
+Uma estampa ou um detalhe novo é pintado em `tools/bake/paint-skins.js`. Uma peça que não acompanha o corpo, como um vestido ou um chapéu, precisaria de um modelo próprio, como os calçados.
 
 ## Comandos
 
@@ -50,8 +60,9 @@ Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `C
 
 Os comandos abaixo refazem a arte. Só são necessários se você mudar os modelos, e precisam do Chrome e de uma placa de vídeo:
 
-- `npm run bake:models`: modelos 3D dos Reds
-- `npm run bake`: fotos dos Reds, usadas sem placa de vídeo
+- `npm run bake:models`: corpos, cabeças, cabelos e calçados em 3D (aceita nomes, como `-- sneakers`)
+- `npm run bake:skins`: imagens das roupas (aceita nomes, como `-- pants shorts`)
+- `npm run bake`: fotos de reserva, para navegadores sem WebGL nenhum
 - `npm run bake:rooms`: salas 3D e as fotos do cenário, usadas sem placa de vídeo
 
 ## Opções na URL
@@ -65,17 +76,19 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
   - `map.ts`: a régua do jogo e as medidas da grade de andares e casas
   - `layout.ts`: a planta do aquário; funde salas iguais e vizinhas (até 3 módulos), liga as portas e calcula os caminhos
   - `randomPlan.ts`: sorteia o aquário de demonstração
+  - `wardrobe.ts`: corpos e roupas que existem, quem pode vestir e as cores
   - `furniture.ts`: os ambientes que existem, e o tamanho e o lugar de cada móvel
 - `src/game`: desenho e cliques. O mundo 3D (`Scenery3D.ts`) usa WebGL direto; o Phaser 3 cuida da câmera, do mouse e do modo sem placa de vídeo
   - `House3D.ts`: parede da casa
-  - `Tank3D.ts`: moldura, cascalho e o vidro entre os andares
+  - `Tank3D.ts`: moldura, cascalho e o vidro entre os andares (`glass.ts` diz onde ficam as emendas)
   - `Walls3D.ts` e `Elevators3D.ts`: paredes com portas e elevadores
   - `Doors.ts`: quando cada porta abre e fecha
   - `pipeBrand.ts` e `PipePrints.ts`: a marca impressa nos canos
   - `Closets3D.ts` e `SaloonDoors.ts`: o closet e a porta de saloon dele
   - `ResidentMotion.ts`: onde cada Red está e o que faz no quadro atual
   - `Actor.ts` e `ResidentModels.ts`: o Red em 3D (`poses.ts` e `skeleton.ts` são o esqueleto)
-  - `ResidentSprites.ts`: o Red em imagens, para PCs sem placa de vídeo
+  - `garments.ts`: o corte de cada roupa; `skinLayout.ts`: o molde, que diz que ponto da imagem veste que ponto do corpo
+  - `ResidentSprites.ts` e `photoStudio.ts`: o Red em imagens, para PCs sem placa de vídeo, e o estúdio que as fotografa
 - `src/ui`: painel lateral, com React
 - `src/session.ts`: liga as três partes
 - `tools/bake`: ferramentas que geram a arte de `public/`
