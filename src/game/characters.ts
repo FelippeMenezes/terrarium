@@ -78,11 +78,11 @@ export function lieFrame(clip: Clip, t: number): { frame: number; time: number }
 export const RUNG = BUNK.rise / BUNK.rungs;
 
 /** Do meio do corpo até onde o pé toca o chão. */
-export const STEP_REACH = 12;
+export const STEP_REACH = 10.5;
 /** Parte do ciclo em que o pé fica no chão. */
 export const STANCE = 0.6;
 
-/** Altura média dos quatro corpos, em unidades do Red. */
+/** Altura média dos seis corpos, em unidades do Red. */
 const MODEL_HEIGHT = 61;
 /** Quantas vezes o Red é ampliado dentro do aquário, para medir RED_HEIGHT_CM. */
 export const CHARACTER_SCALE = (RED_HEIGHT_CM * CM) / MODEL_HEIGHT;

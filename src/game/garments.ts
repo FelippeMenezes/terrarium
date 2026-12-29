@@ -10,9 +10,9 @@ interface Cloth {
 }
 export interface Top extends Cloth {
   kind: 'top';
-  /** Fim da manga: 0 = ombro, 0,5 = cotovelo, 1 = punho. Regata não tem. */
+  /** Fim da manga: 0 = ombro, 0,5 = cotovelo, 1 = punho. Um dos valores de HEMS. Regata não tem. */
   sleeve: number;
-  /** Até onde desce, abaixo do quadril. */
+  /** Até onde desce, abaixo do quadril. Também de HEMS. */
   hem: number;
   /** Meia largura da gola e quanto o decote desce. */
   neck: [half: number, drop: number];
@@ -23,7 +23,7 @@ export interface Top extends Cloth {
 }
 export interface Bottom extends Cloth {
   kind: 'bottom';
-  /** Fim da perna: 0 = quadril, 0,5 = joelho, 1 = tornozelo. */
+  /** Fim da perna: 0 = quadril, 0,5 = joelho, 1 = tornozelo. Também de HEMS. */
   leg: number;
   print?: 'jeans' | 'cargo';
 }
@@ -34,14 +34,14 @@ export interface Shoes {
 export type Garment = Top | Bottom | Shoes;
 
 export const GARMENTS: Record<ClothesId, Garment> = {
-  'tee-basic': { kind: 'top', fit: 0.55, sleeve: 0.34, hem: 3, neck: [2.9, 2.6] },
-  'tee-vneck': { kind: 'top', fit: 0.3, sleeve: 0.27, hem: 2.4, neck: [2.9, 6], vNeck: true },
-  'tee-oversized': { kind: 'top', fit: 1, sleeve: 0.5, hem: 5.2, neck: [3.1, 2.6], print: 'band' },
-  'tank-basic': { kind: 'top', fit: 0.3, sleeve: 0, hem: 2.6, neck: [3.1, 5], strap: [4.9, 5], print: 'ribs' },
-  'tank-racer': { kind: 'top', fit: 0.22, sleeve: 0, hem: 2.2, neck: [2.7, 4.6], strap: [3.9, 6], print: 'trim' },
-  'tank-jersey': { kind: 'top', fit: 0.9, sleeve: 0, hem: 5, neck: [3, 4.4], strap: [5.2, 5.6], print: 'jersey' },
-  pants: { kind: 'bottom', fit: 0.6, leg: 1.03, print: 'jeans' },
-  shorts: { kind: 'bottom', fit: 1, leg: 0.47, print: 'cargo' },
+  'tee-basic': { kind: 'top', fit: 0.55, sleeve: 0.36, hem: 1.6, neck: [2.7, 1.9] },
+  'tee-vneck': { kind: 'top', fit: 0.35, sleeve: 0.36, hem: -0.8, neck: [2.7, 4.8], vNeck: true },
+  'tee-oversized': { kind: 'top', fit: 1, sleeve: 0.5, hem: 1.6, neck: [2.9, 1.8], print: 'band' },
+  'tank-basic': { kind: 'top', fit: 0.35, sleeve: 0, hem: -0.8, neck: [2.9, 4], strap: [4.8, 5], print: 'ribs' },
+  'tank-racer': { kind: 'top', fit: 0.3, sleeve: 0, hem: -0.8, neck: [2.6, 3.6], strap: [4.1, 6], print: 'trim' },
+  'tank-jersey': { kind: 'top', fit: 0.9, sleeve: 0, hem: 1.6, neck: [2.8, 3.8], strap: [5.1, 5.4], print: 'jersey' },
+  pants: { kind: 'bottom', fit: 0.5, leg: 0.82, print: 'jeans' },
+  shorts: { kind: 'bottom', fit: 0.75, leg: 0.44, print: 'cargo' },
   sneakers: { kind: 'shoes', model: 'sneaker' },
   flats: { kind: 'shoes', model: 'flat' },
   'flip-flops': { kind: 'shoes', model: 'flipFlop' },
@@ -50,4 +50,4 @@ export const GARMENTS: Record<ClothesId, Garment> = {
 /** Roupa de baixo de quem ainda espera a roupa chegar, por gênero. Não faz parte do guarda-roupa. */
 export const underwear = (gender: 'female' | 'male') => `underwear-${gender}` as const;
 /** Altura do cós, acima do quadril. */
-export const WAISTBAND = 2.4;
+export const WAISTBAND = 3;

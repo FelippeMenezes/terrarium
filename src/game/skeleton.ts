@@ -1,7 +1,8 @@
 import type { Personality } from '../sim/types.ts';
 import { CLIPS, isLying, type Clip } from './characters.ts';
 import {
-  add, ANKLE, apply, ARM as ARM_LENGTH, FIGURES, dot, FOOT, legOf, mul, NECK_ABOVE, scale, shoulderOf, solve, sub, type Figure, type FigureId, type Mat3, type Solved, type Vec3,
+  add, ANKLE, apply, ARM as ARM_LENGTH, dot, FIGURES, legOf, mul, NECK, scale, shoulderOf, solve, SPINE, sub, thighOf, unit,
+  type Figure, type FigureId, type Mat3, type Solved, type Vec3,
 } from './poses.ts';
 
 // Liga as poses às malhas. Cada vértice segue um ou dois "ossos"; cada osso é uma matriz
@@ -9,7 +10,7 @@ import {
 
 export const BONES = [
   'hip', 'chest', 'upperArmL', 'upperArmR', 'forearmL', 'forearmR', 'thighL', 'thighR',
-  'shinL', 'shinR', 'footL', 'footR', 'head', 'food',
+  'shinL', 'shinR', 'footL', 'footR', 'handL', 'handR', 'neck', 'head', 'food',
 ] as const;
 export type Bone = (typeof BONES)[number];
 export const boneIndex = (bone: Bone) => BONES.indexOf(bone);
@@ -24,30 +25,27 @@ const IDENTITY: Mat3 = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 /** Juntas de cada lado dentro de Solved.joints. */
 const ARM = [3, 6] as const;
 const LEG = [9, 12] as const;
-const TOE = [15, 16] as const;
-
-const unit = (v: Vec3): Vec3 => scale(v, 1 / (Math.hypot(...v) || 1));
+/** Direção do braço esquerdo em descanso. */
+export const ARM_REST: Vec3 = unit([0.75, -0.66, 0]);
 
 /** Pose de descanso: em pé, braços abertos para baixo. Nela as malhas são geradas. */
 export function restJoints(b: Figure): Vec3[] {
-  const hip: Vec3 = [0, b.hipY, 0];
-  const chest: Vec3 = [0, b.hipY + b.torso - 3, 0];
-  const joints: Vec3[] = [hip, chest, add(chest, [0, NECK_ABOVE, 0.3])];
-  const toes: Vec3[] = [];
+  const chest: Vec3 = [0, b.hipY + SPINE, 0];
+  const joints: Vec3[] = [[0, b.hipY, 0], chest, add(chest, [0, NECK, 0])];
   for (const side of [1, -1]) {
-    const shoulder = add(chest, [side * shoulderOf(b), 2, 0]);
-    const along: Vec3 = [side * 0.75 * ARM_LENGTH, -0.66 * ARM_LENGTH, 0];
+    const [x, y, z] = shoulderOf(b);
+    const shoulder = add(chest, [side * x, y, z]);
+    const along: Vec3 = [side * ARM_REST[0] * ARM_LENGTH, ARM_REST[1] * ARM_LENGTH, 0];
     joints.push(shoulder, add(shoulder, along), add(shoulder, scale(along, 2)));
   }
   for (const side of [1, -1]) {
-    const x = side * b.hip * 0.52;
-    const [top, bottom] = [b.hipY - 1, ANKLE];
-    const half = (top - bottom) / 2;
+    const x = side * thighOf(b)[0];
+    const top = b.hipY + thighOf(b)[1];
+    const half = (top - ANKLE) / 2;
     const knee = Math.sqrt(Math.max(0, (legOf(b) / 2) ** 2 - half ** 2));
-    joints.push([x, top, 0], [x, top - half, knee], [x, bottom, 0]);
-    toes.push([x + side * 0.9, bottom - 1.6, FOOT]);
+    joints.push([x, top, 0], [x, top - half, knee], [x, ANKLE, 0]);
   }
-  return [...joints, ...toes];
+  return joints;
 }
 
 /** Menor giro que leva a direção `a` até a direção `b`. */
@@ -60,6 +58,17 @@ function arc(a: Vec3, b: Vec3): Mat3 {
     [c + x * x * k, x * y * k - z, x * z * k + y],
     [y * x * k + z, c + y * y * k, y * z * k - x],
     [z * x * k - y, z * y * k + x, c + z * z * k],
+  ];
+}
+
+/** Giro em volta de um eixo. */
+function spin([x, y, z]: Vec3, angle: number): Mat3 {
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  const k = 1 - c;
+  return [
+    [c + x * x * k, x * y * k - z * s, x * z * k + y * s],
+    [y * x * k + z * s, c + y * y * k, y * z * k - x * s],
+    [z * x * k - y * s, z * y * k + x * s, c + z * z * k],
   ];
 }
 
@@ -88,16 +97,21 @@ export function toBones(pose: Solved, rest: Vec3[]): Float32Array<ArrayBuffer> {
     set(bone, turn, rest[a]!, joint(a));
     return turn;
   };
+  set('neck', pose.neck, rest[2]!, joint(2));
   (['L', 'R'] as const).forEach((side, i) => {
-    const [arm, leg, toe] = [ARM[i]!, LEG[i]!, TOE[i]!];
+    const [arm, leg] = [ARM[i]!, LEG[i]!];
     const upper = follow(`upperArm${side}`, arm, arm + 1, pose.chest);
-    follow(`forearm${side}`, arm + 1, arm + 2, upper);
-    const thigh = follow(`thigh${side}`, leg, leg + 1, pose.body);
+    const fore = follow(`forearm${side}`, arm + 1, arm + 2, upper);
+    const [palm, forward] = pose.wrists[i]!;
+    const flip = i ? -1 : 1;
+    const wrist = mul(spin([0, 0, 1], -flip * palm), spin([ARM_REST[1] * -flip, ARM_REST[0], 0], -forward * flip));
+    set(`hand${side}`, mul(fore, wrist), rest[arm + 2]!, joint(arm + 2));
+    const thigh = follow(`thigh${side}`, leg, leg + 1, pose.hips);
     follow(`shin${side}`, leg + 1, leg + 2, thigh);
-    follow(`foot${side}`, leg + 2, toe, pose.body);
+    set(`foot${side}`, pose.feet[i]!, rest[leg + 2]!, joint(leg + 2));
   });
   const hands = scale(add(joint(5), joint(8)), 0.5);
-  if (pose.food) set('food', pose.body, [0, 0, 0], hands);
+  if (pose.food) set('food', pose.body, [0, 0, 0], add(hands, apply(pose.body, [0, 1.6, 2.6])));
   else hide('food', hands);
   out.set([pose.eyeOpen, pose.smile, pose.mouthOpen, ...pose.gaze], FACE);
   return out;

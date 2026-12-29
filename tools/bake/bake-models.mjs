@@ -1,364 +1,547 @@
-// Gera os modelos 3D em public/models: residents.bin (corpos, cabeças, cabelos, pés e comida) e um
-// arquivo por calçado, em shoes/. Todos com esqueleto e em duas qualidades. As outras roupas são
-// imagens: ver bake-skins.mjs.
+// Modela os Reds em public/models: residents.bin (corpos, cabeças, cabelos, mãos, pés e comida) e um
+// arquivo por calçado, em shoes/. Tudo com esqueleto e em duas qualidades. As outras roupas são
+// imagens: ver bake-skins.mjs. Roda só no Node, sem navegador.
 // Uso: npm run bake:models                      (tudo)
 //      npm run bake:models -- residents         (só os corpos e as cabeças)
 //      npm run bake:models -- sneakers flats    (só estes calçados)
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { GARMENTS } from '../../src/game/garments.ts';
-import { MATERIALS, POSITION_SCALE, VERTEX_BYTES } from '../../src/game/modelFormat.ts';
-import { FACES, FIGURES, HAIRS, HEAD_ABOVE } from '../../src/game/poses.ts';
-import { boneIndex, restJoints } from '../../src/game/skeleton.ts';
-import { CLOTH_LIFT, LOOSE_MAX, REGIONS, skinHeight, skinPoint, TORSO_CHEST } from '../../src/game/skinLayout.ts';
+import { MATERIALS as M, POSITION_SCALE, VERTEX_BYTES } from '../../src/game/modelFormat.ts';
+import { FACES, FIGURES, HAIRS, HEAD_SCALE, SPINE, unit } from '../../src/game/poses.ts';
+import { ARM_REST, boneIndex, restJoints } from '../../src/game/skeleton.ts';
+import { CUFF, HEMS, LIMB, LOOSE_MAX, REGIONS, skinPoint } from '../../src/game/skinLayout.ts';
 import { CLOTHES_IDS, GENDERS, WARDROBE } from '../../src/sim/wardrobe.ts';
-import { openBrowser, requireGpu } from './browser.mjs';
-import { extractSurface, simplify } from './mesh.js';
+import { ball, blend, box, carve, clamp, lock, mix, openness, ring, sculpt, stick } from './sculpt.mjs';
 
 const output = new URL('../../public/models/', import.meta.url);
-const shader = await readFile(new URL('./shader.glsl', import.meta.url), 'utf8');
+/** As duas qualidades: de perto e de longe. */
+const LEVELS = ['', '-low'];
 /** Triângulos do modelo de longe, em relação ao de perto. */
-const LOW = 0.18;
-/** Partes de shader.glsl. */
-const PART = { HEAD: 0, BODY: 1, HAIR: 2, SHOES: 3, FOOD: 4, TRUNK: 5, LOOSE_TOP: 6, LOOSE_LEGS: 7 };
-/** Ponto da skin que nenhuma roupa cobre: a mão. */
-const NO_CLOTH = skinPoint('arm', false, 0, 2);
-const NO_JOINTS = Array(51).fill(0);
-const ARM_BONES = ['upperArmL', 'upperArmR', 'forearmL', 'forearmR'];
-const LEG_BONES = ['thighL', 'thighR', 'shinL', 'shinR'];
+const LOW = 0.2;
+const both = (triangles) => [triangles, Math.round(triangles * LOW)];
+const smooth = (from, to, v) => { const k = clamp((v - from) / (to - from)); return k * k * (3 - 2 * k); };
+const plus = (a, b) => a.map((v, i) => v + b[i]);
+const between = (a, b, t) => a.map((v, i) => mix(v, b[i], t));
 
-const known = ['residents', ...CLOTHES_IDS.filter((id) => WARDROBE[id].slot === 'shoes')];
-const wanted = process.argv.slice(2);
-for (const name of wanted) if (!known.includes(name)) throw new Error(`Não conheço "${name}". Existem: ${known.join(', ')}`);
-const names = wanted.length ? wanted : known;
+// ---------- Corpo, em anéis ----------
 
-const browser = await openBrowser();
-let page;
-try {
-  page = await browser.newPage();
-  requireGpu(await page.evaluate(prepareSampler, shader));
-  await mkdir(new URL('shoes/', output), { recursive: true });
-  for (const name of names) {
-    const started = Date.now();
-    const parts = name === 'residents' ? await bakeResidents() : await bakeShoes(name);
-    const file = pack(parts);
-    await writeFile(new URL(name === 'residents' ? 'residents.bin' : `shoes/${name}.bin`, output), file);
-    const near = parts.reduce((sum, { high }) => sum + high.indices.length / 3, 0);
-    console.log(`${name}: ${parts.length} peças, ${near} triângulos, ${Math.round(file.length / 1024)} kB, `
-      + `${Math.round((Date.now() - started) / 1000)} s`);
-  }
-} finally {
-  await browser.close();
+/** Anéis de um membro: os espaçados e, perto de cada barra, um grupo que desenha a dobra. */
+function stops(plain, hems, length, far) {
+  const fold = far ? [-0.2, 0.5, CUFF.height] : [-0.35, -0.02, 0.12, 0.45, 1, CUFF.height - 0.45, CUFF.height, CUFF.height + 0.35];
+  const all = [...plain, ...hems.flatMap((hem) => fold.map((up) => hem - up / length))].sort((a, b) => a - b);
+  return all.filter((v, i) => i === 0 || v - all[i - 1] > 0.02 / length);
 }
 
-async function bakeResidents() {
-  const parts = [];
-  for (const [id, figure] of Object.entries(FIGURES)) {
-    const joints = restJoints(figure);
-    const box = { min: [-24, 1.5, -9], max: [24, joints[2][1] + 4, 11], cell: 0.3 };
-    const uniforms = bodyUniforms(id);
-    const trunk = await sample(uniforms, { part: PART.TRUNK }, box);
-    parts.push(await buildPart(`body-${id}`, uniforms, box, [
-      { id: 'SKIN', triangles: 3000, bones: ['hip', 'chest', ...ARM_BONES, ...LEG_BONES] },
-    ], PART.BODY, {
-      limbs: limbsOf(joints, figure), trunk, skin: skinMap(joints, figure, trunk),
-      loose: {
-        torso: await sample(uniforms, { part: PART.LOOSE_TOP }, box),
-        leg: await sample(uniforms, { part: PART.LOOSE_LEGS }, box),
-      },
-    }));
-    parts.push(await buildFeet(`feet-${id}`, id, 'barefoot'));
+/**
+ * Tubo liso: anéis de `sides` pontos. `place(t, turn)` devolve o ponto; `info(t)`, ossos e folga.
+ * A frente e as costas são pedaços diferentes da skin: na lateral, o vértice existe duas vezes.
+ */
+function tube(sides, list, region, place, info, shade) {
+  const points = list.map((t) => Array.from({ length: sides }, (_, i) => place(t, (i / sides) * Math.PI * 2)));
+  const normals = points.map((row, r) => row.map((_, i) => {
+    const across = plus(row[(i + 1) % sides], row[(i + sides - 1) % sides].map((v) => -v));
+    const along = plus(points[Math.min(list.length - 1, r + 1)][i], points[Math.max(0, r - 1)][i].map((v) => -v));
+    const n = unit([across[1] * along[2] - across[2] * along[1], across[2] * along[0] - across[0] * along[2], across[0] * along[1] - across[1] * along[0]]);
+    const middle = row.reduce((sum, p) => plus(sum, p.map((v) => v / sides)), [0, 0, 0]);
+    const outward = plus(row[i], middle.map((v) => -v));
+    return n[0] * outward[0] + n[1] * outward[1] + n[2] * outward[2] < 0 ? n.map((v) => -v) : n;
+  }));
+  const [vertices, indices, ids] = [[], [], new Map()];
+  const vertex = (r, i, back) => {
+    const key = `${r} ${i % sides} ${back}`;
+    if (!ids.has(key)) {
+      ids.set(key, vertices.length);
+      const turn = ((i % sides) / sides) * Math.PI * 2;
+      const around = Math.asin(clamp(Math.cos(turn), -1, 1)) / (Math.PI / 2);
+      const [p, normal] = [points[r][i % sides], normals[r][i % sides]];
+      vertices.push({ p, normal, material: M.SKIN, region, uv: skinPoint(region, back, around, list[r]), light: openness(shade, p, normal, 1.3), ...info(list[r]) });
+    }
+    return ids.get(key);
+  };
+  for (let r = 0; r + 1 < list.length; r++) for (let i = 0; i < sides; i++) {
+    // Os pontos vão de um lado, pela frente, até o outro, e voltam por trás.
+    const back = i >= sides / 2;
+    const corners = [vertex(r, i, back), vertex(r, i + 1, back), vertex(r + 1, i + 1, back), vertex(r + 1, i, back)];
+    const [a, b, c] = corners.map((v) => vertices[v].p);
+    const n = normals[r][i];
+    const [u, w] = [plus(b, a.map((v) => -v)), plus(c, a.map((v) => -v))];
+    const facing = (u[1] * w[2] - u[2] * w[1]) * n[0] + (u[2] * w[0] - u[0] * w[2]) * n[1] + (u[0] * w[1] - u[1] * w[0]) * n[2];
+    const [p, q, s, t] = facing > 0 ? corners : [...corners].reverse();
+    indices.push(p, q, s, p, s, t);
   }
-  for (const [name, face] of Object.entries(FACES)) {
-    for (const gender of GENDERS) {
-      const uniforms = {
-        J: NO_JOINTS, uMale: gender === 'male', uKind: face.kind, uJaw: face.jaw,
-        uHeadScale: face.head, uBrowTilt: face.browTilt,
-      };
-      const box = { min: [-5, -5.5, -5.5], max: [5, 6, 6], cell: 0.12 };
-      parts.push(await buildPart(`head-${name}-${gender}`, uniforms, box, [
-        { id: 'SKIN', as: 'FACE', triangles: 1500, bones: ['head'] },
-        { id: 'EYE', triangles: 160, bones: ['head'] },
-      ], PART.HEAD, { whole: { part: PART.HEAD, only: MATERIALS.SKIN } }));
+  return { vertices, indices };
+}
+
+/** Meia largura, frente e costas do tronco, por altura a partir do quadril. */
+function trunkProfile(b) {
+  const chest = SPINE;
+  return [
+    [-4.4, b.hip * 0.2, b.hip * 0.2, b.hip * 0.25], [-3.9, b.hip * 0.62, b.hip * 0.48, b.hip * 0.56],
+    [-2.6, b.hip * 0.93, b.hip * 0.68, b.hip * 0.82], [-0.6, b.hip, b.hip * 0.7 + b.belly * 0.3, b.hip * 0.84],
+    [2.2, b.hip * 0.95, b.hip * 0.7 + b.belly * 0.8, b.hip * 0.72], [5.6, b.waist, b.waist * 0.74 + b.belly, b.waist * 0.68],
+    [9, mix(b.waist, b.chest, 0.65), b.chest * 0.7 + b.belly * 0.55 + b.bust * 1.1, b.chest * 0.68],
+    [chest - 1, b.chest * 0.98, b.chest * 0.72 + b.belly * 0.2 + b.bust * 1.5, b.chest * 0.72],
+    [chest + 1.4, b.chest, b.chest * 0.64 + b.bust * 0.5, b.chest * 0.68], [chest + 2.9, b.chest * 0.95, b.chest * 0.55, b.chest * 0.6],
+    [chest + 4, b.chest * 0.74, b.chest * 0.45, b.chest * 0.48], [chest + 4.9, mix(b.neck, b.chest, 0.3), mix(b.neck, b.chest, 0.08), mix(b.neck, b.chest, 0.1)],
+    [chest + 5.6, b.neck * 1.04, b.neck * 1.04, b.neck * 1.04],
+  ];
+}
+
+/** Valor suave (Catmull-Rom) de um perfil na altura `y`. */
+function profileAt(profile, y) {
+  const i = clamp(profile.findIndex(([top]) => top >= y) - 1, 0, profile.length - 2);
+  const [a, b] = [profile[i], profile[i + 1]];
+  const [before, after] = [profile[Math.max(0, i - 1)], profile[Math.min(profile.length - 1, i + 2)]];
+  const t = clamp((y - a[0]) / (b[0] - a[0]));
+  return [1, 2, 3].map((k) => {
+    const [m0, m1] = [(b[k] - before[k]) / (b[0] - before[0]), (after[k] - a[k]) / (after[0] - a[0])].map((m) => m * (b[0] - a[0]));
+    const [t2, t3] = [t * t, t * t * t];
+    return (2 * t3 - 3 * t2 + 1) * a[k] + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * b[k] + (t3 - t2) * m1;
+  });
+}
+
+/** O corpo inteiro como uma forma só, para calcular a luz nas dobras. */
+function bodyShape(b, j, profile) {
+  const hip = j[0][1];
+  return (p) => {
+    const y = p[1] - hip;
+    const [half, front, back] = profileAt(profile, clamp(y, -4.4, SPINE + 5.6));
+    const deep = p[2] > 0 ? front : back;
+    const trunk = Math.max((Math.hypot(p[0] / half, p[2] / deep) - 1) * Math.min(half, deep), y - SPINE - 6, -y - 4.4);
+    const x = Math.abs(p[0]);
+    const q = [x, p[1], p[2]];
+    const arm = stick(q, j[3], j[5], b.arm, b.arm * 0.8);
+    const leg = Math.min(stick(q, j[9], j[10], b.leg, b.leg * 0.85), stick(q, j[10], j[11], b.leg * 0.85, b.leg * 0.6));
+    const head = ball(p, [0, j[2][1] + 6.1, 0.6], [4.8, 5.2, 5]);
+    return Math.min(trunk, arm, leg, head);
+  };
+}
+
+function body(b, far) {
+  const j = restJoints(b);
+  const profile = trunkProfile(b);
+  const shade = bodyShape(b, j, profile);
+  const hip = j[0][1];
+  const widest = Math.max(b.hip, b.waist, b.chest);
+
+  // Tronco. `t` é a altura a partir do quadril.
+  const heights = far
+    ? stops([-4.4, -2.6, 2.2, 5.6, 9, 12, 14.5, 16, 17, 18.1], HEMS.torso, -1, true)
+    : stops([-4.4, -4, -3.3, -2.5, 3.6, 4.8, 6.2, 7.6, 9, 10.2, 11.4, 12.6, 13.8, 14.8, 15.6, 16.3, 16.9, 17.5, 18.1], HEMS.torso, -1, false)
+      .filter((y) => y < 3.4 || y > 3.5);
+  const trunk = tube(far ? 10 : 20, heights, 'torso', (y, turn) => {
+    const [half, front, back] = profileAt(profile, y);
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    // Um pouco quadrado: nem caixa, nem cilindro.
+    const r = 1 / (Math.abs(c) ** 2.5 + Math.abs(s) ** 2.5) ** 0.4;
+    // As costas têm um sulco, e a frente do peito é achatada.
+    return [c * r * half, hip + y, s * r * (s > 0 ? front : back)];
+  }, (y) => ({
+    a: boneIndex(y > SPINE + 5.2 ? 'neck' : 'chest'), b: boneIndex(y > SPINE + 5.2 ? 'chest' : 'hip'),
+    weight: y > SPINE + 5.2 ? 0.5 : smooth(0.5, 9.5, y),
+    // O pano largo cai reto do ponto mais largo.
+    loose: y > SPINE + 5 ? 0 : 0.7 + (widest - profileAt(profile, y)[0]) * 0.7 * smooth(SPINE + 2, SPINE - 3, y),
+  }), shade);
+  // Conforme o pescoço sai da gola, a imagem deve encolher com ele.
+  trunk.vertices.forEach((v) => {
+    const y = v.p[1] - hip;
+    if (y > SPINE) v.uv = skinPoint('torso', v.uv[0] > skinPoint('torso', true, -1, 0)[0] - 0.004 && v.normal[2] < 0.35 && v.p[2] <= 0.01, Math.asin(clamp(v.p[0] / b.chest, -1, 1)) / (Math.PI / 2), y);
+  });
+  const neckRest = j[2][1];
+  const neck = tube(far ? 8 : 14, [0, 0.5, 2, 4, 5.4], 'torso', (up, turn) => (
+    [Math.cos(turn) * b.neck, neckRest - 0.3 + up, Math.sin(turn) * b.neck + up * 0.06]
+  ), (up) => ({ a: boneIndex('neck'), b: boneIndex('chest'), weight: smooth(-0.5, 1.5, up), region: undefined, loose: 0 }), shade);
+
+  /** Braço ou perna esquerda, e o espelho. */
+  const limb = (region, joints, list, radius, bones, loose) => [1, -1].map((flip) => {
+    const [from, middle, to] = joints;
+    const along = unit(plus(to, from.map((v) => -v)));
+    const out = [-along[1], along[0], 0];
+    return tube(far ? 8 : 14, list, region, (t, turn) => {
+      const center = t < 0.5 ? between(from, middle, t * 2) : between(middle, to, t * 2 - 1);
+      const [side, front, back] = radius(t);
+      const [c, s] = [Math.cos(turn), Math.sin(turn)];
+      const p = center.map((v, k) => v + out[k] * c * side + (k === 2 ? s * (s > 0 ? front : back) : 0));
+      return [p[0] * flip, p[1], p[2]];
+    }, (t) => ({ ...bones(t, flip > 0 ? 'L' : 'R'), loose: loose(t) }), shade);
+  });
+
+  // Braços: ombro redondo, bíceps, e o antebraço roliço que afina no punho.
+  const armSize = [[-0.13, 0.05], [-0.115, 0.5], [-0.07, 0.86], [0, 1.06], [0.12, 1.1], [0.32, 1.02], [0.47, 0.94], [0.62, 1.06], [0.8, 1], [1.04, 0.86]];
+  const sizeAt = (list, t) => { const i = clamp(list.findIndex(([at]) => at >= t), 1, list.length - 1); return mix(list[i - 1][1], list[i][1], smooth(list[i - 1][0], list[i][0], t)); };
+  const arms = limb('arm', j.slice(3, 6),
+    stops(far ? [-0.13, -0.08, 0.05, 0.62, 0.8, 1.02] : [-0.13, -0.115, -0.09, -0.05, 0, 0.06, 0.13, 0.56, 0.64, 0.72, 0.82, 0.92, 1.04], HEMS.arm, LIMB.arm, far),
+    (t) => { const r = sizeAt(armSize, t) * b.arm; return [r, r * 1.04, r]; },
+    (t, side) => ({ a: boneIndex(`forearm${side}`), b: boneIndex(`upperArm${side}`), weight: smooth(0.4, 0.6, t) }),
+    (t) => 0.9 * smooth(-0.13, 0.05, t) + Math.max(0, t) * 0.9);
+  // Pernas: coxa cheia, joelho, panturrilha para trás e tornozelo fino.
+  const legSize = [[-0.1, 0.8], [0.02, 1.08], [0.2, 1.05], [0.46, 0.8], [0.6, 0.78], [0.75, 0.72], [0.95, 0.62], [1.06, 0.62]];
+  const legs = limb('leg', j.slice(9, 12),
+    stops(far ? [-0.1, 0.05, 0.2, 0.6, 1.05] : [-0.1, -0.04, 0.03, 0.1, 0.18, 0.26, 0.5, 0.56, 0.63, 0.7, 0.88, 0.94, 1.05], HEMS.leg, LIMB.leg, far),
+    (t) => { const r = sizeAt(legSize, t) * b.leg; return [r, r, r * (1.02 + 0.26 * smooth(0.48, 0.64, t) * smooth(0.88, 0.7, t))]; },
+    (t, side) => ({ a: boneIndex(`shin${side}`), b: boneIndex(`thigh${side}`), weight: smooth(0.4, 0.6, t) }),
+    // A calça cai reta: afasta-se da canela, que é mais fina que a coxa.
+    (t) => 0.7 + (1.08 - sizeAt(legSize, Math.max(0.02, t))) * b.leg * 1.5);
+  return [trunk, neck, ...arms, ...legs];
+}
+
+/** Aplica o mesmo a todos os vértices de uma peça esculpida, e a leva para o lugar. */
+const dressed = (mesh, extra, move = (p) => p, turnNormal = (n) => n) => ({
+  indices: mesh.indices,
+  vertices: mesh.vertices.map(({ p, normal, light }) => ({ p: move(p), normal: turnNormal(normal), light, ...extra })),
+});
+/** Espelho para o outro lado do corpo. */
+const mirrored = (mesh, extra) => ({
+  indices: mesh.indices.flatMap((_, i, list) => (i % 3 ? [] : [list[i], list[i + 2], list[i + 1]])),
+  vertices: mesh.vertices.map((v) => ({ ...v, p: [-v.p[0], v.p[1], v.p[2]], normal: [-v.normal[0], v.normal[1], v.normal[2]], ...extra })),
+});
+const solid = (bone, material) => ({ a: boneIndex(bone), b: boneIndex(bone), weight: 1, material });
+
+// ---------- Mãos ----------
+
+/**
+ * Mão grande e macia, meio fechada. Régua própria: x = para fora do braço (a palma olha para -x),
+ * y = do punho para os dedos, z = frente.
+ */
+function handShape(p) {
+  let d = ball(p, [0, 1.9, 0], [1.05, 2.1, 1.75]);
+  d = blend(d, box(p, [0, 2.3, 0.05], [0.8, 1.2, 1.65], 0.7), 0.8);
+  d = blend(d, stick(p, [0, -0.9, 0], [0, 1.2, 0], 0.7, 1.25), 0.9);
+  // Quatro dedos, curvados para a palma. O sulco entre eles vem da emenda curta.
+  let fingers = 1e3;
+  [-1.2, -0.42, 0.38, 1.15].forEach((z, i) => {
+    const long = [0.86, 1, 1.04, 0.94][i];
+    const [knuckle, middle, tip] = [[0.2, 3.1, z], [-0.05, 3.1 + 1.35 * long, z * 1.04], [-1.05, 3.1 + 2.05 * long, z * 0.98]];
+    fingers = Math.min(fingers, blend(stick(p, knuckle, middle, 0.56, 0.52), stick(p, middle, tip, 0.52, 0.47), 0.15));
+  });
+  d = blend(d, fingers, 0.45);
+  const thumb = blend(stick(p, [-0.3, 1, 1.2], [-0.75, 2.2, 2.15], 0.72, 0.6), stick(p, [-0.75, 2.2, 2.15], [-1.15, 3.4, 2.05], 0.6, 0.5), 0.2);
+  return blend(d, thumb, 0.5);
+}
+
+function hands(b, level) {
+  const wrist = restJoints(b)[5];
+  const size = 0.8 + b.arm * 0.13;
+  const out = [-ARM_REST[1], ARM_REST[0], 0];
+  const spread = ([x, y, z]) => [0, 1, 2].map((i) => out[i] * x + ARM_REST[i] * y + (i === 2 ? z : 0));
+  const left = dressed(sculpted('hand')[level], solid('handL', M.SKIN), (p) => plus(wrist, spread(p.map((v) => v * size))), spread);
+  return [left, mirrored(left, solid('handR', M.SKIN))].map((mesh) => fixWinding(mesh));
+}
+
+/** Trocar os eixos pode virar os triângulos do avesso: aqui eles voltam a olhar para fora. */
+function fixWinding(mesh) {
+  const { vertices, indices } = mesh;
+  const fixed = [...indices];
+  for (let i = 0; i < indices.length; i += 3) {
+    const [a, b, c] = [indices[i], indices[i + 1], indices[i + 2]].map((v) => vertices[v]);
+    const [u, w] = [plus(b.p, a.p.map((v) => -v)), plus(c.p, a.p.map((v) => -v))];
+    const n = [0, 1, 2].map((k) => a.normal[k] + b.normal[k] + c.normal[k]);
+    if ((u[1] * w[2] - u[2] * w[1]) * n[0] + (u[2] * w[0] - u[0] * w[2]) * n[1] + (u[0] * w[1] - u[1] * w[0]) * n[2] < 0) {
+      [fixed[i + 1], fixed[i + 2]] = [indices[i + 2], indices[i + 1]];
     }
   }
-  for (const [name, index] of Object.entries(HAIRS)) {
-    // Sem a escala da cabeça: ela é aplicada no jogo, conforme a personalidade.
-    const box = { min: [-18, -24, -21], max: [18, 20, 16], cell: 0.45 };
-    parts.push(await buildPart(`hair-${name}`, { J: NO_JOINTS, uHair: index }, box, [
-      { id: 'HAIR', triangles: name === 'curly' ? 1300 : 1000, bones: ['head'] },
-    ], PART.HAIR));
+  return { vertices, indices: fixed };
+}
+
+// ---------- Pés e calçados ----------
+// Régua própria: x = para fora, y = altura, z = frente, com o tornozelo em x = z = 0.
+
+/** Contorno da sola, visto de cima: calcanhar redondo e a frente larga. */
+const plan = ([x, , z], grow) => {
+  const curve = 0.25 * smooth(-1, 5, z);
+  return blend(Math.hypot(x, z + 1) - 1.75 - grow, Math.hypot(x - curve, (z - 4) * 0.82) - 2.35 - grow, 5);
+};
+const slab = (p, low, high, grow, round) => {
+  const [side, up] = [plan(p, grow) + round, Math.abs(p[1] - (low + high) / 2) - (high - low) / 2 + round];
+  return Math.hypot(Math.max(side, 0), Math.max(up, 0)) + Math.min(Math.max(side, up), 0) - round;
+};
+const footShape = (p, lift = 0) => {
+  const q = [p[0], p[1] - lift, p[2]];
+  let d = ball(q, [0.1, 1.2, 2.2], [1.85, 1.35, 3.6]);
+  d = blend(d, ball(q, [0, 1.3, -1], [1.5, 1.4, 1.6]), 1.2);
+  d = blend(d, stick(q, [0, 1.7, -0.4], [0, 4, 0], 1.5, 0.85), 1.6);
+  [[-1.15, 5.3, 0.78], [-0.1, 5.6, 0.62], [0.75, 5.3, 0.58], [1.45, 4.8, 0.52]].forEach(([x, z, r]) => {
+    d = blend(d, ball(q, [x, r + 0.1, z], [r, r, r * 1.15]), 0.35);
+  });
+  return Math.max(d, -q[1]);
+};
+/** Tênis de cano alto: bico redondo e fofo, língua e colarinho acolchoado. */
+const bootShape = (p) => {
+  let d = ball(p, [0.2, 1.9, 3.9], [2.7, 2.35, 2.95]);
+  d = blend(d, ball(p, [0, 2, -0.7], [2.2, 2.3, 2.4]), 1.6);
+  d = blend(d, stick(p, [0, 2.4, 0.4], [0.1, 2.9, 2.6], 1.9, 1.7), 1.2);
+  d = blend(d, stick(p, [0, 2.6, -0.5], [0, 5.3, -0.15], 2.05, 1.95), 1);
+  // Costura da biqueira
+  d = carve(d, Math.abs(p[2] - 3.9 + p[0] * p[0] * 0.13) - 0.03, 0.22);
+  d = Math.max(d, 0.75 - p[1], p[1] - 5.6);
+  d = Math.min(d, ring(p, [0, 5.4, -0.15], [2, 2], 0.65));
+  return blend(d, box(p, [0, 5.2, 1.75], [1, 1.1, 0.45], 0.4), 0.3);
+};
+/** Lugar da frente da bota nesta altura: é onde o cadarço encosta. */
+function onBoot(x, y) {
+  let z = 8;
+  while (z > 0 && bootShape([x, y, z]) > 0) z -= 0.05;
+  return [x, y, z + 0.12];
+}
+/** Cadarço grosso: quatro voltas e um laço. */
+const laceShape = (() => {
+  const pieces = [];
+  const add = (path, radius) => path.slice(1).forEach((to, i) => pieces.push([path[i], to, radius]));
+  [[4.55, 1.15], [4, 1.3], [3.5, 1.4], [3.05, 1.45]].forEach(([y, half], row) => {
+    const tilt = row % 2 ? 0.14 : -0.14;
+    add([-1, -0.5, 0, 0.5, 1].map((t) => onBoot(t * half, y - 0.35 * t * t + t * tilt)), 0.31);
+  });
+  const knot = onBoot(0, 4.75);
+  for (const s of [-1, 1]) {
+    add([knot, [s * 1.1, 5.35, knot[2] + 0.4], [s * 1.75, 4.9, knot[2] + 0.25], [s * 0.9, 4.65, knot[2] + 0.25], knot], 0.26);
+    add([knot, [s * 0.7, 4.1, knot[2] + 0.7], [s * 1, 3.4, knot[2] + 1.1]], 0.24);
   }
-  parts.push(await buildPart('food', { J: NO_JOINTS }, { min: [-4.5, -3, -3.5], max: [4.5, 6, 6], cell: 0.25 }, [
-    { id: 'BREAD', triangles: 160, bones: ['food'] },
-    { id: 'LEAF', triangles: 60, bones: ['food'] },
-    { id: 'MEAT', triangles: 60, bones: ['food'] },
-  ], PART.FOOD));
+  return (p) => pieces.reduce((d, [from, to, radius]) => Math.min(d, stick(p, from, to, radius)), 1e3);
+})();
+const flatShape = (p) => {
+  const inflated = footShape(p, 0.35) - 0.28;
+  // A boca da sapatilha: aberta em cima do pé, fechada na ponta.
+  const top = p[1] - 1.75 - smooth(3, 4.4, p[2]) * 2 - smooth(-1.2, -2.6, p[2]) * 0.8;
+  const d = Math.max(inflated, top, 0.3 - p[1]);
+  const bow = Math.min(...[-1, 1].map((s) => ball(p, [0.1 + s * 0.6, 2.35, 4.2], [0.6, 0.42, 0.34])), ball(p, [0.1, 2.35, 4.35], [0.3, 0.3, 0.3]));
+  return Math.min(d, bow);
+};
+const strapShape = (p) => Math.min(...[-1, 1].map((s) => blend(
+  stick(p, [s * 2.05, 1.1, 0.8], [s * 1.5, 2.6, 2.6], 0.4, 0.42), stick(p, [s * 1.5, 2.6, 2.6], [-0.35, 2.35, 4.5], 0.42, 0.36), 0.2,
+)));
+
+const FOOT_BOX = { min: [-3.6, -0.6, -4.2], max: [3.8, 7, 8], cell: 0.17 };
+/** Peças de cada calçado: material, forma e triângulos. */
+const SHOES = {
+  barefoot: [[M.SKIN, (p) => footShape(p), 420]],
+  sneaker: [[M.CLOTH, bootShape, 520], [M.SOLE, (p) => Math.min(slab(p, 0, 1.35, 0.22, 0.45), laceShape(p)), 900]],
+  flat: [[M.SKIN, (p) => footShape(p, 0.35), 320], [M.CLOTH, flatShape, 420], [M.SOLE, (p) => slab(p, 0, 0.45, -0.12, 0.18), 100]],
+  flipFlop: [[M.SKIN, (p) => footShape(p, 0.7), 420], [M.CLOTH, strapShape, 220], [M.SOLE, (p) => slab(p, 0, 0.85, 0.1, 0.3), 140]],
+};
+
+/** Uma forma é esculpida uma vez só, e serve a todos os corpos em tamanhos diferentes. */
+const cache = new Map();
+function sculpted(name) {
+  if (!cache.has(name)) {
+    if (name === 'hand') cache.set(name, sculpt(handShape, { min: [-2.6, -2.2, -2.8], max: [2, 6.4, 3.6], cell: 0.14 }, both(520)));
+    else {
+      const layers = SHOES[name];
+      const whole = (p) => Math.min(...layers.map(([, shape]) => shape(p)));
+      cache.set(name, layers.map(([material, shape, triangles]) => [material, sculpt(shape, FOOT_BOX, both(triangles), whole)]));
+    }
+  }
+  return cache.get(name);
+}
+
+function feet(b, model, level) {
+  const [x] = restJoints(b)[11];
+  const size = 0.72 + b.leg * 0.1;
+  return sculpted(model).flatMap(([material, meshes]) => {
+    const left = dressed(meshes[level], solid('footL', material), ([px, py, pz]) => [x + px * size, py * mix(1, size, 0.6), pz * size]);
+    return [left, mirrored(left, solid('footR', material))];
+  });
+}
+
+// ---------- Cabeça e cabelo ----------
+// Régua do rosto (HEAD_SCALE). Olhos, sobrancelhas, boca e cílios são pintados no shader.
+
+function headShape({ jaw }, male) {
+  const wide = 7.5 + jaw * 0.6 + (male ? 0.5 : -0.2);
+  return (p) => {
+    const s = [Math.abs(p[0]), p[1], p[2]];
+    let d = ball(p, [0, 1.8, -0.6], [9.2, 9, 9.2]);
+    // Maxilar e bochechas fofas; queixo pequeno e redondo
+    d = blend(d, ball(p, [0, -4, 1.2], [wide, 6, 7.4]), 4);
+    d = blend(d, ball(s, [4.2, -3.9, 4.6], [3.2, 2.9, 3.3]), 2.6);
+    d = blend(d, ball(p, [0, -8.1, 4.6], [2.8 + jaw * 0.5, 1.9, 2.6]), 2.4);
+    // Nariz de botão, e o rosto que recua de leve na altura dos olhos
+    d = carve(d, ball(s, [3.9, 0.8, 11.4], [2.8, 2.6, 2.6]), 1.6);
+    d = blend(d, ball(p, [0, -2.1, 9.3], [1.4, 1.25, 1.5]), 0.9);
+    // Orelhas grandes, com a concha
+    let ear = ball(s, [9.7, -1.2, -0.8], [1.7, 3, 2.3]);
+    ear = carve(ear, ball(s, [10.9, -1.1, 0.3], [1, 1.8, 1.4]), 0.7);
+    return blend(d, ear, 0.8);
+  };
+}
+
+/** Sobrancelha grossa, em relevo: a personalidade diz a altura e a inclinação. */
+function browShape({ browY, browTilt }) {
+  const at = (x, y) => [x, y, Math.sqrt(Math.max(0, 1 - (x / 9.2) ** 2 - ((y - 1.8) / 9) ** 2)) * 9.2 - 0.45];
+  const path = [[1.7, 0.05], [3.3, 0.5], [4.9, 0.3], [6, -0.45]].map(([x, up]) => at(x, browY + up + browTilt * (x - 3.8) * 0.3));
+  return (p) => {
+    const s = [Math.abs(p[0]), p[1], p[2]];
+    return Math.min(...[0, 1, 2].map((i) => stick(s, path[i], path[i + 1], [0.62, 0.72, 0.62][i], [0.72, 0.62, 0.38][i])));
+  };
+}
+
+/** Ponto sobre a cabeça: `turn` 0 = testa, 0,5 = lado, 1 = nuca; `up` em radianos. */
+const onHead = (turn, up, far = 1) => {
+  const a = turn * Math.PI;
+  return [Math.sin(a) * Math.cos(up) * 9.7 * far, 2 + Math.sin(up) * 9.6 * far, Math.cos(a) * Math.cos(up) * 9.7 * far - 0.6];
+};
+/** Mecha que vai de um ponto a outro pela curva da cabeça e depois cai até `drop`. */
+const sweep = (from, to, far, drop = 0) => {
+  const path = [0, 0.33, 0.66, 1].map((t) => onHead(mix(from[0], to[0], t), mix(from[1], to[1], t), mix(from[2] ?? 1, far, t)));
+  if (drop) { const [x, y, z] = path.at(-1); path.push([x * 0.98, y - drop * 0.55, z * 0.97], [x * 0.86, y - drop, z * 0.86]); }
+  return path;
+};
+
+const HAIR = {
+  /** Curto e repicado: laterais baixas e mechas largas que nascem no redemoinho. */
+  short() {
+    const crown = [0.82, 1.25, 1.02];
+    const locks = [
+      [[-0.2, 0.42], 1.12, 3.4], [[0.02, 0.46], 1.17, 3.5], [[0.22, 0.42], 1.13, 3.3], [[0.4, 0.34], 1.1, 3.3], [[-0.38, 0.32], 1.1, 3.3],
+      [[-0.6, 0.12], 1.09, 3.7], [[0.6, 0.12], 1.09, 3.7], [[-0.82, -0.05], 1.1, 3.7], [[0.82, -0.05], 1.1, 3.7], [[1.02, -0.1], 1.12, 3.8],
+    ].map(([to, far, wide]) => [sweep(crown, to, far), wide]);
+    // Topete e pontas soltas, que levantam a silhueta
+    const tufts = [
+      [[onHead(0.8, 1.2, 1.02), onHead(0.35, 1.25, 1.14), onHead(0.14, 0.85, 1.19), onHead(0.2, 0.52, 1.17)], 3.6],
+      [[onHead(-0.8, 1.2, 1.02), onHead(-0.45, 1.1, 1.13), onHead(-0.3, 0.75, 1.18), onHead(-0.42, 0.46, 1.16)], 3.5],
+      [[onHead(1, 1, 1.02), onHead(0.9, 1.35, 1.14), onHead(0.35, 1.35, 1.26)], 2.8],
+      [[onHead(0.9, 0.9, 1.02), onHead(0.74, 0.7, 1.14), onHead(0.62, 0.3, 1.17)], 3.3],
+      [[onHead(-0.9, 0.9, 1.02), onHead(-0.74, 0.7, 1.14), onHead(-0.62, 0.3, 1.17)], 3.3],
+    ];
+    return { locks: [...locks, ...tufts], line: (turn) => (turn < 0.34 ? 0.5 : turn < 0.5 ? mix(0.5, -0.2, smooth(0.34, 0.42, turn)) : turn < 0.62 ? 0.12 : -0.62) };
+  },
+  /** Comprido: repartido de lado, com mechas que caem pelos ombros. */
+  long() {
+    const part = [-0.3, 1.2, 1.03];
+    const locks = [
+      [sweep(part, [0.3, 0.36], 1.13), 3.7], [sweep(part, [0.12, 0.5], 1.13), 3], [sweep(part, [-0.34, 0.34], 1.13), 3.1],
+      [sweep(part, [0.47, 0.1], 1.12, 17), 3.6], [sweep(part, [-0.47, 0.1], 1.12, 17), 3.6],
+      ...[0.62, 0.78, 0.93, -0.62, -0.78, -0.93].map((turn, i) => [sweep([turn * 0.6, 1.3, 1.03], [turn, 0.05], 1.12, 18 + (i % 3)), 4.4]),
+    ];
+    // Por baixo das mechas, um volume só: sem ele, as pontas virariam garras.
+    const shape = (p, d) => {
+      const fall = blend(ball(p, [0, -5, -5], [9.2, 13, 5.2]), stick([Math.abs(p[0]), p[1], p[2]], [8.6, 0, -2], [7.6, -13, -2.4], 2.2, 1.7), 2);
+      return blend(d, fall, 0.5);
+    };
+    return { locks, shape, line: (turn) => (turn < 0.34 ? 0.5 : turn < 0.44 ? 0 : -0.7) };
+  },
+  /** Preso: mechas puxadas para trás até o coque. */
+  bun() {
+    const knot = [1, 0.85, 1.08];
+    const locks = [
+      ...[-0.3, -0.1, 0.1, 0.3].map((turn) => [[onHead(turn, 0.52, 1.03), onHead(turn * 1.1, 0.95, 1.12), onHead(turn, 1.4, 1.1), onHead(1, 1.1, 1.08)], 3.2]),
+      ...[-0.5, 0.5, -0.72, 0.72, -0.9, 0.9].map((turn) => [[onHead(turn, turn ** 2 < 0.3 ? 0.2 : -0.35, 1.02), onHead(turn * 1.1, 0.35, 1.1), onHead(...knot)], 3.3]),
+    ];
+    const shape = (p, d) => {
+      const c = [0, 12.6, -8.2];
+      const a = Math.atan2(p[0], p[2] - c[2]);
+      const swirl = 0.28 * Math.sin(a * 4 + (p[1] - c[1]) * 0.9);
+      return Math.min(blend(d, ball(p, c, [4.6, 4.2, 4.6]) + swirl, 0.4), ring(p, [0, 9.6, -7], [3, 3], 0.7));
+    };
+    return { locks, shape, line: (turn) => (turn < 0.34 ? 0.58 : turn < 0.46 ? 0.1 : turn < 0.6 ? 0.15 : -0.55) };
+  },
+  /** Cacheado: uma nuvem de cachos redondos. */
+  curly() {
+    const curls = [];
+    for (let i = 0; i < 62; i++) {
+      const up = 1 - ((i + 0.5) / 62) * 1.5;
+      const turn = (((i * 0.381966) % 1) * 2) - 1;
+      const height = Math.asin(up);
+      if (height < (Math.abs(turn) < 0.36 ? 0.62 : Math.abs(turn) < 0.6 ? 0.18 : -0.5)) continue;
+      curls.push([onHead(turn, height, 1.13), 2.7 + ((i * 7) % 5) * 0.16]);
+    }
+    const shape = (p, d) => curls.reduce((sum, [c, r]) => blend(sum, Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) - r, 0.35), d);
+    return { locks: [], shape, line: (turn) => (turn < 0.34 ? 0.55 : turn < 0.6 ? 0.1 : -0.5) };
+  },
+};
+
+function hairShape(name) {
+  const { locks, shape, line } = HAIR[name]();
+  return (p) => {
+    // Base rente à cabeça, até a linha do cabelo
+    const turn = Math.abs(Math.atan2(p[0], p[2] + 0.6)) / Math.PI;
+    const up = Math.atan2(p[1] - 2, Math.hypot(p[0], p[2] + 0.6));
+    let d = Math.max(ball(p, [0, 1.9, -0.7], [9.75, 9.7, 9.75]), (line(turn) - up) * 8);
+    let top = 1e3;
+    for (const [path, wide] of locks) top = blend(top, lock(p, path, wide), 0.12);
+    d = blend(d, top, 0.3);
+    if (shape) d = shape(p, d);
+    // Nada de cabelo por dentro do rosto
+    return Math.max(d, -ball(p, [0, 1.4, 0], [8.3, 8.4, 8.6]));
+  };
+}
+
+const scaled = (mesh) => dressed(mesh, {}, (p) => p.map((v) => v * HEAD_SCALE));
+
+// ---------- Hambúrguer ----------
+
+function burger(level) {
+  const disc = (p, y, half, r, round, wobble = 0) => {
+    const a = Math.atan2(p[0], p[2]);
+    const q = [Math.hypot(p[0], p[2]) - r - wobble * Math.sin(a * 7) + round, Math.abs(p[1] - y - wobble * Math.sin(a * 5) * 0.6) - half + round];
+    return Math.hypot(Math.max(q[0], 0), Math.max(q[1], 0)) + Math.min(Math.max(...q), 0) - round;
+  };
+  const layers = [
+    [M.BREAD, (p) => Math.min(disc(p, -1.7, 0.6, 3.3, 0.5), Math.max(ball(p, [0, 0.7, 0], [3.5, 2.5, 3.5]), 0.7 - p[1])), 220],
+    [M.MEAT, (p) => disc(p, -0.6, 0.55, 3.5, 0.4), 90], [M.LEAF, (p) => disc(p, 0.25, 0.3, 3.7, 0.25, 0.3), 180],
+  ];
+  return layers.map(([material, shape, triangles]) => (
+    dressed(sculpt(shape, { min: [-4.8, -3, -4.8], max: [4.8, 4, 4.8], cell: 0.22 }, both(triangles))[level], solid('food', material))));
+}
+
+// ---------- Montagem ----------
+
+function residents() {
+  const parts = [];
+  const push = (name, meshes) => LEVELS.forEach((suffix, level) => parts.push({ name: name + suffix, meshes: meshes(level) }));
+  for (const [id, b] of Object.entries(FIGURES)) {
+    push(`body-${id}`, (level) => [...body(b, level === 1), ...hands(b, level)]);
+    push(`feet-${id}`, (level) => feet(b, 'barefoot', level));
+  }
+  for (const [name, face] of Object.entries(FACES)) for (const gender of GENDERS) {
+    const meshes = sculpt(headShape(face, gender === 'male'), { min: [-12.5, -12, -12], max: [12.5, 12.5, 13], cell: 0.42 }, both(1100));
+    const brow = browShape(face);
+    const thin = gender === 'female' ? (p) => brow(p) + 0.18 : brow;
+    const brows = sculpt(thin, { min: [-7.6, 0, 3], max: [7.6, 8, 10.5], cell: 0.2 }, [220, 60]);
+    push(`head-${name}-${gender}`, (level) => [
+      dressed(scaled(meshes[level]), solid('head', M.FACE)), dressed(scaled(brows[level]), solid('head', M.HAIR)),
+    ]);
+  }
+  for (const name of Object.keys(HAIRS)) {
+    const meshes = sculpt(hairShape(name), { min: [-16, name === 'long' ? -24 : -12, -16], max: [16, 19, 15], cell: 0.42 }, both(name === 'curly' ? 1700 : 1400));
+    push(`hair-${name}`, (level) => [dressed(scaled(meshes[level]), solid('head', M.HAIR))]);
+  }
+  push('food', burger);
   return parts;
 }
 
 /** O mesmo calçado, na medida de cada corpo em que serve. */
-async function bakeShoes(name) {
+function shoes(name) {
   const { only } = WARDROBE[name];
-  const parts = [];
-  for (const id of Object.keys(FIGURES)) {
-    if (!only || id.startsWith(`${only}-`)) parts.push(await buildFeet(id, id, GARMENTS[name].model));
-  }
-  return parts;
+  return Object.entries(FIGURES).filter(([id]) => !only || id.startsWith(`${only}-`)).flatMap(([id, b]) => (
+    LEVELS.map((suffix, level) => ({ name: id + suffix, meshes: feet(b, GARMENTS[name].model, level) }))));
 }
 
-/** Os pés, com ou sem calçado. O corpo termina no tornozelo. */
-function buildFeet(name, id, model) {
-  const joints = restJoints(FIGURES[id]);
-  const bones = ['footL', 'footR'];
-  const layers = [
-    { id: 'SKIN', triangles: 420, bones }, { id: 'CLOTH', triangles: 320, bones }, { id: 'SOLE', triangles: 110, bones },
-  ].filter((layer) => (model === 'barefoot' ? layer.id === 'SKIN' : model !== 'sneaker' || layer.id !== 'SKIN'));
-  const uniforms = { ...bodyUniforms(id), uShoe: { sneaker: 0, flat: 1, flipFlop: 2, barefoot: 3 }[model] };
-  return buildPart(name, uniforms, { min: [-9, -0.4, -4], max: [9, 6, 10], cell: 0.18 }, layers, PART.SHOES, {
-    limbs: limbsOf(joints, FIGURES[id]), whole: { part: PART.SHOES },
-  });
-}
-
-function bodyUniforms(id) {
-  const f = FIGURES[id];
-  return {
-    J: restJoints(f).flat(), uMale: id.startsWith('male-'), uHeadY: HEAD_ABOVE, uChest: f.chest, uWaist: f.waist,
-    uHip: f.hip, uBelly: f.belly, uBust: f.bust, uArm: f.arm, uLeg: f.leg, uNeck: f.neck,
-  };
-}
-
-/**
- * Lugar de cada ponto do corpo na skin (ver skinLayout.ts). `trunk`: o corpo sem os braços.
- * Devolve uma função que recebe um triângulo e diz a região, a frente ou as costas, e o lugar.
- */
-function skinMap(j, f, trunk) {
-  const [hip, chest] = [j[0][1], j[1][1]];
-  /** Meia largura do tronco em cada altura, medida no próprio modelo. Do peito para cima, é fixa. */
-  const widths = new Map();
-  const widthAt = (y) => {
-    const row = Math.round(Math.min(chest, y) * 4) / 4;
-    if (!widths.has(row)) {
-      let half = 1;
-      for (let x = 1; x < 14; x += 0.1) for (const z of [-1.5, 0, 1.5]) if (trunk.at([x, row, z]) < 0) half = x;
-      widths.set(row, half);
-    }
-    return widths.get(row);
-  };
-  const angle = (v) => Math.asin(Math.min(1, Math.max(-1, v))) / (Math.PI / 2);
-  const armAxis = (p) => {
-    const [from, to] = [j[3], j[5]];
-    const d = to.map((v, i) => v - from[i]);
-    const size = Math.hypot(...d);
-    const v = [Math.abs(p[0]) - from[0], p[1] - from[1]];
-    return { t: (v[0] * d[0] + v[1] * d[1]) / size ** 2, off: (v[0] * -d[1] + v[1] * d[0]) / size };
-  };
-  const place = {
-    torso: (p) => [angle(p[0] / widthAt(p[1])),
-      p[1] < hip ? p[1] - hip : p[1] < chest ? ((p[1] - hip) / (chest - hip)) * TORSO_CHEST : TORSO_CHEST + p[1] - chest],
-    arm: (p) => {
-      const { t, off } = armAxis(p);
-      return [angle(off / (f.arm * (1.05 - 0.45 * Math.max(0, t)))), t];
-    },
-    leg: (p) => {
-      const [top, ankle] = [j[9][1], j[11][1]];
-      const t = (top - p[1]) / (top - ankle);
-      return [angle((Math.abs(p[0]) - j[9][0]) / (f.leg * (1.1 - 0.5 * Math.max(0, t)))), t];
-    },
-  };
-  return {
-    regionOf(p) {
-      const { t, off } = armAxis(p);
-      // O ombro fica com o tronco: a cava de uma regata é desenhada em uma parte só da imagem.
-      if (t > 0.16 && Math.abs(off) < 3.6 && trunk.at(p) > 0.12) return 'arm';
-      return p[1] < hip - 7.8 ? 'leg' : 'torso';
-    },
-    heightOf: (region, p) => skinHeight(region, place[region](p)[1]),
-    /** `normal` do vértice: se ele já passou para o outro lado, a imagem continua além da borda. */
-    point(region, back, p, normal) {
-      const [around, along] = place[region](p);
-      const beyond = (normal[2] < 0) !== back && Math.abs(around) > 0.75;
-      return skinPoint(region, back, beyond ? Math.sign(around) * 2 - around : around, along);
-    },
-  };
-}
-
-/** Linha central e grossura de cada osso na pose de descanso. */
-function limbsOf(j, b) {
-  const up = (p, d) => [p[0], p[1] + d, p[2]];
-  const limbs = {
-    hip: [up(j[0], -4), up(j[0], 3), b.hip], chest: [up(j[1], -2), up(j[2], 0), b.chest],
-  };
-  for (const [side, arm, leg, toe] of [['L', 3, 9, 15], ['R', 6, 12, 16]]) {
-    limbs[`upperArm${side}`] = [j[arm], j[arm + 1], b.arm * 1.3];
-    limbs[`forearm${side}`] = [j[arm + 1], j[arm + 2], b.arm];
-    limbs[`thigh${side}`] = [j[leg], j[leg + 1], b.leg];
-    limbs[`shin${side}`] = [j[leg + 1], j[leg + 2], b.leg];
-    limbs[`foot${side}`] = [j[leg + 2], j[toe], 3];
-  }
-  return limbs;
-}
-
-async function sample(uniforms, { part, only = 0 }, { min, max, cell }) {
-  const size = min.map((v, i) => Math.ceil((max[i] - v) / cell) + 1);
-  const base64 = await page.evaluate(
-    (job) => window.sampleField(job), { uniforms, part, only, origin: min, size, cell },
-  );
-  const bytes = Buffer.from(base64, 'base64');
-  const field = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
-  const [nx, ny, nz] = size;
-  const cellOf = (v, n) => Math.min(n - 2, Math.max(0, Math.floor(v)));
-  /** Distância em um ponto qualquer, a partir das 8 amostras em volta. */
-  const at = (p) => {
-    const g = p.map((v, i) => (v - min[i]) / cell);
-    const [x, y, z] = [cellOf(g[0], nx), cellOf(g[1], ny), cellOf(g[2], nz)];
-    const f = [g[0] - x, g[1] - y, g[2] - z].map((v) => Math.min(1, Math.max(0, v)));
-    let sum = 0;
-    for (let k = 0; k < 8; k++) {
-      const [i, j, l] = [k & 1, (k >> 1) & 1, k >> 2];
-      sum += field[x + i + nx * (y + j + ny * (z + l))]
-        * (i ? f[0] : 1 - f[0]) * (j ? f[1] : 1 - f[1]) * (l ? f[2] : 1 - f[2]);
-    }
-    return sum;
-  };
-  return { field, size, at };
-}
-
-/**
- * `whole`: o que esconde e faz sombra na peça; sem ele, só ela mesma.
- * `limbs` e `trunk` (o corpo sem os braços): ver weigh. `skin` e `loose`: só o corpo tem.
- */
-async function buildPart(name, uniforms, box, layers, part, { limbs = {}, whole, trunk, skin, loose } = {}) {
-  const around = whole && await sample(uniforms, whole, box);
-  const levels = { high: { vertices: [], indices: [] }, low: { vertices: [], indices: [] } };
-  for (const { id, as = id, triangles, bones } of layers) {
-    const own = await sample(uniforms, { part, only: MATERIALS[id] }, box);
-    const surface = extractSurface(own.field, own.size, box.min, box.cell);
-    const hidden = surface.positions.map((p) => around && around.at(p) < -0.4);
-    const seen = surface.triangles.filter((t) => !t.every((v) => hidden[v]));
-    if (!seen.length) throw new Error(`${name}: ${id} saiu vazio`);
-    // A sombra das dobras conta o que estiver mais perto: a própria peça ou o que há em volta.
-    const shade = around ? { at: (p) => Math.min(own.at(p), around.at(p)) } : own;
-    for (const [level, target] of [['high', triangles], ['low', triangles * LOW]]) {
-      const mesh = simplify({ positions: surface.positions, triangles: seen }, target);
-      append(levels[level], mesh, { own, shade, material: MATERIALS[as], bones, limbs, trunk, skin, loose, cell: box.cell });
-    }
-  }
-  return { name, ...levels };
-}
-
-function append(level, { positions, triangles }, { own, shade, material, bones, limbs, trunk, skin, loose, cell }) {
-  /** O que não depende da skin é igual para todos os triângulos em volta do vértice. */
-  const shared = new Map();
-  const vertexOf = (v) => {
-    if (!shared.has(v)) {
-      const p = positions[v];
-      const slope = [0, 1, 2].map((i) => {
-        const [a, b] = [[...p], [...p]];
-        a[i] += cell;
-        b[i] -= cell;
-        return own.at(a) - own.at(b);
-      });
-      const size = Math.hypot(...slope) || 1;
-      const normal = slope.map((s) => s / size);
-      // A folga é do vértice, e não do pedaço da imagem: senão as costuras se abririam.
-      const part = skin?.regionOf(p);
-      const cloth = part ? { region: REGIONS[part], height: skin.heightOf(part, p), loose: looseness(part, p, normal, loose) } : { region: 0, height: 0, loose: 0 };
-      shared.set(v, { p, normal, material, light: material === MATERIALS.FACE ? 0.5 + openness(p, normal, shade) / 2 : openness(p, normal, shade), ...cloth, ...weigh(p, bones, limbs, trunk) });
-    }
-    return shared.get(v);
-  };
-  const ids = new Map();
-  for (const triangle of triangles) {
-    const corners = triangle.map(vertexOf);
-    let [region, back] = [null, false];
-    if (skin) {
-      const middle = [0, 1, 2].map((i) => corners.reduce((sum, { p }) => sum + p[i] / 3, 0));
-      region = skin.regionOf(middle);
-      back = corners.reduce((sum, { normal }) => sum + normal[2], 0) < 0;
-    }
-    triangle.forEach((v, i) => {
-      // Na costura entre duas partes da imagem, o vértice existe uma vez em cada uma.
-      const key = `${v} ${region} ${back}`;
-      if (!ids.has(key)) {
-        ids.set(key, level.vertices.length);
-        const { p, normal } = corners[i];
-        level.vertices.push({
-          ...corners[i],
-          uv: region ? skin.point(region, back, p, normal) : NO_CLOTH,
-        });
-      }
-      level.indices.push(ids.get(key));
-    });
-  }
-}
-
-/** Quanto se anda para fora, a partir da pele, até chegar a um pano largo. */
-function looseness(region, p, normal, { torso, leg }) {
-  if (region === 'arm') return 0.9;
-  const cloth = region === 'leg' ? leg : torso;
-  const way = [normal[0], normal[1] * CLOTH_LIFT, normal[2]];
-  let out = 0;
-  while (out < LOOSE_MAX && cloth.at(p.map((v, i) => v + way[i] * out)) < 0) out += 0.1;
-  return Math.max(0.5, out);
-}
-
-/** Quanto de luz ambiente chega: menor nas dobras e entre as partes do corpo. */
-function openness(p, n, { at }) {
-  let [shade, weight] = [0, 1];
-  for (let i = 1; i <= 5; i++) {
-    const h = i * 1.1;
-    shade += (h - Math.min(h, at(p.map((v, k) => v + n[k] * h)))) * weight;
-    weight *= 0.65;
-  }
-  return Math.min(1, Math.max(0, 1 - shade * 0.13));
-}
-
-/** Os dois ossos mais próximos e o peso do primeiro. */
-function weigh(p, bones, limbs, trunk) {
-  if (bones.length === 1) return { a: boneIndex(bones[0]), b: boneIndex(bones[0]), weight: 1 };
-  // Uma perna ou um braço nunca puxa a malha do outro lado do corpo.
-  const other = p[0] < 0 ? 'L' : 'R';
-  const outside = trunk ? trunk.at(p) : 0;
-  // Abaixo da axila, a lateral do tronco não segue o braço, por mais perto que ele esteja.
-  const flank = trunk && outside < 0.15 ? Math.min(1, Math.max(0, (limbs.upperArmL[0][1] - 2 - p[1]) / 3)) * 4 : 0;
-  // E a mão, encostada na coxa, não segue a perna nem o quadril.
-  const hand = outside > 0.25 && limbs.shinL && p[1] > limbs.shinL[0][1] + 1;
-  const near = bones.filter((bone) => bone.at(-1) !== other && !(hand && /thigh|hip/.test(bone))).map((bone) => {
-    const [from, to, radius] = limbs[bone];
-    const d = to.map((v, i) => v - from[i]);
-    const v = p.map((x, i) => x - from[i]);
-    const t = Math.min(1, Math.max(0, (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2)));
-    return { bone, distance: Math.hypot(...v.map((x, i) => x - d[i] * t)) - radius + (/arm/i.test(bone) ? flank : 0) };
-  }).sort((x, y) => x.distance - y.distance);
-  if (near.length === 1) return { a: boneIndex(near[0].bone), b: boneIndex(near[0].bone), weight: 1 };
-  const gap = Math.min(1, (near[1].distance - near[0].distance) / 2.5);
-  return { a: boneIndex(near[0].bone), b: boneIndex(near[1].bone), weight: 0.5 + gap * 0.5 };
-}
-
-/** Cabeçalho JSON (tamanho em Uint32, múltiplo de 4), depois vértices e índices em sequência. */
 function pack(parts) {
   const header = [];
   const chunks = [];
-  for (const { name, high, low } of parts) {
-    for (const [suffix, { vertices, indices }] of [['', high], ['-low', low]]) {
-      header.push({ name: name + suffix, vertices: vertices.length, indices: indices.length });
-      const data = Buffer.alloc(vertices.length * VERTEX_BYTES + Math.ceil(indices.length / 2) * 4);
-      vertices.forEach(({ p, normal, a, b, weight, light, material, region, height, loose, uv }, i) => {
-        const at = i * VERTEX_BYTES;
-        p.forEach((v, k) => data.writeInt16LE(Math.round(v * POSITION_SCALE), at + k * 2));
-        data.writeUInt8(a, at + 6);
-        data.writeUInt8(b, at + 7);
-        normal.forEach((v, k) => data.writeInt8(Math.round(v * 127), at + 8 + k));
-        data.writeUInt8(Math.round(weight * 255), at + 11);
-        data.writeUInt8(Math.round(light * 255), at + 12);
-        data.writeUInt8(material + region * 16, at + 13);
-        data.writeUInt8(Math.round(height * 255), at + 14);
-        data.writeUInt8(Math.round((loose / LOOSE_MAX) * 255), at + 15);
-        uv.forEach((v, k) => data.writeUInt16LE(Math.round(v * 65535), at + 16 + k * 2));
-      });
-      indices.forEach((v, i) => data.writeUInt16LE(v, vertices.length * VERTEX_BYTES + i * 2));
-      chunks.push(data);
-    }
+  for (const { name, meshes } of parts) {
+    const vertices = meshes.flatMap((mesh) => mesh.vertices);
+    let first = 0;
+    const indices = meshes.flatMap((mesh) => { const own = mesh.indices.map((v) => v + first); first += mesh.vertices.length; return own; });
+    header.push({ name, vertices: vertices.length, indices: indices.length });
+    const data = Buffer.alloc(vertices.length * VERTEX_BYTES + Math.ceil(indices.length / 2) * 4);
+    vertices.forEach(({ p, normal, a, b, weight, light, material, region, loose = 0, uv }, i) => {
+      const at = i * VERTEX_BYTES;
+      // Mão, pescoço e cabeça não vestem nada: apontam para um canto vazio da imagem.
+      const place = region ? uv : skinPoint('arm', false, 0, 2);
+      p.forEach((v, k) => data.writeInt16LE(Math.round(v * POSITION_SCALE), at + k * 2));
+      data.writeUInt8(a, at + 6);
+      data.writeUInt8(b, at + 7);
+      normal.forEach((v, k) => data.writeInt8(Math.round(v * 127), at + 8 + k));
+      data.writeUInt8(Math.round(weight * 255), at + 11);
+      data.writeUInt8(Math.round(light * 255), at + 12);
+      data.writeUInt8(material, at + 13);
+      data.writeUInt8(region ? REGIONS[region] : 0, at + 14);
+      data.writeUInt8(Math.round((Math.min(loose, LOOSE_MAX) / LOOSE_MAX) * 255), at + 15);
+      place.forEach((v, k) => data.writeUInt16LE(Math.round(v * 65535), at + 16 + k * 2));
+    });
+    indices.forEach((v, i) => data.writeUInt16LE(v, vertices.length * VERTEX_BYTES + i * 2));
+    chunks.push(data);
   }
   let json = JSON.stringify(header);
   while (Buffer.byteLength(json) % 4) json += ' ';
@@ -367,54 +550,15 @@ function pack(parts) {
   return Buffer.concat([size, Buffer.from(json), ...chunks]);
 }
 
-/** Roda na página: prepara a placa para amostrar o modelo em uma grade 3D. */
-function prepareSampler(source) {
-  const gl = new OffscreenCanvas(4, 4).getContext('webgl2');
-  if (!gl.getExtension('EXT_color_buffer_float')) throw new Error('A placa não grava em ponto flutuante');
-  const program = gl.createProgram();
-  const vertex = `#version 300 es
-    void main() { gl_Position = vec4(vec2(gl_VertexID & 1, gl_VertexID >> 1) * 4. - 1., 0, 1); }`;
-  for (const [type, text] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, source]]) {
-    const part = gl.createShader(type);
-    gl.shaderSource(part, text);
-    gl.compileShader(part);
-    if (!gl.getShaderParameter(part, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(part));
-    gl.attachShader(program, part);
-  }
-  gl.linkProgram(program);
-  gl.useProgram(program);
-  const at = (name) => gl.getUniformLocation(program, name);
-
-  window.sampleField = ({ uniforms, part, only, origin, size: [nx, ny, nz], cell }) => {
-    for (const [name, value] of Object.entries(uniforms)) {
-      if (name === 'J') gl.uniform3fv(at('J'), value);
-      else if (Array.isArray(value)) gl[`uniform${value.length}f`](at(name), ...value);
-      else if (typeof value === 'boolean' || ['uKind', 'uHair', 'uShoe'].includes(name)) gl.uniform1i(at(name), Number(value));
-      else gl.uniform1f(at(name), value);
-    }
-    gl.uniform1i(at('uPart'), part);
-    gl.uniform1f(at('uOnly'), only);
-    gl.uniform3f(at('uOrigin'), ...origin);
-    gl.uniform1f(at('uCell'), cell);
-    const texture = gl.createTexture();
-    const buffer = gl.createFramebuffer();
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32F, nx, ny);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-    gl.viewport(0, 0, nx, ny);
-    const field = new Float32Array(nx * ny * nz);
-    const slice = new Float32Array(nx * ny * 4);
-    for (let z = 0; z < nz; z++) {
-      gl.uniform1f(at('uSlice'), z);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
-      gl.readPixels(0, 0, nx, ny, gl.RGBA, gl.FLOAT, slice);
-      for (let i = 0; i < nx * ny; i++) field[i + nx * ny * z] = slice[i * 4];
-    }
-    gl.deleteFramebuffer(buffer);
-    gl.deleteTexture(texture);
-    if (gl.getError()) throw new Error('Falha ao amostrar o modelo');
-    return new Uint8Array(field.buffer).toBase64();
-  };
-  return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
+const known = ['residents', ...CLOTHES_IDS.filter((id) => WARDROBE[id].slot === 'shoes')];
+const wanted = process.argv.slice(2);
+for (const name of wanted) if (!known.includes(name)) throw new Error(`Não conheço "${name}". Existem: ${known.join(', ')}`);
+await mkdir(new URL('shoes/', output), { recursive: true });
+for (const name of wanted.length ? wanted : known) {
+  const started = Date.now();
+  const parts = name === 'residents' ? residents() : shoes(name);
+  const file = pack(parts);
+  await writeFile(new URL(name === 'residents' ? 'residents.bin' : `shoes/${name}.bin`, output), file);
+  const triangles = parts.map(({ meshes }) => meshes.reduce((sum, { indices }) => sum + indices.length / 3, 0));
+  console.log(`${name}: ${parts.length} peças, até ${Math.max(...triangles)} triângulos cada, ${Math.round(file.length / 1024)} kB, ${Math.round((Date.now() - started) / 1000)} s`);
 }

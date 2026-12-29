@@ -175,7 +175,7 @@ void boxBed(inout vec2 m, vec3 p) {
   float foam = box(p - vec3(0, 13.5, 0), vec3(b.x - 2.4, 9., b.z - 2.4), 4.);
   add(m, foam + noise(p.xz * .12) * .6, COTTON);
   // Travesseiro: uma bolinha de algodão achatada, onde a cabeça chega
-  vec3 k = p - vec3(0, 23., uBedDepth - uSleeper.x - 39.);
+  vec3 k = p - vec3(0, 23., uBedDepth - uSleeper.x - 34.);
   add(m, smin(ell(k - vec3(-7., 0, 0), vec3(14., 6., 12.5)), ell(k - vec3(7., 0, 0), vec3(14., 6., 12.5)), 5.) + noise(p.xz * .4 + p.y * .4) * .8, COTTON);
   // Coberta: um paninho de limpar tela, estendido embaixo de quem dorme
   float fold = sin(p.z * .22 + p.x * .1) * .5 + sin(p.x * .3 - p.z * .08) * .3;
