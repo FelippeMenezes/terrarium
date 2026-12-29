@@ -1,6 +1,9 @@
 // Formato das folhas de sprites dos Reds. O jogo e a ferramenta que fotografa os
 // modelos 3D (tools/bake) leem este mesmo arquivo. Se mudar algo, rode "npm run bake".
 
+import { BUNK } from '../sim/furniture.ts';
+import { CM, RED_HEIGHT_CM } from '../sim/map.ts';
+
 /** Tamanho de um quadro em unidades do Red. O chão fica em GROUND, contando do topo. */
 export const FRAME_WIDTH = 64;
 export const FRAME_HEIGHT = 78;
@@ -9,7 +12,7 @@ export const SHEET_COLUMNS = 6;
 /** Pixels por unidade nas imagens gravadas. */
 export const BAKED_RESOLUTION = 2;
 
-export type Clip = 'walk' | 'ride' | 'eat' | 'dance' | 'sleep' | 'away' | 'toward' | 'lie';
+export type Clip = 'walk' | 'ride' | 'eat' | 'dance' | 'sleep' | 'away' | 'toward' | 'lie' | 'climb' | 'lieSide' | 'sleepSide';
 const LENGTHS: Record<Clip, number> = {
   walk: 14,
   ride: 6,
@@ -22,6 +25,11 @@ const LENGTHS: Record<Clip, number> = {
   toward: 10,
   /** De em pé, junto à cama, até deitado. De trás para frente, é o levantar. */
   lie: 18,
+  /** Subindo a escada do beliche, de costas. De trás para frente, é a descida. */
+  climb: 10,
+  /** Deitar de ladinho. O começo é igual a `lie`: ver lieFrame. */
+  lieSide: 8,
+  sleepSide: 6,
 };
 
 /** Primeiro quadro e quantidade de quadros de cada animação, em sequência na folha. */
@@ -44,22 +52,41 @@ export function smooth(t: number, from: number, to: number): number {
 
 /** Sobe, com as mãos no colchão, até sentar na beirada. */
 export const lieSeat = (t: number) => smooth(t, 0.2, 0.42);
-/** Puxa as pernas e escorrega para o meio da cama. */
+/** Puxa as pernas e escorrega para dentro da cama. */
 export const lieSwing = (t: number) => smooth(t, 0.56, 0.76);
-/** Tomba para o travesseiro. O modo de imagens gira cada quadro por esta curva. */
+/** Tomba de costas, até o travesseiro. */
 export const lieFall = (t: number) => smooth(t, 0.66, 1);
-/** Giro do corpo deitado, em radianos, e quanto o quadril anda de lado até lá. */
-export const LIE_ROLL = 1.3;
-export const LIE_SHIFT = 11;
-/** Altura média do quadril de quem está sentado. */
-export const LIE_HIP = 9;
+/**
+ * Quanto as fotos de `lie` são tiradas mais para cima: sentado, os pés balançam abaixo do chão
+ * do quadro e sairiam cortados. Quem desenha a foto desconta o mesmo tanto.
+ */
+export const lieLift = (t: number) => 12 * (lieSeat(t) - lieSwing(t));
+
+/** Vira de lado e encolhe as pernas. Só depois de as pernas já estarem na cama. */
+export const lieRoll = (t: number) => smooth(t, 0.7, 1);
+/** Antes deste quadro de `lie`, deitar de costas e de ladinho são iguais. */
+export const SIDE_FROM = CLIPS.lie.length - LENGTHS.lieSide;
+export const isLying = (clip: Clip) => clip === 'lie' || clip === 'lieSide';
+
+/** Quadro da folha para o ponto `t` de deitar. As fotos do começo servem às duas maneiras. */
+export function lieFrame(clip: Clip, t: number): { frame: number; time: number } {
+  const last = CLIPS.lie.length - 1;
+  const index = Math.round(t * last);
+  const side = clip === 'lieSide' && index >= SIDE_FROM;
+  return { frame: side ? CLIPS.lieSide.start + index - SIDE_FROM : CLIPS.lie.start + index, time: index / last };
+}
+
+/** Distância entre os degraus da escada do beliche. Em um ciclo de `climb`, sobem-se dois. */
+export const RUNG = BUNK.rise / BUNK.rungs;
 
 export const STEP_REACH = 8.5;
 /** Parte do ciclo em que o pé fica no chão. */
 export const STANCE = 0.6;
 
-/** Quantas vezes o Red é ampliado dentro do aquário. */
-export const CHARACTER_SCALE = 1.4;
+/** Altura média dos quatro corpos, em unidades do Red. */
+const MODEL_HEIGHT = 61;
+/** Quantas vezes o Red é ampliado dentro do aquário, para medir RED_HEIGHT_CM. */
+export const CHARACTER_SCALE = (RED_HEIGHT_CM * CM) / MODEL_HEIGHT;
 /** Distância percorrida em um ciclo de caminhada. Com ela o pé não "patina". */
 export const WALK_CYCLE = ((STEP_REACH * 2) / STANCE) * CHARACTER_SCALE;
 export const ORIGIN_Y = GROUND / FRAME_HEIGHT;

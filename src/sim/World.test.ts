@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { Layout, readPlan, START_PLAN } from './layout';
-import { DOOR_DEPTH, FLOORS, WALL_WIDTH, WORLD_WIDTH } from './map';
+import { BUNK, CLOSET } from './furniture';
+import { Layout, readPlan } from './layout';
+import { BACK_WALL, DOOR_DEPTH, FLOORS, WALL_WIDTH, WORLD_WIDTH } from './map';
 import type { NewResident } from './types';
 import { MAX_RESIDENTS, NEED_OF, World } from './World';
 
@@ -9,8 +10,6 @@ const someone: NewResident = {
   personality: 'lazy',
   look: { skin: '#fff', hair: '#000', hairStyle: 'short', shirt: '#f00' },
 };
-
-const { rooms: ROOMS } = new Layout(START_PLAN);
 
 function run(world: World, steps: number) {
   for (let i = 0; i < steps; i++) world.step();
@@ -84,7 +83,7 @@ describe('World', () => {
         deepest = Math.max(deepest, depth);
       }
     }
-    expect(deepest).toBeGreaterThan(120);
+    expect(deepest).toBeGreaterThanOrEqual(BUNK.standing);
   });
 
   it('só atravessa as paredes laterais pela porta', () => {
@@ -94,7 +93,7 @@ describe('World', () => {
     for (let i = 0; i < 3000; i++) {
       world.step();
       for (const { x, previousX, floor, depth } of world.residents) {
-        const inWall = ROOMS.some((room) => room.floor === floor
+        const inWall = world.layout.rooms.some((room) => room.floor === floor
           && [room.left, room.left + room.width - WALL_WIDTH].some((from) => x >= from && x <= from + WALL_WIDTH));
         if (!inWall || x === previousX) continue;
         crossings++;
@@ -104,7 +103,7 @@ describe('World', () => {
     expect(crossings).toBeGreaterThan(0);
   });
 
-  it('cada cama tem no máximo um dono, e só se caminha depois de descer dela', () => {
+  it('cada cama e cada closet têm no máximo um dono, e só se caminha depois de descer dela', () => {
     const world = new World(11);
     for (let i = 0; i < MAX_RESIDENTS; i++) world.add(someone);
     let sleepers = 0;
@@ -112,18 +111,60 @@ describe('World', () => {
       world.step();
       const beds = new Set<string>();
       for (const resident of world.residents) {
-        const { x, previousX, floor, previousFloor, inBed, hasBed, targetX, targetFloor } = resident;
-        if (inBed > 0) {
+        const { x, previousX, floor, previousFloor, inBed, climbed, spot, targetX, targetFloor } = resident;
+        if (inBed > 0 || climbed > 0) {
           expect([x, floor]).toEqual([previousX, previousFloor]);
         }
         if (inBed === 1) sleepers++;
-        if (!hasBed) continue;
-        const bed = `${targetFloor}/${targetX}`;
-        expect(beds.has(bed)).toBe(false);
-        beds.add(bed);
+        if (!spot) continue;
+        const place = `${targetFloor}/${targetX}`;
+        expect(beds.has(place)).toBe(false);
+        beds.add(place);
       }
     }
     expect(sleepers).toBeGreaterThan(0);
+  });
+
+  it('na cama de cima, só se deita depois de subir a escada, e só se desce dela de pé', () => {
+    const world = new World(17);
+    for (let i = 0; i < 40; i++) world.add(someone);
+    const slept = { lower: 0, upper: 0 };
+    const positions = new Set<boolean>();
+    for (let i = 0; i < 3000; i++) {
+      world.step();
+      for (const { state, activity, spot, inBed, climbed, previousClimbed, onSide } of world.residents) {
+        // Subindo ou descendo, ninguém está deitado.
+        if (climbed !== previousClimbed) expect(inBed).toBe(0);
+        if (state !== 'doing' || activity !== 'sleep' || !spot || spot === 'closet') continue;
+        expect([inBed, climbed]).toEqual([1, spot === 'upper' ? 1 : 0]);
+        slept[spot]++;
+        positions.add(onSide);
+      }
+    }
+    expect(slept.lower).toBeGreaterThan(0);
+    expect(slept.upper).toBeGreaterThan(0);
+    expect(positions.size).toBe(2);
+  });
+
+  it('entra no closet andando para o fundo, não dorme lá e sai pelo mesmo lugar', () => {
+    const world = new World(19);
+    for (let i = 0; i < 40; i++) world.add(someone);
+    let visits = 0;
+    let exits = 0;
+    for (let i = 0; i < 4000; i++) {
+      world.step();
+      for (const { spot, state, depth, previousDepth, x, previousX, inBed } of world.residents) {
+        if (spot === 'closet' && state === 'doing') {
+          visits++;
+          expect([depth, inBed]).toEqual([CLOSET.inside, 0]);
+        }
+        // Atrás da parede, só se anda em linha reta, para dentro ou para fora.
+        if (previousDepth > BACK_WALL) expect(x).toBe(previousX);
+        if (previousDepth > BACK_WALL && depth <= BACK_WALL) exits++;
+      }
+    }
+    expect(visits).toBeGreaterThan(0);
+    expect(exits).toBeGreaterThan(0);
   });
 
   it('troca de elevador quando um só não chega ao destino', () => {

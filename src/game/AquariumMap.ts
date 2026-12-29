@@ -1,9 +1,11 @@
 import type Phaser from 'phaser';
-import type { Modules } from '../sim/furniture';
+import { hasCloset, type Modules } from '../sim/furniture';
 import type { Elevator, Layout, Room } from '../sim/layout';
 import { gradientTexture } from './house';
+import { BANDS, CLOTH_TINT, CLOTH_TOP, clothLight, COLUMNS, GATHER, HALF_CLOTH } from './curtainCloth';
+import type { Curtains } from './Curtains';
 import {
-  DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLAT_EYE_DISTANCE, FLAT_EYE_Y, FLOOR_HEIGHT, floorY, GRAVEL_HEIGHT,
+  BACK_WALL, DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLAT_EYE_DISTANCE, FLAT_EYE_Y, FLOOR_HEIGHT, floorY, GRAVEL_HEIGHT,
   innerHalf, MAP_HEIGHT, MAP_WIDTH, ROOM_INNER, SHAFT_WIDTH, STRIP_HALF, VIEW_RESOLUTION, WALL_WIDTH,
 } from './rooms';
 import type { Actor } from './Actor';
@@ -29,6 +31,9 @@ interface Piece {
 /** Vão escuro que aparece na parede da sala quando a porta corre. `door`: em Layout.doors. */
 interface Gap { image: Phaser.GameObjects.Image; door: number }
 
+/** Cortina aberta: o vão escuro e as duas metades do pano. Fechada, ela já está na foto da sala. */
+interface Curtain { gap: Phaser.GameObjects.Image; halves: Phaser.GameObjects.Image[]; room: Room }
+
 /** Porta do cano, que se esconde atrás da frente dele. */
 interface PipeDoor { image: Phaser.GameObjects.Image; elevator: Elevator; side: 0 | 1 }
 
@@ -45,13 +50,15 @@ export class AquariumMap {
   private readonly gaps: Gap[] = [];
   private readonly pipeDoors: PipeDoor[] = [];
   private readonly slabs: Piece[] = [];
+  private readonly openCurtains: Curtain[] = [];
 
   constructor(
     private readonly scene: Phaser.Scene, private readonly canvasMode: boolean,
     private readonly layout: Layout, private readonly doors: Doors,
+    private readonly curtains: Curtains,
   ) {
     if (!canvasMode) {
-      this.scenery = new Scenery3D(scene.game.canvas, layout, doors);
+      this.scenery = new Scenery3D(scene.game.canvas, layout, doors, curtains);
       return;
     }
     // A parede é só a cor de fundo da página (#game, em style.css): desenhar uma a cada
@@ -69,7 +76,12 @@ export class AquariumMap {
     for (const pieces of [this.shafts, this.rooms]) {
       for (const piece of pieces) piece.image.setVisible(this.isVisible(piece, visible));
     }
+  }
+
+  /** Portas e cortinas do modo de imagens, depois de se saber quanto estão abertas. */
+  drawOpenings(visible: Phaser.Geom.Rectangle): void {
     this.drawDoors(visible);
+    this.drawCurtains(visible);
   }
 
   /** Só com placa de vídeo. */
@@ -108,6 +120,7 @@ export class AquariumMap {
     const { layout, scene } = this;
     const names = new Set(['gravel', 'shaft-back', 'shaft-front', ...layout.rooms.map(flatName)]);
     await Promise.all([...names].map((name) => this.loadTexture(name)));
+    this.addCurtains();
     for (const room of layout.rooms) {
       this.rooms.push(this.addPiece(room.left, room.floor * FLOOR_HEIGHT, room.width, 0, flatName(room)));
     }
@@ -145,6 +158,63 @@ export class AquariumMap {
     for (let i = 0; i < parts; i++) {
       scene.add.image((i * MAP_WIDTH) / parts, MAP_HEIGHT, 'gravel').setOrigin(0).setDepth(1)
         .setDisplaySize(MAP_WIDTH / parts + OVERLAP, GRAVEL_HEIGHT);
+    }
+  }
+
+  /**
+   * Fecha a cortina na própria foto de cada sala, guardando antes o vão. Assim só as que estão
+   * abertas custam algo por quadro.
+   */
+  private addCurtains(): void {
+    const { scene, layout } = this;
+    const cloth = addClothTexture(scene, 'curtain');
+    // A cortina é vista de frente, no meio da foto: não precisa de perspectiva própria.
+    const scale = flatScale(BACK_WALL);
+    const [half, height] = [HALF_CLOTH * scale, CLOTH_TOP * scale];
+    /** Do alto da sala até a barra da cortina. */
+    const bottom = ROOM_INNER.height - FLAT_EYE_Y * (1 - scale);
+    const done = new Set<string>();
+    for (const room of layout.rooms) {
+      if (!hasCloset(room.activity)) continue;
+      const name = flatName(room);
+      const gapKey = `${name}-gap`;
+      if (!done.has(name)) {
+        done.add(name);
+        const photo = scene.textures.get(name) as Phaser.Textures.CanvasTexture;
+        const [x, y, w, h] = [photo.width / 2 - half, bottom - height, half * 2, height].map(Math.round) as
+          [number, number, number, number];
+        const gap = scene.textures.createCanvas(gapKey, w, h);
+        if (!gap) throw new Error('Não foi possível criar a textura do closet');
+        gap.context.drawImage(photo.canvas, x, y, w, h, 0, 0, w, h);
+        gap.refresh();
+        for (const side of [-1, 1]) {
+          photo.context.setTransform(side, 0, 0, 1, photo.width / 2, bottom - height);
+          photo.context.drawImage(cloth, 0, 0, half, height);
+        }
+        photo.context.resetTransform();
+        photo.refresh();
+      }
+      const center = room.left + room.width / 2;
+      const y = room.floor * FLOOR_HEIGHT + bottom;
+      const gap = scene.add.image(center, y, gapKey).setOrigin(0.5, 1).setDepth(0.5).setVisible(false);
+      const halves = [-1, 1].map((side) => scene.add.image(center + side * half, y, 'curtain')
+        .setOrigin(side < 0 ? 0 : 1, 1).setFlipX(side < 0).setDisplaySize(half, height)
+        // Mesma ordem dos Reds (ResidentSprite): cobre quem está atrás da parede do fundo.
+        .setDepth(10 - BACK_WALL / 100).setVisible(false));
+      this.openCurtains.push({ gap, halves, room });
+    }
+  }
+
+  private drawCurtains(visible: Phaser.Geom.Rectangle): void {
+    const width = HALF_CLOTH * flatScale(BACK_WALL);
+    for (const { gap, halves, room } of this.openCurtains) {
+      const open = this.curtains.openness(room);
+      const shown = open > 0 && this.isVisible({ ...room, top: room.floor * FLOOR_HEIGHT }, visible);
+      gap.setVisible(shown);
+      for (const half of halves) {
+        half.setVisible(shown);
+        if (shown) half.displayWidth = width * (1 - GATHER * open);
+      }
     }
   }
 
@@ -251,6 +321,26 @@ const gapNear = (modules: Modules) => innerHalf(modules) * GAP.near;
 const gapWidth = (modules: Modules) => innerHalf(modules) * (GAP.near - GAP.far);
 
 const flatName = ({ activity, modules }: Pick<Room, 'activity' | 'modules'>) => `${activity}-${modules}-flat`;
+
+/** Metade direita da cortina, com o meio dela à esquerda. */
+function addClothTexture(scene: Phaser.Scene, key: string): HTMLCanvasElement {
+  const texture = scene.textures.createCanvas(key, COLUMNS * 2, Math.ceil(CLOTH_TOP));
+  if (!texture) throw new Error('Não foi possível criar a textura da cortina');
+  const { context, height } = texture;
+  for (let column = 0; column < COLUMNS; column += 0.5) {
+    for (const [from, to, color] of BANDS) {
+      const shade = context.createLinearGradient(0, height - to, 0, height - from);
+      [to, from].forEach((at, i) => {
+        const light = clothLight(column, at);
+        shade.addColorStop(i, `rgb(${color.map((c, k) => c * light * CLOTH_TINT[k]!).join()})`);
+      });
+      context.fillStyle = shade;
+      context.fillRect(column * 2, height - to, 1, to - from);
+    }
+  }
+  texture.refresh();
+  return texture.canvas;
+}
 
 /** Desenhado para a parede direita da sala; `mirrored`, para a esquerda. */
 function addGapTexture(scene: Phaser.Scene, key: string, mirrored: boolean): void {

@@ -9,9 +9,9 @@ export interface View {
   distance: number;
 }
 
-/** Trecho de profundidade que aparece: da moldura do aquário à parede da casa. */
+/** Trecho de profundidade que aparece: da moldura do aquário ao fundo dos closets. */
 const NEAREST = -60;
-const DEEPEST = 290;
+const DEEPEST = 320;
 
 /**
  * Perspectiva: quanto mais fundo o ponto, mais ele se aproxima do centro da tela.

@@ -1,13 +1,13 @@
 import type Phaser from 'phaser';
-import { BEDS } from '../sim/furniture';
+import { BUNK } from '../sim/furniture';
 import type { Resident } from '../sim/types';
-import { lieSeat, lieSwing, WALK_CYCLE, type Clip } from './characters';
+import { lieSeat, lieSwing, RUNG, WALK_CYCLE, type Clip } from './characters';
 
 /** Arredonda as curvas do caminho. Quanto maior, mais macio e mais atrasado. */
 const SMOOTHING = 70;
 
-/** Onde senta: um pouco para dentro da beirada do colchão. */
-const SEAT_DEPTH = BEDS.front + 7;
+/** Onde senta: um pouco para dentro da ponta do colchão. */
+const SEAT_DEPTH = BUNK.front + 7;
 
 const lerp = (from: number, to: number, amount: number) => from + (to - from) * amount;
 
@@ -52,12 +52,15 @@ export class ResidentMotion {
       lerp(resident.previousDepth, resident.depth, progress), delta,
     );
     const seat = lieSeat(inBed);
-    this.depth = lerp(lerp(this.depth, SEAT_DEPTH, seat), BEDS.depth, lieSwing(inBed));
-    this.height = BEDS.height * seat;
+    const climbed = lerp(resident.previousClimbed, resident.climbed, progress);
+    this.depth = lerp(lerp(this.depth, SEAT_DEPTH, seat), BUNK.hip, lieSwing(inBed));
+    // Em cima, sai da frente da escada e vai para o meio da cama.
+    if (climbed > 0) this.x += -resident.bedSide * BUNK.ladder * lieSwing(inBed);
+    this.height = BUNK.rise * climbed + BUNK.height * seat;
     this.screen = project(this.x, this.floor, this.depth, this.height);
     const { x, y } = this.screen;
     this.visible = x > area.left - 60 && x < area.right + 60 && y > area.top && y < area.bottom + 120;
-    if (this.visible) this.pose(progress, inBed, now);
+    if (this.visible) this.pose(progress, inBed, climbed, now);
     // Quando voltar à tela, já aparece no lugar certo.
     else this.smooth = null;
   }
@@ -72,7 +75,7 @@ export class ResidentMotion {
     this.depth = smooth.depth;
   }
 
-  private pose(progress: number, inBed: number, now: number): void {
+  private pose(progress: number, inBed: number, climbed: number, now: number): void {
     const { resident } = this;
     const play = (clip: Clip, cycle: number) => {
       this.clip = clip;
@@ -81,11 +84,14 @@ export class ResidentMotion {
     // O id desencontra os relógios, para não ficarem todos em sincronia.
     const seconds = now / 1000 + resident.id * 0.37;
     if (resident.state === 'doing') {
+      // Só aparece por um instante, enquanto a cortina se fecha.
+      if (resident.spot === 'closet') return play('ride', seconds / 2.4);
       if (resident.activity === 'eat') return play('eat', seconds / 1.6);
-      if (resident.activity === 'sleep') return play('sleep', seconds / 2.8);
+      if (resident.activity === 'sleep') return play(resident.onSide ? 'sleepSide' : 'sleep', seconds / 2.8);
       return play('dance', seconds / 0.9);
     }
-    if (inBed > 0) return play('lie', inBed);
+    if (inBed > 0) return play(resident.onSide ? 'lieSide' : 'lie', inBed);
+    if (climbed > 0) return play('climb', (climbed * BUNK.rise) / (RUNG * 2));
     if (resident.floor !== resident.previousFloor) return play('ride', seconds / 2.4);
 
     // Andar segue a DISTÂNCIA, e não o relógio: assim o pé não patina.

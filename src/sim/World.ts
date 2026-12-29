@@ -1,8 +1,9 @@
 import { chooseActivity } from './chooseActivity';
-import { DORMITORY } from './furniture';
-import { FLOOR_COST, Layout, type Room, START_PLAN } from './layout';
+import { ladderSide, type Spot, spotsOf } from './furniture';
+import { FLOOR_COST, Layout, type Room } from './layout';
 import { DOOR_DEPTH } from './map';
 import { createRandom } from './random';
+import { randomPlan } from './randomPlan';
 import type { Activity, Needs, NewResident, Resident } from './types';
 
 export const MAX_RESIDENTS = 200;
@@ -15,12 +16,14 @@ const WALK_SPEED = 60; // unidades por segundo
 const ELEVATOR_SPEED = 0.9; // andares por segundo
 
 /** Sem cama livre, dorme-se nos tapetes, em frente a elas. */
-const RUG = { from: 96, to: 112 };
+const RUG = { from: 34, to: 38 };
 /** A travessia das salas acontece até esta profundidade, antes dos móveis. */
 const LANES = { from: 14, to: 80 };
 
-/** Segundos entre estar de pé no chão e deitado na cama. */
-const CLIMB_SECONDS = 3;
+/** Segundos entre estar de pé, junto à cama, e deitado. */
+const LIE_SECONDS = 3;
+/** Segundos para subir ou descer a escada do beliche. */
+const LADDER_SECONDS = 4;
 
 /** Necessidade que cada atividade recupera. */
 export const NEED_OF: Record<Activity, keyof Needs> = {
@@ -51,7 +54,8 @@ export class World {
   private readonly random: () => number;
   private nextId = 1;
 
-  constructor(seed: number, readonly layout = new Layout(START_PLAN)) {
+  /** Sem `layout`, sorteia um aquário a partir da mesma semente. */
+  constructor(seed: number, readonly layout = new Layout(randomPlan(createRandom(seed)))) {
     this.random = createRandom(seed);
   }
 
@@ -76,8 +80,12 @@ export class World {
       previousDepth: depth,
       walked: 0,
       previousWalked: 0,
-      hasBed: false,
+      spot: null,
       leavingBed: false,
+      bedSide: 1,
+      onSide: false,
+      climbed: 0,
+      previousClimbed: 0,
       inBed: 0,
       previousInBed: 0,
       activity: 'party',
@@ -106,6 +114,7 @@ export class World {
       resident.previousFloor = resident.floor;
       resident.previousDepth = resident.depth;
       resident.previousWalked = resident.walked;
+      resident.previousClimbed = resident.climbed;
       resident.previousInBed = resident.inBed;
       this.updateNeeds(resident);
       if (resident.state === 'moving') this.move(resident);
@@ -121,10 +130,13 @@ export class World {
   }
 
   private move(resident: Resident): void {
-    const climb = STEP_SECONDS / CLIMB_SECONDS;
+    const lie = STEP_SECONDS / LIE_SECONDS;
+    const climb = STEP_SECONDS / LADDER_SECONDS;
     if (resident.leavingBed) {
-      resident.inBed = approach(resident.inBed, 0, climb);
-      resident.leavingBed = resident.inBed > 0;
+      // Primeiro senta e fica de pé; depois, se dormiu em cima, desce a escada.
+      if (resident.inBed > 0) resident.inBed = approach(resident.inBed, 0, lie);
+      else resident.climbed = approach(resident.climbed, 0, climb);
+      resident.leavingBed = resident.inBed > 0 || resident.climbed > 0;
       return;
     }
     const { route } = resident;
@@ -138,8 +150,17 @@ export class World {
 
     this.walk(resident, resident.targetX, resident.targetDepth);
     if (resident.x === resident.targetX && resident.depth === resident.targetDepth) {
-      if (resident.hasBed && resident.inBed < 1) {
-        resident.inBed = approach(resident.inBed, 1, climb);
+      const { spot } = resident;
+      const inBunk = spot === 'lower' || spot === 'upper';
+      if (inBunk) resident.bedSide = this.sideAt(resident);
+      if (spot === 'upper' && resident.climbed < 1) {
+        resident.climbed = approach(resident.climbed, 1, climb);
+        return;
+      }
+      // Quem dorme no tapete já aparece deitado, e também sorteia.
+      if (resident.inBed === 0) resident.onSide = this.random() < 0.5;
+      if (inBunk && resident.inBed < 1) {
+        resident.inBed = approach(resident.inBed, 1, lie);
         return;
       }
       resident.state = 'doing';
@@ -175,8 +196,11 @@ export class World {
   }
 
   private perform(resident: Resident): void {
-    const need = NEED_OF[resident.activity];
-    resident.needs[need] = clamp(resident.needs[need] + RECOVERY_PER_SECOND * STEP_SECONDS);
+    // No closet ninguém dorme: por enquanto, estar lá não recupera nada.
+    if (resident.spot !== 'closet') {
+      const need = NEED_OF[resident.activity];
+      resident.needs[need] = clamp(resident.needs[need] + RECOVERY_PER_SECOND * STEP_SECONDS);
+    }
     resident.remaining -= STEP_SECONDS;
     if (resident.remaining <= 0) this.startNextActivity(resident);
   }
@@ -188,17 +212,17 @@ export class World {
     }
     resident.activity = chooseActivity(resident, { crowd, random: this.random });
     const room = this.pickRoom(resident);
-    // Se a planta não tem a sala que ele queria, faz o que a mais próxima oferece.
+    // Se a planta não tem a sala que ele queria, faz o que uma das mais próximas oferece.
     resident.activity = room.activity;
     resident.leavingBed = resident.inBed > 0;
-    const bed = room.activity === 'sleep' ? this.freeBed(room, resident) : null;
-    resident.hasBed = bed !== null;
-    resident.targetX = bed ?? this.randomX(room);
+    const spot = room.activity === 'sleep' ? this.freeSpot(room, resident) : null;
+    resident.spot = spot && spot.kind;
+    resident.targetX = spot ? spot.x : this.randomX(room);
     resident.targetFloor = room.floor;
     const [nearest, deepest] = this.layout.depthRange(resident.targetX, room.floor);
     const [from, to] = room.activity === 'sleep'
       ? [RUG.from, RUG.to] : [Math.max(LANES.from, nearest), deepest];
-    resident.targetDepth = bed === null ? from + this.random() * (to - from) : deepest;
+    resident.targetDepth = spot === null ? from + this.random() * (to - from) : deepest;
     resident.lane = LANES.from + this.random() * (LANES.to - LANES.from);
     resident.onLane = false;
     resident.route = this.layout.route(resident, { x: resident.targetX, floor: room.floor }) ?? [];
@@ -213,16 +237,22 @@ export class World {
       .filter((room) => layout.reachable({ x, floor }, { x: room.left, floor: room.floor }))
       .sort((a, b) => distance(a) - distance(b));
     const wanted = reachable.filter((room) => room.activity === activity);
-    const nearby = wanted.length ? wanted.slice(0, NEARBY_ROOMS) : reachable.slice(0, 1);
+    const nearby = (wanted.length ? wanted : reachable).slice(0, NEARBY_ROOMS);
     return nearby[Math.floor(this.random() * nearby.length)]!;
   }
 
-  /** Posição de uma cama que ninguém ocupa nem reservou, ou null se não houver. */
-  private freeBed(room: Room, sleeper: Resident): number | null {
-    const free = DORMITORY[room.modules].beds.map((x) => room.left + room.width / 2 + x).filter((x) =>
-      !this.residents.some((other) => other !== sleeper && other.hasBed
+  /** Um lugar que ninguém ocupa nem reservou, ou null se não houver. O `x` já é o do mapa. */
+  private freeSpot(room: Room, resident: Resident): Spot | null {
+    const middle = room.left + room.width / 2;
+    const free = spotsOf(room.modules).map(({ kind, x }) => ({ kind, x: middle + x })).filter(({ x }) =>
+      !this.residents.some((other) => other !== resident && other.spot
         && other.targetFloor === room.floor && other.targetX === x));
     return free[Math.floor(this.random() * free.length)] ?? null;
+  }
+
+  private sideAt({ x, floor }: Resident): 1 | -1 {
+    const { left, width } = this.layout.roomAt(x, floor)!;
+    return ladderSide(x - left - width / 2);
   }
 
   private randomX(room: Room): number {

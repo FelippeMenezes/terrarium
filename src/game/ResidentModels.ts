@@ -131,8 +131,6 @@ const FRAGMENT = `
       if (uKind == 0 && y < 1. && abs(fract(y / 6.) - .5) < .17) base = vec3(1.38);
       if (uKind == 2 && vLocal.z > 0. && abs(y + 5.) < 1.6) base = vec3(1.38);
       if (uKind == 3 && abs(abs(vLocal.x) - 5.) < 1.1) { dye = false; base = vec3(.2, .13, .1); }
-    } else if (is(${M.BLANKET}.)) {
-      color = uShirt; base = vec3(vLocal.x < 0. ? 1.32 : 1.);
     } else {
       dye = false;
       if (is(${M.PANTS}.)) base = vLocal.y > uHipY + 1.6 ? vec3(.13, .07, .04)
@@ -141,8 +139,7 @@ const FRAGMENT = `
       else if (is(${M.SOLE}.)) base = vec3(.8, .77, .7);
       else if (is(${M.BREAD}.)) { gloss = .3; base = vec3(.78, .42, .13); }
       else if (is(${M.LEAF}.)) base = vec3(.2, .55, .08);
-      else if (is(${M.MEAT}.)) base = vec3(.22, .08, .04);
-      else base = vec3(.88, .9, .96);
+      else base = vec3(.22, .08, .04);
     }
 
     // A luz da sala, mais uma luz suave de quem olha pelo vidro, para o rosto se ler bem.
@@ -248,9 +245,8 @@ export class ResidentModels {
     const level = far ? '-low' : '';
     gl.uniform3f(uniforms.uPartScale!, 1, 1, 1);
     this.drawPart(`head-${personality}${level}`);
-    if (isShown(pose, 'chest')) this.drawPart(`body-${personality}${level}`);
+    this.drawPart(`body-${personality}${level}`);
     if (isShown(pose, 'food')) this.drawPart(`food${level}`);
-    if (isShown(pose, 'blanket')) this.drawPart(`bed${level}`);
     gl.uniform3f(uniforms.uPartScale!, ...body.head);
     this.drawPart(`hair-${look.hairStyle}${level}`);
   }

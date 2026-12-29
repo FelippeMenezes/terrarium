@@ -1,6 +1,7 @@
-import { type Modules, type Obstacle, obstaclesOf } from './furniture.ts';
+import { CLOSET, hasCloset, type Modules, type Obstacle, obstaclesOf } from './furniture.ts';
 import {
-  CELL_WIDTH, CELLS, DOOR_DEPTH, FLOORS, FREE_DEPTH, MODULE_CELLS, MODULE_WIDTH, SHAFT_WIDTH, WALL_WIDTH,
+  CELL_WIDTH, CELLS, DOOR_DEPTH, FLOORS, FREE_DEPTH, MODULE_CELLS, MODULE_WIDTH, SHAFT_WIDTH,
+  UNFURNISHED_DEPTH, WALL_WIDTH,
 } from './map.ts';
 import type { Activity, Stop } from './types.ts';
 
@@ -96,11 +97,13 @@ export class Layout {
     if (!room) return [DOOR_DEPTH, DOOR_DEPTH];
     const inside = x - room.left;
     const slack = Math.max(0, Math.min(inside, room.width - inside) - EDGE);
-    let deepest = Math.min(FREE_DEPTH[room.activity], DOOR_DEPTH + slack);
+    let deepest = Math.min(FREE_DEPTH[room.activity] ?? UNFURNISHED_DEPTH, DOOR_DEPTH + slack);
     for (const { x: center, halfWidth, freeDepth } of this.obstacles.get(room)!) {
       const away = Math.max(0, Math.abs(inside - room.width / 2 - center) - halfWidth);
       deepest = Math.min(deepest, freeDepth + away);
     }
+    // Na linha do closet, o caminho segue parede adentro.
+    if (hasCloset(room.activity) && Math.abs(inside - room.width / 2) < 1) deepest = CLOSET.inside;
     return [Math.max(0, DOOR_DEPTH - slack), deepest];
   }
 
@@ -247,7 +250,3 @@ export function readPlan(floors: string[]): Placement[] {
     });
   });
 }
-
-/** Aquário de demonstração, até existirem as regras de construção. Repete-se de 5 em 5 andares. */
-const PATTERN = ['ppp|sse|eps', 'eep|spp|sss', 'sep|eee|pps', 'ssp|pes|eep', 'eee|sps|ppe'];
-export const START_PLAN = readPlan(Array.from({ length: FLOORS }, (_, floor) => PATTERN[floor % PATTERN.length]!));

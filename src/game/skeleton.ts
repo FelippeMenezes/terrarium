@@ -1,5 +1,5 @@
 import type { Personality } from '../sim/types.ts';
-import { CLIPS, type Clip } from './characters.ts';
+import { CLIPS, isLying, type Clip } from './characters.ts';
 import {
   add, apply, BODIES, dot, mul, scale, solve, sub, type Mat3, type Solved, type Vec3,
 } from './poses.ts';
@@ -9,7 +9,7 @@ import {
 
 export const BONES = [
   'hip', 'chest', 'upperArmL', 'upperArmR', 'forearmL', 'forearmR', 'thighL', 'thighR',
-  'shinL', 'shinR', 'footL', 'footR', 'head', 'food', 'blanket', 'pillow',
+  'shinL', 'shinR', 'footL', 'footR', 'head', 'food',
 ] as const;
 export type Bone = (typeof BONES)[number];
 export const boneIndex = (bone: Bone) => BONES.indexOf(bone);
@@ -78,36 +78,28 @@ export function toBones(pose: Solved, rest: Vec3[]): Float32Array {
   const joint = (i: number) => pose.joints[i]!;
 
   set('head', pose.head, [0, 0, 0], pose.uHeadPos);
-  if (pose.sleep) {
-    // Sob o cobertor não há corpo: ele encolhe até sumir, e o cobertor cresce no lugar.
-    for (const bone of BONES.slice(0, 12)) hide(bone, [8, 6, 0]);
-    hide('food', [8, 6, 0]);
-    set('blanket', IDENTITY, [0, 0, 0], [0, 0, 0], [1, 1 + pose.uBreath * 0.07, 1]);
-    set('pillow', IDENTITY, [0, 0, 0], [0, 0, 0]);
-  } else {
-    hide('blanket', [8, 3, 0]);
-    hide('pillow', [-18, 0, 0]);
-    set('hip', pose.body, rest[0]!, joint(0));
-    set('chest', pose.body, rest[1]!, joint(1));
-    // Cada parte do membro continua o giro da anterior, para não torcer.
-    const follow = (bone: Bone, a: number, b: number, base: Mat3): Mat3 => {
-      const before = apply(base, unit(sub(rest[b]!, rest[a]!)));
-      const turn = mul(arc(before, unit(sub(joint(b), joint(a)))), base);
-      set(bone, turn, rest[a]!, joint(a));
-      return turn;
-    };
-    (['L', 'R'] as const).forEach((side, i) => {
-      const [arm, leg, toe] = [ARM[i]!, LEG[i]!, TOE[i]!];
-      const upper = follow(`upperArm${side}`, arm, arm + 1, pose.body);
-      follow(`forearm${side}`, arm + 1, arm + 2, upper);
-      const thigh = follow(`thigh${side}`, leg, leg + 1, pose.body);
-      follow(`shin${side}`, leg + 1, leg + 2, thigh);
-      follow(`foot${side}`, leg + 2, toe, pose.body);
-    });
-    const hands = scale(add(joint(5), joint(8)), 0.5);
-    if (pose.food) set('food', pose.body, [0, 0, 0], hands);
-    else hide('food', hands);
-  }
+  // A respiração estufa o tronco para a frente.
+  const swell: Vec3 = [1, 1, 1 + pose.uBreath * 0.05];
+  set('hip', pose.body, rest[0]!, joint(0), swell);
+  set('chest', pose.body, rest[1]!, joint(1), swell);
+  // Cada parte do membro continua o giro da anterior, para não torcer.
+  const follow = (bone: Bone, a: number, b: number, base: Mat3): Mat3 => {
+    const before = apply(base, unit(sub(rest[b]!, rest[a]!)));
+    const turn = mul(arc(before, unit(sub(joint(b), joint(a)))), base);
+    set(bone, turn, rest[a]!, joint(a));
+    return turn;
+  };
+  (['L', 'R'] as const).forEach((side, i) => {
+    const [arm, leg, toe] = [ARM[i]!, LEG[i]!, TOE[i]!];
+    const upper = follow(`upperArm${side}`, arm, arm + 1, pose.body);
+    follow(`forearm${side}`, arm + 1, arm + 2, upper);
+    const thigh = follow(`thigh${side}`, leg, leg + 1, pose.body);
+    follow(`shin${side}`, leg + 1, leg + 2, thigh);
+    follow(`foot${side}`, leg + 2, toe, pose.body);
+  });
+  const hands = scale(add(joint(5), joint(8)), 0.5);
+  if (pose.food) set('food', pose.body, [0, 0, 0], hands);
+  else hide('food', hands);
   out.set([pose.uEyeOpen, pose.uSmile, pose.uMouthOpen, ...pose.uGaze], FACE);
   return out;
 }
@@ -128,10 +120,10 @@ function samplesOf(personality: Personality, clip: ModelClip): Float32Array[] {
   if (!table) {
     const rest = restJoints(personality);
     // Deitar tem começo e fim; as outras animações se repetem.
-    const end = clip === 'lie' ? (CLIPS.lie.length - 1) / CLIPS.lie.length : 1;
-    const steps = clip === 'lie' ? SAMPLES - 1 : SAMPLES;
+    const end = isLying(clip) ? (CLIPS.lie.length - 1) / CLIPS.lie.length : 1;
+    const steps = isLying(clip) ? SAMPLES - 1 : SAMPLES;
     table = Array.from({ length: SAMPLES }, (_, i) => (
-      toBones(solve(clip, (i / steps) * end, personality, 'short', clip === 'walk' ? 0 : undefined), rest)
+      toBones(solve(clip, (i / steps) * end, personality, 'short', clip === 'walk' || clip === 'climb' ? 0 : undefined), rest)
     ));
     tables.set(key, table);
   }
@@ -147,9 +139,9 @@ export function samplePose(
   out: Float32Array, personality: Personality, clip: ModelClip, cycle: number,
 ): void {
   const table = samplesOf(personality, clip);
-  const position = clip === 'lie' ? cycle * (SAMPLES - 1) : (cycle % 1) * SAMPLES;
+  const position = isLying(clip) ? cycle * (SAMPLES - 1) : (cycle % 1) * SAMPLES;
   const index = Math.min(SAMPLES - 1, Math.floor(position));
-  const next = clip === 'lie' ? Math.min(SAMPLES - 1, index + 1) : (index + 1) % SAMPLES;
+  const next = isLying(clip) ? Math.min(SAMPLES - 1, index + 1) : (index + 1) % SAMPLES;
   mix(out, table[index]!, table[next]!, position - index);
 }
 

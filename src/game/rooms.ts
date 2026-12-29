@@ -1,10 +1,10 @@
 import type { Modules } from '../sim/furniture.ts';
-import { AISLE, DOOR_DEPTH, FLOORS, MODULE_WIDTH, SHAFT_WIDTH, WALL_WIDTH, WORLD_WIDTH } from '../sim/map.ts';
+import { AISLE, BACK_WALL, DOOR_DEPTH, FLOORS, MODULE_WIDTH, SHAFT_WIDTH, WALL_WIDTH, WORLD_WIDTH } from '../sim/map.ts';
 
 // Medidas do cenário. O jogo e a ferramenta que fotografa as peças (tools/bake)
 // leem este mesmo arquivo. Se mudar algo, rode "npm run bake:rooms".
 
-export { AISLE, DOOR_DEPTH, SHAFT_WIDTH, WALL_WIDTH };
+export { AISLE, BACK_WALL, DOOR_DEPTH, SHAFT_WIDTH, WALL_WIDTH };
 /** Altura livre da sala e grossura da laje entre os andares, onde fica o vidro. */
 const ROOM_HEIGHT = 190;
 export const SLAB_HEIGHT = 40;
@@ -24,16 +24,16 @@ export const STRIP_HALF = 28;
 /** Altura do chão de cada andar, aceitando andar fracionado (no elevador). */
 export const floorY = (floor: number) => (floor + 1) * FLOOR_HEIGHT - SLAB_HEIGHT;
 
-/** Interior das salas. */
-export const ROOM_INNER = { height: ROOM_HEIGHT, depth: 150 + AISLE };
 /** Do meio da sala até o lado de dentro da parede. */
 export const innerHalf = (modules: Modules) => (modules * MODULE_WIDTH) / 2 - WALL_WIDTH;
 /** Quanto a borda do piso avança à frente do corredor. */
 export const FLOOR_LIP = 14;
+/** Interior das salas. */
+export const ROOM_INNER = { height: ROOM_HEIGHT, depth: BACK_WALL - FLOOR_LIP };
 /** Tamanho da textura, conforme os módulos da sala. Potência de 2: placas antigas exigem. */
 export const ATLAS_SIZE = { 1: [1024, 512], 2: [1024, 1024], 3: [2048, 1024] } as const;
 export const MAX_TEXTURE = 2048;
-export const FURNITURE_TRIANGLES_PER_MODULE = 2200;
+export const FURNITURE_TRIANGLES_PER_MODULE = 3400;
 /** Pixels por unidade nas imagens gravadas. */
 export const VIEW_RESOLUTION = 1.5;
 /** Altura da câmera na foto única de cada sala, usada sem placa de vídeo. */

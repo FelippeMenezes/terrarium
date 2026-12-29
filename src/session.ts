@@ -1,3 +1,6 @@
+import { Layout } from './sim/layout';
+import { createRandom } from './sim/random';
+import { randomPlan } from './sim/randomPlan';
 import type { HairStyle, NewResident, Personality } from './sim/types';
 import { World } from './sim/World';
 
@@ -8,7 +11,14 @@ const params = new URLSearchParams(window.location.search);
 /** ?renderer=canvas força o modo sem placa de vídeo. */
 export const forceCanvas = params.get('renderer') === 'canvas';
 
-export const world = new World(Date.now());
+/**
+ * Aquário de demonstração, até o jogador poder construir. O número é a semente do sorteio:
+ * enquanto não mudar, as salas e os elevadores são sempre os mesmos.
+ */
+const DEMO_AQUARIUM = 2;
+const layout = new Layout(randomPlan(createRandom(DEMO_AQUARIUM)));
+
+export const world = new World(Date.now(), layout);
 
 export type CameraRequest = 'in' | 'out' | 'all' | { follow: number };
 

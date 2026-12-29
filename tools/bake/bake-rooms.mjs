@@ -1,18 +1,20 @@
 // Gera o cenário em public/rooms: a malha 3D e a textura de cada sala, uma foto de cada
 // sala para PCs sem placa de vídeo, e as peças avulsas (cano e cascalho, só para PCs sem placa de vídeo).
 // Uso: npm run bake:rooms           (tudo)
-//      npm run bake:rooms -- eat      (só os nomes que começam assim: eat-1, eat-1-flat, eat-2...)
+//      npm run bake:rooms -- sleep    (só os nomes que começam assim: sleep-1, sleep-1-flat, sleep-2...)
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import * as layout from '../../src/game/rooms.ts';
 import { lightingOf } from '../../src/game/roomLights.ts';
-import { DORMITORY, KITCHEN, PARTY } from '../../src/sim/furniture.ts';
-import { MODULE_WIDTH } from '../../src/sim/map.ts';
+import { BUNK, CLOSET, DORMITORY, hasCloset, PHONE_BOX, ROOMS } from '../../src/sim/furniture.ts';
+import { CM, MODULE_WIDTH } from '../../src/sim/map.ts';
 import { cutCharts, extractSurface, flatten, normalOf, simplify, unwrap } from './mesh.js';
 import { openBrowser, requireGpu } from './browser.mjs';
 
 const output = new URL('../../public/rooms/', import.meta.url);
 const shader = await readFile(new URL('./rooms.glsl', import.meta.url), 'utf8');
 const only = process.argv[2];
+/** Meio das marcas de cada caixa: altura, na ponta; e z, embaixo da tampa. Ver boxColor, em rooms.glsl. */
+const MARKS = { y: 10.5, z: 38 };
 
 const browser = await openBrowser();
 try {
@@ -156,6 +158,14 @@ try {
     };
 
     gl.uniform1f(at('uScale'), l.scale);
+    gl.uniform1f(at('uCm'), l.cm);
+    gl.uniform3f(at('uBox'), l.box.length, l.box.height, l.box.width);
+    gl.uniform1f(at('uBedDepth'), l.bunk.depth);
+    gl.uniform1f(at('uRise'), l.bunk.rise);
+    gl.uniform1f(at('uRungs'), l.bunk.rungs);
+    gl.uniform2f(at('uMarks'), l.marks.y, l.marks.z);
+    gl.uniform3f(at('uCloset'), l.closet.halfWidth, l.closet.height, l.closet.deep);
+    gl.uniform2f(at('uSleeper'), l.bunk.hip, l.bunk.ladder);
     window.retries = 0;
 
     window.shoot = async ({ size, eye, ...scene }) => {
@@ -197,17 +207,20 @@ try {
       return new Uint8Array(await blob.arrayBuffer()).toBase64();
     };
     return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
-  }, [shader, { scale: layout.VIEW_RESOLUTION, aisle: layout.AISLE }]);
+  }, [shader, {
+    scale: layout.VIEW_RESOLUTION, aisle: layout.AISLE, cm: CM, box: PHONE_BOX, bunk: BUNK, marks: MARKS, closet: CLOSET,
+  }]);
   requireGpu(gpu);
 
   await mkdir(output, { recursive: true });
+  // Peças avulsas: os números são os de rooms.glsl, a partir de LOOSE.
   const jobs = [
-    { name: 'shaft-back', piece: 3, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
-    { name: 'shaft-front', piece: 4, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
-    { name: 'gravel', piece: 5, size: [3 * MODULE_WIDTH, layout.GRAVEL_HEIGHT], eye: [0, 128] },
+    { name: 'shaft-back', piece: 100, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
+    { name: 'shaft-front', piece: 101, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
+    { name: 'gravel', piece: 102, size: [3 * MODULE_WIDTH, layout.GRAVEL_HEIGHT], eye: [0, 128] },
   ];
-  const scenes = ['sleep', 'party', 'eat'].flatMap((activity, piece) => [1, 2, 3].map((modules) => ({
-    name: `${activity}-${modules}`, modules, piece, room: roomOf(activity, modules),
+  const scenes = ROOMS.flatMap((activity, piece) => [1, 2, 3].map((modules) => ({
+    name: `${activity}-${modules}`, activity, modules, piece, room: roomOf(activity, modules),
   })));
   for (const { name, modules, piece, room } of scenes) {
     const size = [modules * MODULE_WIDTH, layout.FLOOR_HEIGHT];
@@ -257,17 +270,32 @@ function furnitureOf(activity, modules) {
   const list = (items, size) => Array.from({ length: size }, (_, i) => items[i] ?? AWAY);
   const places = () => {
     if (activity === 'sleep') {
-      const { beds, candles, window, stamps, shelf, picture } = DORMITORY[modules];
-      return [...list(beds, 6), ...list(candles, 2), window, stamps, shelf, picture];
+      const { bunks, stamps, photo } = DORMITORY[modules];
+      return [...list(bunks, 6), stamps, photo];
     }
-    if (activity === 'party') {
-      const { speakers, balls, discs, phone, cup, buttons } = PARTY[modules];
-      return [...list(speakers, 2), ...list(balls, 2), ...list(discs, 2), phone, cup, buttons];
-    }
-    const { fridge, counter, tables, cutlery, plant } = KITCHEN[modules];
-    return [fridge, counter, ...list(tables, 2), cutlery, plant];
+    throw new Error(`Faltam os móveis do ambiente ${activity}`);
   };
   return list(places(), 12);
+}
+
+/**
+ * Adesivos finos sobre as marcas das caixas: ocupam mais pontos na textura que o resto da sala,
+ * senão as letras virariam um borrão.
+ */
+function boxMarks(modules, edge, quad) {
+  const LIFT = 0.5;
+  const middle = edge - BUNK.depth;
+  const front = middle + PHONE_BOX.length / 2 + LIFT;
+  return DORMITORY[modules].bunks.flatMap((bunk) => {
+    const [left, right] = [bunk - 19, bunk + 19];
+    const ends = [0, BUNK.rise].map((y) => quad(
+      [[left, y + 2, front], [right, y + 2, front], [right, y + 19, front], [left, y + 19, front]], [0, 0, 1], 4,
+    ));
+    const [y, near, far] = [BUNK.rise - LIFT, middle + MARKS.z + 16, middle + MARKS.z - 16];
+    return [...ends, quad(
+      [[bunk - 33, y, far], [bunk + 33, y, far], [bunk + 33, y, near], [bunk - 33, y, near]], [0, -1, 0], 2,
+    )];
+  });
 }
 
 /** Casca (paredes, piso, teto e batentes) mais os móveis simplificados. */
@@ -286,8 +314,13 @@ async function buildMesh(page, scene) {
     const turned = normalOf(points, [0, 1, 2]).n.reduce((sum, v, i) => sum + v * normal[i], 0) < 0;
     return flatten(points, turned ? [[0, 2, 1], [0, 3, 2]] : [[0, 1, 2], [0, 2, 3]], normal, scale);
   };
+  const wall = (from, to, bottom) =>
+    quad([[from, bottom, back], [to, bottom, back], [to, H, back], [from, H, back]], [0, 0, 1]);
+  const { halfWidth, height } = CLOSET;
   const shell = [
-    quad([[-W, 0, back], [W, 0, back], [W, H, back], [-W, H, back]], [0, 0, 1]),
+    // Fundo, em volta do vão do closet, que o jogo desenha (Closets3D.ts)
+    ...(hasCloset(scene.activity)
+      ? [wall(-W, -halfWidth, 0), wall(halfWidth, W, 0), wall(-halfWidth, halfWidth, height)] : [wall(-W, W, 0)]),
     quad([[-P, 0, edge], [P, 0, edge], [P, 0, back], [-P, 0, back]], [0, 1, 0]),
     quad([[-P, H, edge], [P, H, edge], [P, H, back], [-P, H, back]], [0, -1, 0], 0.7),
     quad([[-P, -slab, edge], [P, -slab, edge], [P, 0, edge], [-P, 0, edge]], [0, 0, 1]),
@@ -298,6 +331,8 @@ async function buildMesh(page, scene) {
       quad([[side * W, 0, front], [side * P, 0, front], [side * P, H, front], [side * W, H, front]], [0, 0, 1]),
     ]),
   ];
+
+  if (scene.activity === 'sleep') shell.push(...boxMarks(scene.modules, edge, quad));
 
   const cell = 1.25;
   const origin = [-W - 5, -5, back - 5];
