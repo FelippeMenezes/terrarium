@@ -200,6 +200,7 @@ const FRAGMENT = `
     } else if (is(${M.CLOTH}.)) { color = uCloth; gloss = .14; }
     else if (is(${M.SOLE}.)) color = vec3(.93, .91, .87);
     else if (is(${M.BREAD}.)) { gloss = .3; color = vec3(.89, .68, .4); }
+    else if (is(${M.METAL}.)) { gloss = .8; color = vec3(.6, .62, .66); }
     else if (is(${M.LEAF}.)) color = vec3(.48, .77, .31);
     else color = vec3(.5, .31, .22);
 
@@ -331,6 +332,7 @@ export class ResidentModels {
     const level = far ? '-low' : '';
     this.drawPart(residents, `head-${personality}-${look.gender}${level}`);
     this.drawPart(residents, `body-${figure}${level}`);
+    if (isShown(pose, 'board')) this.drawPart(residents, `board${level}`);
     if (isShown(pose, 'food')) this.drawPart(residents, `food${level}`);
     this.drawPart(residents, `hair-${look.hairStyle}${level}`);
 

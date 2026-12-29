@@ -17,6 +17,8 @@ export const BONES = [
   // Giram metade do que a junta dobra: seguram a grossura do cotovelo e do joelho, que com dois ossos
   // só murchariam como uma mangueira. Também é onde uma cotoveleira ou joelheira se prende.
   'elbowL', 'elbowR', 'kneeL', 'kneeR',
+  // A prancheta e o lápis. Como a comida, só aparecem em uma animação.
+  'board', 'pencil',
 ] as const;
 export type Bone = (typeof BONES)[number];
 export const boneIndex = (bone: Bone) => BONES.indexOf(bone);
@@ -27,6 +29,8 @@ export const POSE_SIZE = FACE + 5;
 export const faceOf = (pose: Float32Array) => pose.subarray(FACE, POSE_SIZE);
 export const bonesOf = (pose: Float32Array) => pose.subarray(0, FACE);
 
+/** Inclinação do lápis: em pé no papel, tombado para a mão direita. No modelo, ele sobe a partir da ponta. */
+const PENCIL = arc([0, 1, 0], unit([-0.55, 0.5, -0.5]));
 const IDENTITY: Mat3 = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 /** Juntas de cada lado dentro de Solved.joints. */
 const ARM = [3, 6] as const;
@@ -127,6 +131,10 @@ export function toBones(pose: Solved, rest: Vec3[], size: number): Float32Array<
   const hands = scale(add(joint(5), joint(8)), 0.5);
   if (pose.food) set('food', pose.body, [0, 0, 0], add(hands, apply(pose.body, [0, 1.6, 2.6])));
   else hide('food', hands);
+  if (pose.board) set('board', mul(pose.body, pose.board.turn), [0, 0, 0], apply(pose.body, pose.board.at));
+  else hide('board', hands);
+  if (pose.board) set('pencil', mul(pose.body, PENCIL), [0, 0, 0], apply(pose.body, pose.board.tip));
+  else hide('pencil', hands);
   out.set([pose.eyeOpen, pose.smile, pose.mouthOpen, ...pose.gaze], FACE);
   return out;
 }
@@ -140,6 +148,8 @@ export function modelClip(clip: Clip): ModelClip {
 
 /** Quem está parado tem um ciclo de quase 10 segundos, e por isso mais amostras. */
 const samplesIn = (clip: ModelClip) => (clip === 'ride' ? 96 : 32);
+/** Nestas, quem vira o Red é o jogo: a pose sai de frente. */
+const FORWARD: ModelClip[] = ['walk', 'run', 'climb', 'inspect', 'valve'];
 const tables = new Map<string, Float32Array[]>();
 
 /**
@@ -156,7 +166,7 @@ function samplesOf(personality: Personality, figure: FigureId, clip: ModelClip):
     const samples = samplesIn(clip);
     const steps = isLying(clip) ? samples - 1 : samples;
     table = Array.from({ length: samples }, (_, i) => (
-      toBones(solve(clip, (i / steps) * end, personality, figure, clip === 'walk' || clip === 'run' || clip === 'climb' ? 0 : undefined), rest, footSize(FIGURES[figure]))
+      toBones(solve(clip, (i / steps) * end, personality, figure, FORWARD.includes(clip) ? 0 : undefined), rest, footSize(FIGURES[figure]))
     ));
     tables.set(key, table);
   }

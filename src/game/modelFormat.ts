@@ -10,5 +10,5 @@ export const VERTEX_BYTES = 20;
 export const POSITION_SCALE = 512;
 
 export const MATERIALS = {
-  SKIN: 1, HAIR: 2, CLOTH: 3, BREAD: 7, LEAF: 8, MEAT: 9, SOLE: 11, FACE: 14,
+  SKIN: 1, HAIR: 2, CLOTH: 3, BREAD: 7, LEAF: 8, MEAT: 9, SOLE: 11, FACE: 14, METAL: 15,
 } as const;

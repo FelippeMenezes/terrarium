@@ -3,6 +3,7 @@ import type { Layout, Room } from '../sim/layout';
 import type { Resident } from '../sim/types';
 import { RUN_SPEED } from '../sim/World';
 import { smooth } from './characters';
+import { turnValves, type Valve, valvesOf } from './Valves';
 
 /** Quanto a roda gira por segundo, em radianos, para acompanhar os pés de quem corre. */
 const FULL_SPEED = RUN_SPEED / WHEEL.radius;
@@ -31,19 +32,22 @@ export const wheelSide = ({ id }: Pick<Runner, 'id'>): 1 | -1 => (id % 2 ? 1 : -
 /** Altura de quem entra na roda, conforme a profundidade: sobe o degrau ao passar pelo aro da frente. */
 export const wheelStep = (depth: number) => WHEEL.step * smooth(depth, WHEEL.front - 16, WHEEL.front + 4);
 
-/** O giro das rodas de hamster. É só visual, como as portas: quem corre, e por quanto tempo, é com a simulação. */
+/** O giro das rodas de hamster e dos volantes. É só visual, como as portas: quem corre, e por quanto tempo, é com a simulação. */
 export class Wheels {
   readonly all: Wheel[];
-  /** Alguma roda girou neste quadro. */
+  /** Os registros da sala de água giram junto, mas têm as suas próprias regras: ver Valves.ts. */
+  readonly valves: Valve[];
+  /** Alguma roda ou volante girou neste quadro. */
   moving = false;
 
   constructor(layout: Layout) {
+    this.valves = valvesOf(layout);
     this.all = layout.rooms.filter(({ activity }) => activity === 'generate').flatMap((room) =>
       wheelsOf(room.modules).map((x) => ({ room, x: room.left + room.width / 2 + x, floor: room.floor, angle: 0, speed: 0 })));
   }
 
-  update(delta: number, residents: readonly Runner[]): void {
-    this.moving = false;
+  update(delta: number, residents: readonly Runner[], now: number): void {
+    this.moving = turnValves(this.valves, residents, now);
     // Depois de uma travada longa, não tenta recuperar tudo.
     const time = Math.min(delta, 250);
     for (const wheel of this.all) {

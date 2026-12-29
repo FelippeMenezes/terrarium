@@ -1,7 +1,7 @@
 import { addGlassFloor } from './sim/glassFloor';
 import { Layout } from './sim/layout';
 import { createRandom } from './sim/random';
-import { randomPlan } from './sim/randomPlan';
+import { addWorkRooms, randomPlan } from './sim/randomPlan';
 import type { HairStyle, NewResident, Personality } from './sim/types';
 import { BUILDS, clothesFor, type Gender, type Slot, WARDROBE, type Worn } from './sim/wardrobe';
 import { World } from './sim/World';
@@ -18,7 +18,9 @@ export const forceCanvas = params.get('renderer') === 'canvas';
  * enquanto não mudar, as salas e os elevadores são sempre os mesmos.
  */
 const DEMO_AQUARIUM = 2;
-const layout = new Layout(addGlassFloor(randomPlan(createRandom(DEMO_AQUARIUM))));
+const random = createRandom(DEMO_AQUARIUM);
+// As salas de água entram no fim, no lugar de três vazias: assim o resto do sorteio continua igual.
+const layout = new Layout(addWorkRooms(addGlassFloor(randomPlan(random)), random, 'water'));
 
 export const world = new World(Date.now(), layout);
 

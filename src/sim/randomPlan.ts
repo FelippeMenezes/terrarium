@@ -58,7 +58,7 @@ export function randomPlan(random: () => number): Placement[] {
     addRooms(plan, floor, shafts!);
   }
   // Por último, para não mudar quais quartos e salas trancadas cada semente dá.
-  return addGenerators(lockRooms(furnish(plan), random), random);
+  return addWorkRooms(lockRooms(furnish(plan), random), random, 'generate');
 }
 
 /** Outro arranjo, que mantém pelo menos um elevador: é ele que liga os dois trechos. */
@@ -150,10 +150,10 @@ function lockRooms(plan: Placement[], random: () => number): Placement[] {
 }
 
 /**
- * Troca três salas vazias e abertas por salas de gerar energia, uma de cada tamanho. Cada uma em um andar: vizinhas,
- * elas se fundiriam. Se não houver sala vazia do tamanho exato, usa um pedaço de uma maior.
+ * Troca três salas vazias e abertas por salas de trabalho (energia ou água), uma de cada tamanho. Cada uma em um
+ * andar: vizinhas, elas se fundiriam. Se não houver sala vazia do tamanho exato, usa um pedaço de uma maior.
  */
-function addGenerators(plan: Placement[], random: () => number): Placement[] {
+export function addWorkRooms(plan: Placement[], random: () => number, kind: 'generate' | 'water'): Placement[] {
   let current = plan;
   const floors = new Set<number>();
   // Da maior para a menor, que é a mais fácil de encaixar
@@ -166,7 +166,7 @@ function addGenerators(plan: Placement[], random: () => number): Placement[] {
     if (!room) continue;
     floors.add(room.floor);
     const pieces = current.filter((piece) => isPartOf(piece, room)).sort((a, b) => a.cell - b.cell).slice(0, modules);
-    current = current.map((piece) => (pieces.includes(piece) ? { ...piece, kind: 'generate' } : piece));
+    current = current.map((piece) => (pieces.includes(piece) ? { ...piece, kind } : piece));
   }
   return current;
 }

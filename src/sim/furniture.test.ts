@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AIR, AIR_OUTLET, BATTERY, BUNK, CHARGER, CLOSET, DORMITORY, GEARS, ledsOf, LOOSE_BATTERIES, type Modules, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, spotsOf, SPRINKLERS, WATER, WHEEL, WHEEL_AXLE, WHEEL_REACH, wheelsOf,
+  AIR, AIR_OUTLET, BATTERY, BUNK, CHARGER, CLOSET, DORMITORY, GEARS, ledsOf, LOOSE_BATTERIES, type Modules, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, SPARE_BOTTLE, spareBottlesOf, spotsOf, SPRINKLERS, STATION, WATER, WATER_POSTS, WHEEL, WHEEL_AXLE, WHEEL_REACH, wheelsOf, workSpotsOf,
 } from './furniture';
 import { DOOR_HEIGHT, DOOR_HALF, ROOM_INNER } from '../game/rooms';
 import { BACK_WALL, CM, DOOR_DEPTH, FREE_DEPTH, MODULE_WIDTH, RED_HEIGHT_CM, WALL_WIDTH } from './map';
@@ -196,5 +196,75 @@ describe('Sala de gerar energia', () => {
   it('a roda deixa livre a passagem das portas, e o motor cabe atrás dela', () => {
     expect(WHEEL.front).toBeGreaterThan(DOOR_DEPTH + DOOR_HALF);
     expect(GEARS.gear.front + GEARS.gear.thick + MOTOR.length).toBeLessThan(BACK_WALL);
+  });
+});
+
+describe('Sala de tratamento de água', () => {
+  const { pump, filter, valve, bottle, riser, inlet } = STATION;
+  /** Meia largura e meia fundura do que fica no chão. As pernas do filtro têm travessas, que passam um pouco delas. */
+  const boxes = [
+    { ...pump, wide: pump.halfWidth, deep: pump.halfDepth },
+    { ...filter, wide: filter.leg + 9, deep: filter.radius + 6 },
+    { ...bottle, wide: bottle.radius, deep: bottle.radius },
+  ];
+
+  it('tem 2, 4 ou 6 lugares: metade no filtro e metade no registro', () => {
+    for (const modules of [1, 2, 3] as const) {
+      const kinds = workSpotsOf('water', modules).map(({ kind }) => kind);
+      expect(kinds.filter((kind) => kind === 'filter')).toHaveLength(modules);
+      expect(kinds.filter((kind) => kind === 'valve')).toHaveLength(modules);
+    }
+  });
+
+  it('tudo cabe na sala, atrás do caminho, sem encostar nos canos do teto', () => {
+    const half = MODULE_WIDTH / 2 - WALL_WIDTH;
+    for (const { x, depth, wide, deep } of boxes) {
+      expect(Math.abs(x) + wide).toBeLessThan(half);
+      expect(depth + deep).toBeLessThan(BACK_WALL);
+      expect(depth - deep).toBeGreaterThan(FREE_DEPTH.water! + 15);
+    }
+    expect(valve.front).toBeGreaterThan(FREE_DEPTH.water! + 15);
+    // A garrafa é mais alta que o cano de água, mas passa na frente dele
+    expect(bottle.height).toBeLessThan(ROOM_INNER.height - AIR.inset - AIR.main);
+    expect(bottle.depth + bottle.radius).toBeLessThan(BACK_WALL - WATER.gap - WATER.joint);
+    // O tubo que sobe dela cabe entre ela e a parede
+    expect(riser.x - WATER.joint).toBeGreaterThan(bottle.x + bottle.radius);
+    expect(riser.x + WATER.joint).toBeLessThan(half);
+    expect(filter.top).toBeLessThan(ROOM_INNER.height - WATER.drop - WATER.joint);
+    // O cano da casa desce dentro do topo da bomba, longe da mangueira que sai dela, e passa embaixo dos canos do teto
+    expect(inlet.x - inlet.radius).toBeGreaterThan(pump.x - pump.halfWidth);
+    expect(inlet.x + inlet.radius).toBeLessThan(pump.x);
+    expect(inlet.height - inlet.radius).toBeGreaterThan(pump.height);
+    expect(inlet.height + inlet.radius).toBeLessThan(ROOM_INNER.height - WATER.drop - WATER.joint);
+  });
+
+  it('nenhum objeto encosta em outro', () => {
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => {
+      const round = Math.hypot(a.x - b.x, a.depth - b.depth) - a.wide - b.wide;
+      expect(Math.max(round, Math.abs(a.x - b.x) - a.wide - b.wide, Math.abs(a.depth - b.depth) - a.deep - b.deep)).toBeGreaterThan(0);
+    }));
+  });
+
+  it('as garrafas de reserva cabem entre o cano de uma estação e a bomba da seguinte, junto à parede', () => {
+    expect(([1, 2, 3] as const).map((modules) => spareBottlesOf(modules).length)).toEqual([0, 1, 2]);
+    for (const modules of [2, 3] as const) for (const x of spareBottlesOf(modules)) for (const led of ledsOf(modules)) {
+      expect(Math.abs(x - led - riser.x)).toBeGreaterThan(bottle.radius + WATER.joint + 3);
+      expect(Math.abs(x - led - pump.x)).toBeGreaterThan(bottle.radius + pump.halfWidth + 3);
+    }
+    expect(SPARE_BOTTLE.depth + bottle.radius).toBeLessThan(BACK_WALL);
+    // A tampa passa na frente do cano de água do teto
+    expect(SPARE_BOTTLE.depth + 13).toBeLessThan(BACK_WALL - WATER.gap - WATER.joint);
+  });
+
+  it('a torneira fica presa na frente da garrafa, com o volante solto dela', () => {
+    expect(valve.x).toBe(bottle.x);
+    expect(valve.front).toBeLessThan(valve.depth);
+    expect(valve.depth).toBeLessThan(bottle.depth - bottle.radius);
+  });
+
+  it('quem trabalha tem espaço: na frente da bomba e ao lado do volante', () => {
+    expect(pump.depth - pump.halfDepth - WATER_POSTS.filter.depth).toBeGreaterThan(15);
+    expect(valve.x - valve.radius - WATER_POSTS.valve.x).toBeGreaterThan(10);
+    expect(WATER_POSTS.valve.x - WATER_POSTS.filter.x).toBeGreaterThan(60);
   });
 });

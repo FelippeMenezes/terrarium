@@ -138,7 +138,7 @@ export class AquariumScene extends Phaser.Scene {
     }
     this.doors.update(delta, this.motions.values());
     this.saloon.update(delta, this.motions.values());
-    this.wheels.update(delta, world.residents);
+    this.wheels.update(delta, world.residents, this.time.now);
     for (const motion of this.motions.values()) if (this.saloon.hides(motion)) motion.visible = false;
     this.map.drawMoving(visible);
     if (this.sprites) {

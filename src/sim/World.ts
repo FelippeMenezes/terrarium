@@ -1,5 +1,5 @@
 import { chooseActivity } from './chooseActivity';
-import { CLOSET, hasCloset, ladderSide, type Spot, type SpotKind, spotsOf, WHEEL_DEPTH, wheelsOf } from './furniture';
+import { CLOSET, hasCloset, ladderSide, type Spot, type SpotKind, spotsOf, workSpotsOf } from './furniture';
 import { FLOOR_COST, Layout, type Room } from './layout';
 import { BACK_WALL, DOOR_DEPTH, FLOORS, FREE_DEPTH, WORLD_WIDTH } from './map';
 import { createRandom } from './random';
@@ -34,12 +34,12 @@ const QUEUE = { from: 28, to: 58, near: 30, deep: 74 };
 /** Segundos para trocar de roupa. */
 const CHANGE_SECONDS = { least: 2, extra: 2 };
 
-/** Segundos de cada corrida na roda: longa, porque o caminho até ela também costuma ser. */
-const WHEEL_SECONDS = { least: 45, extra: 45 };
-/** Chance de quem está sem ter o que fazer ir para uma roda livre, em vez de uma sala vazia. */
-const WHEEL_CHANCE = 0.25;
+/** Segundos de cada turno na roda, no filtro ou no registro: longo, porque o caminho até lá também costuma ser. */
+const WORK_SECONDS = { least: 45, extra: 45 };
+/** Chance de quem está sem ter o que fazer ir trabalhar em uma roda ou na água, em vez de uma sala vazia. */
+const WORK_CHANCE = 0.25;
 
-/** Necessidade que cada atividade recupera. Ficar à toa ou correr na roda não recupera nenhuma. */
+/** Necessidade que cada atividade recupera. Ficar à toa ou trabalhar não recupera nenhuma. */
 export const NEED_OF: Partial<Record<Activity, keyof Needs>> = {
   sleep: 'energy',
   party: 'fun',
@@ -54,10 +54,9 @@ const RECOVERY_PER_SECOND = 9;
 
 const bedsOf = (room: Room): Spot[] => spotsOf(room.modules).filter(({ kind }) => kind !== 'closet');
 
-const wheelSpots = (room: Room): Spot[] => wheelsOf(room.modules).map((x) => ({ kind: 'wheel', x }));
 /** Quantos Reds uma sala recebe por conta própria. O jogador pode mandar mais. */
 const capacityOf = (room: Room): number => (
-  room.activity === 'sleep' ? bedsOf(room).length : room.activity === 'generate' ? wheelSpots(room).length : Infinity
+  room.activity === 'sleep' ? bedsOf(room).length : workSpotsOf(room.activity, room.modules).length || Infinity
 );
 
 const clamp = (value: number) => Math.min(100, Math.max(0, value));
@@ -237,8 +236,8 @@ export class World {
       }
       resident.state = 'doing';
       if (this.isAsleep(resident)) resident.running = false;
-      resident.remaining = spot === 'wheel'
-        ? WHEEL_SECONDS.least + this.random() * WHEEL_SECONDS.extra : 4 + this.random() * 5;
+      resident.remaining = spot && !inBunk
+        ? WORK_SECONDS.least + this.random() * WORK_SECONDS.extra : 4 + this.random() * 5;
     }
   }
 
@@ -318,13 +317,14 @@ export class World {
       this.goToCloset(resident, room, 'nightwear');
       return;
     }
-    if (room.activity === 'generate') {
-      const wheel = this.freeSpot(room, resident, wheelSpots(room));
-      if (wheel) {
-        this.travel(resident, room, wheel.x, WHEEL_DEPTH, wheel.kind);
+    const work = this.layout.workSpots(room);
+    if (work.length) {
+      const free = this.freeSpot(room, resident, work);
+      if (free) {
+        this.travel(resident, room, free.x, work.find(({ kind }) => kind === free.kind)!.depth, free.kind);
         return;
       }
-      // O jogador o mandou para cá com todas as rodas ocupadas: fica por perto, em pé.
+      // O jogador o mandou para cá com todos os lugares ocupados: fica por perto, em pé.
       resident.activity = 'idle';
     }
     const x = this.randomX(room);
@@ -335,7 +335,7 @@ export class World {
   }
 
   private chooseRoom(resident: Resident): Room {
-    const crowd: Record<Activity, number> = { eat: 0, sleep: 0, party: 0, idle: 0, generate: 0, glass: 0 };
+    const crowd: Record<Activity, number> = { eat: 0, sleep: 0, party: 0, idle: 0, generate: 0, glass: 0, water: 0 };
     for (const other of this.residents) {
       if (other !== resident) crowd[other.activity]++;
     }
@@ -421,12 +421,12 @@ export class World {
     const crowd = this.guestsByRoom();
     const withSpace = (...wanted: Activity[]) => reachable.filter((room) =>
       wanted.includes(room.activity) && (crowd.get(room) ?? 0) < capacityOf(room));
-    // Sem lugar para o que queria, corre em uma roda livre ou fica à toa em uma sala vazia, de vidro ou não. Se não houver
+    // Sem lugar para o que queria, trabalha onde houver vaga ou fica à toa em uma sala vazia, de vidro ou não. Se não houver
     // nada disso, vai a qualquer sala.
     const wanted = withSpace(activity);
-    const wheels = wanted.length ? [] : withSpace('generate');
-    const spin = wheels.length > 0 && this.random() < WHEEL_CHANCE;
-    const offered = [wanted, spin ? wheels : [], withSpace('idle', 'glass'), reachable].find((rooms) => rooms.length)!;
+    const jobs = wanted.length ? [] : withSpace('generate', 'water');
+    const works = jobs.length > 0 && this.random() < WORK_CHANCE;
+    const offered = [wanted, works ? jobs : [], withSpace('idle', 'glass'), reachable].find((rooms) => rooms.length)!;
     // Vai a outra sala, se houver: senão, quem acabou de acordar poderia se deitar ali mesmo de novo.
     const here = layout.roomAt(x, floor);
     const elsewhere = offered.filter((room) => room !== here);
@@ -435,8 +435,8 @@ export class World {
   }
 
   /**
-   * Quantos Reds estão em cada sala, ou a caminho. Um quarto só recebe gente até o número de camas, e a
-   * sala das rodas, até o de rodas: senão, com poucos quartos, o aquário inteiro acabaria na fila do banheiro.
+   * Quantos Reds estão em cada sala, ou a caminho. Um quarto só recebe gente até o número de camas, e as
+   * de trabalho, até o de lugares: senão, com poucos quartos, o aquário inteiro acabaria na fila do banheiro.
    */
   private guestsByRoom(): Map<Room, number> {
     const count = new Map<Room, number>();
@@ -447,7 +447,7 @@ export class World {
     return count;
   }
 
-  /** Um destes lugares (camas ou rodas) que ninguém ocupa nem reservou, ou null se não houver. O `x` já é o do mapa. */
+  /** Um destes lugares (camas, rodas...) que ninguém ocupa nem reservou, ou null se não houver. O `x` já é o do mapa. */
   private freeSpot(room: Room, resident: Resident, spots: Spot[]): Spot | null {
     const middle = room.left + room.width / 2;
     const free = spots.map(({ kind, x }) => ({ kind, x: middle + x })).filter(({ x }) =>

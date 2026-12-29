@@ -4,6 +4,7 @@ import type { Layout } from '../sim/layout';
 import type { Resident } from '../sim/types';
 import { IDLE_SECONDS, isLying, lieSeat, lieSwing, RUN_CYCLE, RUNG, WALK_CYCLE, type Clip } from './characters';
 import { isAsleep } from './snore';
+import { isTreatingWater, valveTurn } from './Valves';
 import { isRunningInWheel, wheelStep } from './Wheels';
 
 /** Arredonda as curvas do caminho. Quanto maior, mais macio e mais atrasado. */
@@ -108,6 +109,9 @@ export class ResidentMotion {
       if (resident.activity === 'idle') return play('ride', idle);
       if (isRunningInWheel(resident)) {
         return play('run', resident.id * 0.37 + lerp(resident.previousWalked, resident.walked, progress) / RUN_CYCLE);
+      }
+      if (isTreatingWater(resident)) {
+        return resident.spot === 'valve' ? play('valve', valveTurn(resident.id, now).cycle) : play('inspect', seconds / 7);
       }
       if (resident.activity === 'eat') return play('eat', seconds / 1.6);
       if (resident.activity === 'sleep') return play(resident.onSide ? 'sleepSide' : 'sleep', seconds / 2.8);

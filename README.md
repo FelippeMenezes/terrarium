@@ -1,6 +1,6 @@
 # Terrarium
 
-Simulador dos **Reduzidos**, ou **Reds**: pessoas encolhidas que moram em um aquário na parede de uma casa. Você cria cada Red, escolhe a personalidade e a aparência, e acompanha a vida dele. Os ambientes estão sendo refeitos em tamanho real: por enquanto, o aquário tem três quartos e três salas de gerar energia, onde os Reds correm em rodas de hamster. O último andar é todo de salas de vidro, sem nada dentro. O resto são salas vazias, boa parte delas trancada e de luz apagada.
+Simulador dos **Reduzidos**, ou **Reds**: pessoas encolhidas que moram em um aquário na parede de uma casa. Você cria cada Red, escolhe a personalidade e a aparência, e acompanha a vida dele. Os ambientes estão sendo refeitos em tamanho real: por enquanto, o aquário tem três quartos, três salas de gerar energia, onde os Reds correm em rodas de hamster, e três de tratamento de água, onde eles cuidam do filtro e do registro. O último andar é todo de salas de vidro, sem nada dentro. O resto são salas vazias, boa parte delas trancada e de luz apagada.
 
 ![Salas do aquário, com os Reds e o elevador](docs/terrarium.webp)
 
@@ -44,6 +44,10 @@ Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `C
 - **Roda de hamster:** 16 cm por dentro e 7 cm de largura, com engrenagens de 4 e 1 cm no meio, que giram um motorzinho de brinquedo
 - **Carregador de pilhas:** 7 x 11,5 x 2,8 cm, com 4 pilhas AA de 5 cm; é mais alto que um Red
 - **Paredes da sala de energia:** placas-mãe de computador, de uns 23 cm; o piso é pintado com tinta emborrachada preta, gasta por onde os Reds passam
+- **Filtro de água:** garrafa PET de 500 ml de cabeça para baixo, com pedrinhas, areia, carvão e algodão, em uma torre de palitos de picolé
+- **Bomba de água:** bomba de aquário de 11,2 cm, ligada a um cano de PVC de 25 mm que sai da parede
+- **Garrafa de água tratada:** de 500 ml, com 20 cm de altura, e uma torneira de latão na frente, com volante de 5 cm
+- **Paredes da sala de água:** azulejos de banheiro de 15 cm, também no piso, em azul; a prancheta dos Reds é um pedaço de papelão do tamanho de um selo
 - **Cano de água contra incêndio:** tubos de caneta sextavada de 8 mm, emendados com tampas azuis; o sprinkler é a tampa borrifadora de um perfume, com anel de 15 mm
 - **Sala:** 22 cm de altura e 42 cm de largura por módulo
 
@@ -83,7 +87,7 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
   - `map.ts`: a régua do jogo e as medidas da grade de andares e casas
   - `layout.ts`: a planta do aquário; funde salas iguais e vizinhas (até 3 módulos), liga as portas e calcula os caminhos
   - `glassFloor.ts`: desce o último andar e põe em cima outro igual, de salas de vidro
-  - `randomPlan.ts`: sorteia o aquário de demonstração, com um quarto de cada tamanho nos cantos, uma sala de energia de cada tamanho e salas vazias no resto, e tranca parte delas sem isolar nenhuma sala aberta
+  - `randomPlan.ts`: sorteia o aquário de demonstração, com um quarto de cada tamanho nos cantos, uma sala de energia de cada tamanho e salas vazias no resto, e tranca parte delas sem isolar nenhuma sala aberta; também troca três vazias pelas salas de água
   - `wardrobe.ts`: corpos e roupas que existem, quem pode vestir e as cores
   - `furniture.ts`: os ambientes que existem, e o tamanho e o lugar de cada móvel
 - `src/game`: desenho e cliques. O mundo 3D (`Scenery3D.ts`) usa WebGL direto; o Phaser 3 cuida da câmera, do mouse e do modo sem placa de vídeo
@@ -94,6 +98,7 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
   - `pipeBrand.ts` e `PipePrints.ts`: a marca impressa nos canos
   - `Closets3D.ts` e `SaloonDoors.ts`: o banheiro (`closet` no código), onde os Reds trocam de roupa, e a porta de saloon dele, feita de duas caixas de creme dental; `closetBrand.ts` sorteia a marca de cada folha
   - `Wheels.ts`: o giro das rodas de hamster e das engrenagens; `Wheels3D.ts` e `WheelDrawings.ts` as desenham em 3D e em imagens
+  - `Valves.ts`: o giro dos volantes da sala de água, no mesmo ritmo das mãos de quem os gira
   - `ResidentMotion.ts`: onde cada Red está e o que faz no quadro atual
   - `Carry.ts`: a imagem vermelha do Red que o cursor carrega, e o balanço dela
   - `Actor.ts` e `ResidentModels.ts`: o Red em 3D (`poses.ts` descreve os movimentos, e `skeleton.ts` é o esqueleto de 26 ossos)

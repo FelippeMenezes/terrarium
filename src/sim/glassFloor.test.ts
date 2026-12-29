@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addGlassFloor } from './glassFloor';
 import { Layout, type Room } from './layout';
 import { createRandom } from './random';
-import { randomPlan } from './randomPlan';
+import { addWorkRooms, randomPlan } from './randomPlan';
 
 const shapeOf = ({ left, width, locked }: Room) => ({ left, width, locked });
 const onFloor = (layout: Layout, floor: number) => layout.rooms.filter((room) => room.floor === floor);
@@ -30,5 +30,24 @@ describe('addGlassFloor', () => {
   it('continua havendo caminho entre todas as salas abertas', () => {
     const [first, ...others] = after.rooms.filter(({ locked }) => !locked).map(({ left, floor }) => ({ x: left, floor }));
     expect(others.every((room) => after.reachable(first!, room))).toBe(true);
+  });
+});
+
+describe('salas de água, depois do andar de vidro', () => {
+  const random = createRandom(2);
+  const plan = addGlassFloor(randomPlan(random));
+  const [before, after] = [new Layout(plan), new Layout(addWorkRooms(plan, random, 'water'))];
+
+  it('entram no lugar de três salas vazias, uma de cada tamanho, em andares diferentes', () => {
+    const water = after.rooms.filter(({ activity }) => activity === 'water');
+    expect(water.map(({ modules }) => modules).sort()).toEqual([1, 2, 3]);
+    expect(new Set(water.map(({ floor }) => floor)).size).toBe(3);
+    expect(water.some(({ locked }) => locked)).toBe(false);
+  });
+
+  it('quartos, energia, vidro e salas trancadas continuam iguais', () => {
+    const others = (layout: Layout) => layout.rooms.filter(({ activity, locked }) => locked || !['idle', 'water'].includes(activity))
+      .map(({ activity, left, width, floor, locked }) => ({ activity, left, width, floor, locked }));
+    expect(others(after)).toEqual(others(before));
   });
 });

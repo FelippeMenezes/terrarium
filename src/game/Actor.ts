@@ -4,9 +4,10 @@ import { DOOR_DEPTH, WALL_WIDTH } from '../sim/map';
 import { lightAt, LIGHT_SIZE } from './roomLights';
 import { floorY } from './rooms';
 import { isLying, isTravelling } from './characters';
-import { figureOf } from './poses';
+import { figureOf, WORK_YAW } from './poses';
 import type { ResidentMotion } from './ResidentMotion';
 import { isAsleep } from './snore';
+import { isTreatingWater } from './Valves';
 import { isRunningInWheel, wheelSide } from './Wheels';
 import { blendPose, faceOf, modelClip, POSE_SIZE, samplePose, type ModelClip } from './skeleton';
 
@@ -79,12 +80,13 @@ export class Actor {
     this.receiveLight(fresh ? Infinity : delta);
   }
 
-  /** Vira aos poucos para onde anda. Nas outras ações fica de frente. */
+  /** Vira aos poucos para onde anda. No trabalho, para o que está fazendo. Nas outras ações fica de frente. */
   private turn(delta: number): void {
     const { clip, resident } = this.motion;
     // Na escada, fica de costas para o vidro.
     let goal = clip === 'climb' ? Math.PI : 0;
     if (isRunningInWheel(resident)) goal = wheelSide(resident) * (Math.PI / 2 - 0.14);
+    else if (isTreatingWater(resident)) goal = WORK_YAW[resident.spot === 'valve' ? 'valve' : 'inspect'];
     else if (isTravelling(clip)) {
       const dx = resident.x - resident.previousX;
       const inward = resident.depth - resident.previousDepth;

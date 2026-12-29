@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
-import { GEARS, PINION_HEIGHT, WHEEL, WHEEL_AXLE, WHEEL_REACH } from '../sim/furniture';
+import { GEARS, PINION_HEIGHT, STATION, WHEEL, WHEEL_AXLE, WHEEL_REACH } from '../sim/furniture';
 import type { Project } from './ResidentMotion';
+import { type Valve, VALVE_COLORS, VALVE_SHAPE, VALVE_SPOKES, VALVE_TRACK, valveLobe } from './Valves';
 import {
   GEAR_COLORS, GEAR_HOLES, gearOutline, pinionAngle, SHAFT_RADIUS, type Wheel, type Wheels, WHEEL_SIDES,
 } from './Wheels';
@@ -30,6 +31,8 @@ const GEAR_SCALE = 4;
  */
 export class WheelDrawings {
   private readonly drawings: Drawing[];
+  /** De frente e pequenos: basta girar a imagem, como nas engrenagens. */
+  private readonly valves: { valve: Valve; image: Phaser.GameObjects.Image }[];
 
   constructor(private readonly scene: Phaser.Scene, wheels: Wheels, private readonly project: Project) {
     // Mesma ordem dos Reds (ResidentSprite): o aro da frente cobre quem corre lá dentro, e o resto fica atrás dele.
@@ -46,6 +49,14 @@ export class WheelDrawings {
       pinion: placeGear('pinion', wheel, GEARS.pinion.front, PINION_HEIGHT),
       drawnAt: null,
     }));
+    this.paintValve();
+    this.valves = wheels.valves.map((valve) => {
+      const { front, height } = STATION.valve;
+      const { x, y, scale } = project(valve.x, valve.floor, front, height);
+      // Logo atrás de quem o gira, para as mãos ficarem por cima do aro
+      const image = scene.add.image(x, y, 'valve').setScale(scale / GEAR_SCALE).setDepth(10 - (front + 1) / 100).setVisible(false);
+      return { valve, image };
+    });
   }
 
   private paintGear(key: string, shape: { radius: number; teeth: number }, color: string, shaft: number, holes: boolean): void {
@@ -78,7 +89,55 @@ export class WheelDrawings {
     texture.refresh();
   }
 
+  private paintValve(): void {
+    const { rim, spoke, hub, nut } = VALVE_SHAPE;
+    const size = Math.ceil((VALVE_TRACK + rim + 3) * 2 * GEAR_SCALE);
+    const texture = this.scene.textures.createCanvas('valve', size, size);
+    if (!texture) throw new Error('Não foi possível criar a textura valve');
+    const { context } = texture;
+    context.translate(size / 2, size / 2);
+    context.scale(GEAR_SCALE, GEAR_SCALE);
+    // Três vezes, cada uma mais fina: o contorno escuro, o latão e o brilho, que arredonda as beiradas
+    for (const [color, thin] of [[VALVE_COLORS.dark, 0], [VALVE_COLORS.rim, 0.7], [VALVE_COLORS.light, 2.6]] as const) {
+      context.fillStyle = color;
+      context.strokeStyle = color;
+      context.lineWidth = (spoke - thin) * 2;
+      context.beginPath();
+      for (let i = 0; i < VALVE_SPOKES; i++) {
+        const at = (i / VALVE_SPOKES) * Math.PI * 2;
+        context.moveTo(0, 0);
+        context.lineTo(Math.cos(at) * VALVE_TRACK, Math.sin(at) * VALVE_TRACK);
+      }
+      context.stroke();
+      context.beginPath();
+      for (let i = 0; i < 180; i++) {
+        const at = (i / 180) * Math.PI * 2;
+        const edge = VALVE_TRACK + rim - thin + valveLobe(at).out;
+        context.lineTo(Math.cos(at) * edge, Math.sin(at) * edge);
+      }
+      context.closePath();
+      context.moveTo(VALVE_TRACK - rim + thin, 0);
+      context.arc(0, 0, VALVE_TRACK - rim + thin, 0, Math.PI * 2);
+      context.fill('evenodd');
+      context.beginPath();
+      context.arc(0, 0, hub - thin, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.fillStyle = VALVE_COLORS.dark;
+    context.beginPath();
+    context.arc(0, 0, nut + 0.6, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = VALVE_COLORS.nut;
+    context.beginPath();
+    context.arc(0, 0, nut, 0, Math.PI * 2);
+    context.fill();
+    texture.refresh();
+  }
+
   draw(visible: Phaser.Geom.Rectangle): void {
+    for (const { valve, image } of this.valves) {
+      image.setVisible(visible.contains(image.x, image.y)).setRotation(-valve.angle);
+    }
     for (const drawing of this.drawings) {
       const { wheel, back, front, gear, pinion } = drawing;
       const { x, floor, angle } = wheel;

@@ -1,12 +1,13 @@
-import { GEARS, PINION_HEIGHT, WHEEL, WHEEL_AXLE } from '../sim/furniture';
+import { GEARS, PINION_HEIGHT, STATION, WHEEL, WHEEL_AXLE } from '../sim/furniture';
 import type { Room } from '../sim/layout';
 import { COLOR_FRAGMENT, type Color, hex } from './ColorMesh';
 import { createBuffer, createProgram, PROJECT, useAttributes, useProgram, type Program, type View } from './gl';
 import { floorY } from './rooms';
+import { VALVE_COLORS, VALVE_SHAPE, VALVE_SPOKES, VALVE_TRACK, valveLobe } from './Valves';
 import { GEAR_COLORS, GEAR_HOLES, gearOutline, pinionAngle, SHAFT_RADIUS, type Wheels, WHEEL_SIDES } from './Wheels';
 
-// Rodas de hamster e as engrenagens no meio delas: só o que gira. O suporte, os motores, os fios e o
-// carregador, parados, fazem parte da malha da sala (tools/bake).
+// Rodas de hamster, as engrenagens no meio delas e os volantes dos registros de água: só o que gira. O que fica
+// parado (suporte, motores, carregador, canos...) faz parte da malha da sala (tools/bake).
 
 const VERTEX = `
   attribute vec3 aPoint;   // a partir do eixo: x, altura e profundidade no mapa
@@ -50,6 +51,7 @@ export class Wheels3D {
   private readonly triangles: number[] = [];
   private readonly wheel: Part;
   private readonly pinion: Part;
+  private readonly valve: Part;
 
   constructor(private readonly gl: WebGLRenderingContext, private readonly wheels: Wheels) {
     this.wheel = this.part(() => {
@@ -67,6 +69,8 @@ export class Wheels3D {
       this.addGear(GEARS.pinion, lit(GEAR_COLORS.pinion));
       this.addDisc([0, 0], SHAFT_RADIUS.pinion, GEARS.pinion.front - 0.15, hex(GEAR_COLORS.shaft));
     });
+
+    this.valve = this.part(() => this.addValve());
 
     const total = this.points.length / 6;
     const data = new ArrayBuffer(total * STRIDE);
@@ -102,24 +106,63 @@ export class Wheels3D {
     }
   }
 
+  private addValve(): void {
+    const { front } = STATION.valve;
+    const brass = hex(VALVE_COLORS.rim);
+    const { rim, thick, spoke, hub, nut } = VALVE_SHAPE;
+    // O aro: largo e achatado, com a beirada de fora em gomos
+    const [around, round] = [120, 10];
+    for (let i = 0; i <= around; i++) {
+      const angle = (i / around) * Math.PI * 2;
+      const [x, y] = this.around(1, angle);
+      const lobe = valveLobe(angle);
+      for (let j = 0; j <= round; j++) {
+        const [out, deep] = this.around(1, (j / round) * Math.PI * 2);
+        const edge = Math.max(0, out);
+        const r = VALVE_TRACK + out * rim + edge * lobe.out;
+        const tilt = -edge * lobe.slope;
+        const at = this.vertex([x * r, y * r, front + deep * thick], [x * out - y * tilt, y * out + x * tilt, deep], brass);
+        if (i < around && j < round) {
+          const next = at + round + 1;
+          this.triangles.push(at, next, next + 1, at, next + 1, at + 1);
+        }
+      }
+    }
+    // Raios grossos: os vãos entre eles viram os furos arredondados do metal fundido
+    for (let i = 0; i < VALVE_SPOKES; i++) {
+      const at = (i / VALVE_SPOKES) * Math.PI * 2;
+      this.addBar([...this.around(2, at), front], [...this.around(VALVE_TRACK, at), front], spoke, brass);
+    }
+    this.addHub(hub, front - 2.5, brass);
+    this.addHub(nut, front - 5, hex(VALVE_COLORS.nut));
+  }
+
   draw(view: View, rooms: Room[]): void {
     const { gl, program: { uniforms } } = this;
     let ready = false;
+    const prepare = () => {
+      if (ready) return;
+      useProgram(gl, this.program, view);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.vertices);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indices);
+      useAttributes(gl, STRIDE, [
+        [3, gl.FLOAT, false, 0], [3, gl.FLOAT, false, 12], [4, gl.UNSIGNED_BYTE, true, 24],
+      ]);
+      ready = true;
+    };
     for (const wheel of this.wheels.all) {
       const { room, x, floor, angle } = wheel;
       if (!rooms.includes(room)) continue;
-      if (!ready) {
-        useProgram(gl, this.program, view);
-        gl.bindBuffer(gl.ARRAY_BUFFER, this.vertices);
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indices);
-        useAttributes(gl, STRIDE, [
-          [3, gl.FLOAT, false, 0], [3, gl.FLOAT, false, 12], [4, gl.UNSIGNED_BYTE, true, 24],
-        ]);
-        ready = true;
-      }
+      prepare();
       gl.uniform1f(uniforms.uLight!, room.locked ? UNLIT : 1);
       this.drawPart(this.wheel, x, floorY(floor) - WHEEL_AXLE, angle);
       this.drawPart(this.pinion, x, floorY(floor) - PINION_HEIGHT, pinionAngle(wheel));
+    }
+    for (const { room, x, floor, angle } of this.wheels.valves) {
+      if (!rooms.includes(room)) continue;
+      prepare();
+      gl.uniform1f(uniforms.uLight!, room.locked ? UNLIT : 1);
+      this.drawPart(this.valve, x, floorY(floor) - STATION.valve.height, angle);
     }
   }
 
@@ -156,7 +199,7 @@ export class Wheels3D {
   }
 
   /** Arame reto, de 4 lados, com a luz arredondada. */
-  private addBar(from: Vector, to: Vector, thick: number): void {
+  private addBar(from: Vector, to: Vector, thick: number, color = STEEL): void {
     const way = from.map((v, i) => to[i]! - v) as Vector;
     const length = Math.hypot(...way);
     // Um lado qualquer que não seja o do próprio arame
@@ -166,7 +209,7 @@ export class Wheels3D {
     for (let i = 0; i < 4; i++) {
       const [a, b] = this.around(1, (i / 4) * Math.PI * 2);
       const normal = side.map((v, j) => v * a + up[j]! * b) as Vector;
-      for (const end of [from, to]) this.vertex(end.map((v, j) => v + normal[j]! * thick) as Vector, normal);
+      for (const end of [from, to]) this.vertex(end.map((v, j) => v + normal[j]! * thick) as Vector, normal, color);
     }
     for (let i = 0; i < 4; i++) {
       const [a, b] = [first + i * 2, first + ((i + 1) % 4) * 2];

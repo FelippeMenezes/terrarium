@@ -6,7 +6,7 @@ import type { Activity } from './types.ts';
 // Tudo em `x` a partir do meio da sala. Mudou algo? Rode "npm run bake:rooms".
 
 /** Ambientes que já existem. Para criar outro, comece por aqui. */
-export const ROOMS: Activity[] = ['sleep', 'idle', 'generate', 'glass'];
+export const ROOMS: Activity[] = ['sleep', 'idle', 'generate', 'glass', 'water'];
 
 /** Quantos módulos vizinhos e iguais formam a sala. */
 export type Modules = 1 | 2 | 3;
@@ -203,11 +203,54 @@ export const MOTOR = { radius: 1.05 * CM, length: 2.5 * CM };
 export const wheelsOf = (modules: Modules): number[] =>
   ledsOf(modules).flatMap((middle) => [middle - WHEEL.spread, middle + WHEEL.spread]);
 
+/**
+ * Sala de tratamento de água: uma estação por módulo, com objetos de casa no tamanho real. A água segue da esquerda para
+ * a direita: a bombinha a leva ao filtro, e dele ela entra no alto da garrafa, de onde sobe para os canos do teto.
+ * `x`: a partir do meio do módulo; `depth`: do vidro até o meio do objeto.
+ */
+export const STATION = {
+  /** Bomba preta de aquário grande, de 11,2 x 8,8 x 8 cm, que empurra a água suja para o filtro. */
+  pump: { x: -98, halfWidth: 5.6 * CM, halfDepth: 4 * CM, height: 8.8 * CM, depth: 206 },
+  /** Garrafa PET de 500 ml, sem o fundo e de cabeça para baixo, em uma torre de palitos de picolé. `leg`: até cada perna. */
+  filter: { x: -5, radius: 3.25 * CM, leg: 33, rail: 70, top: 154, depth: 198 },
+  /** Torneira de latão na frente da garrafa. `height`: do chão ao eixo do volante, de 5 cm; `front`: profundidade do volante. */
+  valve: { x: 118, height: 58, radius: 2.5 * CM, front: 132, depth: 151 },
+  /** Garrafa de água de 500 ml, em pé: a água já tratada. */
+  bottle: { x: 118, radius: 3.1 * CM, height: 20 * CM, depth: 196 },
+  /** Tubo de caneta que sai da base da garrafa, à altura `bottom`, e sobe ao lado dela até o cano do teto. */
+  riser: { x: 160, bottom: 12 },
+  /**
+   * Cano de PVC da casa, de 25 mm, o de água fria: sai da parede, à altura `height`, e desce no meio do topo da bomba.
+   * É por ele que a água suja chega.
+   */
+  inlet: { x: -118, height: 126, radius: 1.25 * CM },
+};
+/**
+ * Garrafas cheias, de reserva, entre uma estação e a outra (pedido do dono): nenhuma na sala menor, 1 na média e 2 na
+ * maior. Iguais à da torneira, mas encostadas na parede do fundo. `x`: a partir da divisa entre os módulos.
+ */
+export const SPARE_BOTTLE = { x: 8, depth: 214 };
+export const spareBottlesOf = (modules: Modules): number[] =>
+  ledsOf(modules).slice(1).map((middle) => middle - MODULE_WIDTH / 2 + SPARE_BOTTLE.x);
+/** Onde ficam os dois Reds de cada estação: o do filtro, com a prancheta, e o do registro, com as mãos no volante. */
+export const WATER_POSTS = {
+  filter: { x: -64, depth: 142 },
+  valve: { x: STATION.valve.x - 36, depth: STATION.valve.front },
+};
+
+/** Lugares de trabalho de uma sala, a partir do meio dela, e a profundidade de cada um. */
+export function workSpotsOf(activity: Activity, modules: Modules): (Spot & { depth: number })[] {
+  if (activity === 'generate') return wheelsOf(modules).map((x) => ({ kind: 'wheel', x, depth: WHEEL_DEPTH }));
+  if (activity !== 'water') return [];
+  return ledsOf(modules).flatMap((middle) => (['filter', 'valve'] as const)
+    .map((kind) => ({ kind, x: middle + WATER_POSTS[kind].x, depth: WATER_POSTS[kind].depth })));
+}
+
 /** Para que lado do beliche fica a escada: 1 = direita, -1 = esquerda. `x`: a partir do meio da sala. */
 export const ladderSide = (x: number): 1 | -1 => (x < 0 ? 1 : -1);
 
-/** Lugar que um Red reserva só para si: a cama de baixo, a de cima, o closet ou uma roda. */
-export type SpotKind = 'lower' | 'upper' | 'closet' | 'wheel';
+/** Lugar que um Red reserva só para si: a cama de baixo, a de cima, o closet, uma roda, ou o filtro ou o registro da água. */
+export type SpotKind = 'lower' | 'upper' | 'closet' | 'wheel' | 'filter' | 'valve';
 export interface Spot { kind: SpotKind; /** Onde se para para usá-lo. */ x: number }
 
 /** Lugares de um quarto, a partir do meio dele. */

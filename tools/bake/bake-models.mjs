@@ -586,6 +586,24 @@ function burger(level) {
     dressed(sculpt(shape, { min: [-4.8, -3, -4.8], max: [4.8, 4, 4.8], cell: 0.22 }, both(triangles))[level], solid('food', material))));
 }
 
+// ---------- Prancheta ----------
+
+/**
+ * Um pedaço de papelão do tamanho de um selo, uma folhinha presa por um grampo de grampeador e um toco de lápis. O Red
+ * olha para o lado -z. O lápis é outro osso: anda sobre o papel.
+ */
+function board(level) {
+  const layers = [
+    ['board', M.BREAD, (p) => box(p, [0, 0, 0.45], [4.7, 6.2, 0.45], 0.2), 60],
+    ['board', M.SOLE, (p) => box(p, [0, -0.5, -0.12], [4, 5.2, 0.14], 0.05), 30],
+    ['board', M.METAL, (p) => stick(p, [-3.2, 5, -0.4], [3.2, 5, -0.4], 0.36), 40],
+    ['pencil', M.LEAF, (p) => stick(p, [0, 2.2, 0], [0, 8, 0], 0.62), 50],
+    ['pencil', M.BREAD, (p) => stick(p, [0, 0.4, 0], [0, 2, 0], 0.16, 0.56), 40],
+  ];
+  const bounds = { min: [-5.4, -7, -1.2], max: [5.4, 9, 1.4], cell: 0.16 };
+  return layers.map(([bone, material, shape, triangles]) => dressed(sculpt(shape, bounds, [triangles, triangles])[level], solid(bone, material)));
+}
+
 // ---------- Montagem ----------
 
 function residents() {
@@ -614,6 +632,7 @@ function residents() {
     dressed(scaled(cap[level]), solid('head', M.CLOTH)), dressed(scaled(tip[level]), solid('head', M.SOLE)),
   ]);
   push('food', burger);
+  push('board', board);
   return parts;
 }
 

@@ -8,7 +8,7 @@ import * as layout from '../../src/game/rooms.ts';
 import { lightingOf } from '../../src/game/roomLights.ts';
 import {
   AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, CHARGER, CLOSET, DORMITORY, GEARS, hasCloset, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
-  SPRINKLERS, WATER, WHEEL, WHEEL_AXLE, WHEEL_REACH,
+  SPARE_BOTTLE, spareBottlesOf, SPRINKLERS, STATION, WATER, WHEEL, WHEEL_AXLE, WHEEL_REACH,
 } from '../../src/sim/furniture.ts';
 import { CM, MODULE_WIDTH } from '../../src/sim/map.ts';
 import { cutCharts, extractSurface, flatten, normalOf, simplify, unwrap } from './mesh.js';
@@ -16,6 +16,7 @@ import { openBrowser, requireGpu } from './browser.mjs';
 import { paintBoxes } from './paint-boxes.js';
 import { paintCharger } from './paint-charger.js';
 import { paintMotherboards } from './paint-motherboard.js';
+import { paintWater } from './paint-water.js';
 
 const output = new URL('../../public/rooms/', import.meta.url);
 const shader = await readFile(new URL('./rooms.glsl', import.meta.url), 'utf8');
@@ -26,6 +27,27 @@ const MARKS = { y: 10.5, z: 38 };
 
 /** Placas-mãe da sala de energia: duas por módulo, em 4 versões. Aqui, uma placa de 24 cm é cortada em 23. */
 const MOTHERBOARDS = { width: MODULE_WIDTH / 2, height: layout.ROOM_INNER.height, cm: CM, count: 4 };
+
+/** Folha dos rótulos da sala de água, na ordem que o shader espera (waterPrint). */
+const WATER_SHEET = { width: 160, height: 40 };
+const WATER_PRINTS = [
+  { x: 0, y: 0, width: STATION.bottle.radius * 2, height: 35, kind: 'bottle' },
+  { x: 64, y: 0, width: (STATION.filter.leg + 9) * 2, height: 8.6, kind: 'stick' },
+  { x: 64, y: 14, width: 28, height: 13, kind: 'pump' },
+];
+/** Na ordem dos #define de PUMP_AT em diante, em rooms.glsl. No shader, z cresce para a frente. */
+const stationNumbers = () => {
+  const { pump, filter, valve, bottle, riser, inlet } = STATION;
+  const z = (depth) => layout.AISLE + layout.FLOOR_LIP - depth;
+  return [
+    pump.x, pump.halfWidth, pump.halfDepth, pump.height, z(pump.depth),
+    filter.x, filter.radius, filter.leg, filter.rail, filter.top, z(filter.depth),
+    valve.x, valve.height, valve.radius, z(valve.front), z(valve.depth),
+    bottle.x, bottle.radius, bottle.height, z(bottle.depth),
+    inlet.x, inlet.height, inlet.radius, riser.x, riser.bottom,
+    SPARE_BOTTLE.x - MODULE_WIDTH / 2, z(SPARE_BOTTLE.depth),
+  ];
+};
 
 const browser = await openBrowser();
 try {
@@ -192,6 +214,9 @@ try {
     gl.uniform1i(at('uLabel'), 1);
     gl.uniform1i(at('uMotherboard'), 2);
     gl.uniform1f(at('uMotherboards'), l.motherboards);
+    gl.uniform1fv(at('uStation'), l.station);
+    gl.uniform1i(at('uWaterPrints'), 3);
+    gl.uniform4fv(at('uPrints'), l.prints);
     window.retries = 0;
 
     /** Guarda uma pintura em uma vaga de textura. A vaga 0 é das fotos. */
@@ -263,6 +288,10 @@ try {
     charger: [CHARGER.halfWidth, CHARGER.height, CHARGER.depth],
     battery: [BATTERY.radius, BATTERY.length, BATTERY.bottom, 0],
     batteries: BATTERY.at,
+    station: stationNumbers(),
+    prints: WATER_PRINTS.flatMap(({ x, y, width, height }) => [
+      x / WATER_SHEET.width, 1 - (y + height) / WATER_SHEET.height, width / WATER_SHEET.width, height / WATER_SHEET.height,
+    ]),
     motherboards: MOTHERBOARDS.width * MOTHERBOARDS.count,
   }]);
   requireGpu(gpu);
@@ -270,6 +299,9 @@ try {
   await page.evaluate((image) => window.usePainting(1, image), label);
   const boards = await page.evaluate(paintMotherboards, MOTHERBOARDS);
   await page.evaluate((image) => window.usePainting(2, image), boards);
+
+  const waterPrints = await page.evaluate(paintWater, { prints: WATER_PRINTS, sheet: WATER_SHEET });
+  await page.evaluate((image) => window.usePainting(3, image), waterPrints);
 
   await mkdir(output, { recursive: true });
   // Peças avulsas: os números são os de rooms.glsl, a partir de LOOSE.
@@ -345,8 +377,8 @@ function furnitureOf(activity, modules) {
       const { bunks, stamps, photo } = DORMITORY[modules];
       return [...list(bunks, 6), stamps, photo];
     }
-    // Só os furos do canudo de ar, na mesma posição da lista dos beliches. As rodas e o carregador ficam em volta de cada LED.
-    if (activity === 'idle' || activity === 'generate') return airHolesOf(modules);
+    // Só os furos do canudo de ar, na mesma posição da lista dos beliches. O resto fica em volta de cada LED.
+    if (['idle', 'generate', 'water'].includes(activity)) return airHolesOf(modules);
     // Só o vidro
     if (activity === 'glass') return [];
     throw new Error(`Faltam os móveis do ambiente ${activity}`);
@@ -372,6 +404,23 @@ function boxMarks(modules, edge, quad) {
       [[bunk - 33, y, far], [bunk + 33, y, far], [bunk + 33, y, near], [bunk - 33, y, near]], [0, -1, 0], 2,
     )];
   });
+}
+
+/** O que ganha mais pontos na textura, na sala de água: o que tem letra e o que fica junto das mãos dos Reds. */
+function waterPiece(x, y, depth, modules) {
+  const leds = ledsOf(modules);
+  const module = leds.reduce((near, led, i) => (Math.abs(x - led) < Math.abs(x - leds[near]) ? i : near), 0);
+  const from = x - leds[module];
+  const spare = spareBottlesOf(modules).findIndex((at) => Math.hypot(x - at, depth - SPARE_BOTTLE.depth) < STATION.bottle.radius + 1);
+  if (spare >= 0) return `spare${spare}`;
+  const { pump, filter, valve, bottle, riser } = STATION;
+  if (from < pump.x + pump.halfWidth + 2 && y < pump.height + 12) return `pump${module}`;
+  // O cano de caneta que sai da garrafa
+  if (Math.abs(from - riser.x) < 7 && y > 2) return `riser${module}`;
+  if (Math.abs(from - valve.x) < 13 && y > 26 && y < valve.height + 12 && depth < valve.depth + 17) return `valve${module}`;
+  if (Math.hypot(from - bottle.x, depth - bottle.depth) < bottle.radius + 1) return `bottle${module}`;
+  if (Math.abs(from - filter.x) < filter.leg + 10 && y > 44) return `filter${module}`;
+  return null;
 }
 
 /** Casca (paredes, piso, teto e batentes) mais os móveis simplificados. */
@@ -457,12 +506,13 @@ async function buildMesh(page, scene) {
     const { at, depth } = SPRINKLERS[scene.modules];
     const sprinkler = at.findIndex((middle) => Math.abs(x - middle) < 8);
     if (sprinkler >= 0 && y > H - 40 && Math.abs(z - (edge - depth)) < 8) piece = `sprinkler${sprinkler}`;
+    if (scene.activity === 'water' && y < H - 32) piece = waterPiece(x, y, edge - z, scene.modules) ?? 'furniture';
     if (!pieces.has(piece)) pieces.set(piece, []);
     pieces.get(piece).push(t);
   }
   const furniture = [...pieces].flatMap(([piece, triangles]) =>
     cutCharts({ positions: light.positions, triangles })
-      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(charger|battery|sprinkler)/.test(piece) ? 3 : 2 })));
+      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(charger|battery|sprinkler|valve)/.test(piece) ? 3 : piece.startsWith('pump') ? 1.5 : 2 })));
   const mesh = unwrap([...shell, ...furniture], ...layout.atlasSize(scene.activity, scene.modules), layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];

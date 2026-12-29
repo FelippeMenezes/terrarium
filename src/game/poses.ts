@@ -6,9 +6,9 @@
 
 import type { HairStyle, Personality } from '../sim/types.ts';
 import type { Build, Gender } from '../sim/wardrobe.ts';
-import { BUNK } from '../sim/furniture.ts';
+import { BUNK, STATION, WATER_POSTS } from '../sim/furniture.ts';
 import {
-  CHARACTER_SCALE, CLIPS, lieFall, lieRoll, lieSeat, lieSwing, RUN_REACH, RUN_STANCE, RUNG, smooth, STANCE, STEP_REACH,
+  CHARACTER_SCALE, CLIPS, lieFall, lieRoll, lieSeat, lieSwing, RUN_REACH, RUN_STANCE, RUNG, smooth, STANCE, STEP_REACH, VALVE_RELEASE, VALVE_SWEEP, valvePull,
   type Clip,
 } from './characters.ts';
 
@@ -175,11 +175,17 @@ interface Pose {
   /** Direção dos pés quando o corpo não está em pé. */
   footing?: Mat3;
   arms: [Arm, Arm];
-  food?: boolean; breath?: number;
+  food?: boolean;
+  /** A prancheta: onde está e como está virada. */
+  board?: Board;
+  breath?: number;
   eyeOpen?: number; smile?: number; mouthOpen?: number; gaze?: [number, number];
 }
+/** `tip`: onde a ponta do lápis encosta no papel. */
+export interface Board { at: Vec3; turn: Mat3; tip: Vec3 }
 export interface Solved {
   food: boolean;
+  board?: Board;
   /** quadril, peito, pescoço, 2x (ombro, cotovelo, punho), 2x (coxa, joelho, tornozelo) */
   joints: Vec3[];
   body: Mat3; hips: Mat3; spine: Mat3; chest: Mat3; neck: Mat3; head: Mat3; headAt: Vec3;
@@ -629,15 +635,78 @@ const dangle: Act = (t, b) => {
   };
 };
 
+// ---------- Tratar a água ----------
+
+/** Anota na prancheta e, de tempos em tempos, ergue a cabeça para conferir o filtro. */
+const inspect: Act = (t, b) => {
+  const look = smooth(t, 0.52, 0.62) * (1 - smooth(t, 0.9, 1));
+  const writing = 1 - look;
+  const at: Vec3 = [1.4, b.hipY + 7.6, 8.2 + b.belly * 0.9 + b.bust * 0.5];
+  const turn = rotX(0.85);
+  /** Um ponto da prancheta, na régua dela. */
+  const on = (x: number, y: number, z: number): Vec3 => add(at, apply(turn, [x, y, z]));
+  // A mão vai e vem na linha, e desce para a próxima
+  const pen = [-0.6 + wave(t * 9) * 1.5 * writing, 2.2 - (t % 0.5) * 6 * writing] as const;
+  const breathing = wave(t * 2);
+  return {
+    hip: [0.6, b.hipY - 0.15, 0], pelvis: [0.02, 0, 0.05],
+    chest: [0.05 + breathing * 0.01, 0, -0.04],
+    head: [0.34 - look * 0.5, look * 0.5, 0.03],
+    feet: [planted(b, 1, -0.4), planted(b, -1, 1.3, 0.36)],
+    arms: [
+      // A esquerda segura por baixo; a direita escreve.
+      { swing: 0.5, out: 0.25 + roomy(b), bend: 1.5, to: on(3.4, -4, 2.2), reach: 1, wrist: [0.3, 0] },
+      { swing: 0.6, out: 0.3 + roomy(b), bend: 1.5, to: on(pen[0] - 2.6, pen[1] - 3, -3.4), reach: 1, wrist: [0.35, 0] },
+    ],
+    board: { at, turn, tip: on(...pen, -0.3 - look * 1.2) },
+    gaze: [0, -0.35 + look * 0.6], breath: breathing * 0.4,
+  };
+};
+
+/** O volante visto pelo Red, que o segura pela beirada mais próxima. */
+const HANDWHEEL = {
+  ahead: (STATION.valve.x - WATER_POSTS.valve.x) / CHARACTER_SCALE,
+  height: STATION.valve.height / CHARACTER_SCALE,
+  // O punho fica um pouco para fora do aro: quem o segura são os dedos
+  grip: STATION.valve.radius / CHARACTER_SCALE + 1.5,
+};
+/** Puxa o volante para baixo com as duas mãos, solta e volta a pegar em cima. */
+const valve: Act = (t, b) => {
+  const pull = valvePull(t);
+  const back = smooth(t, VALVE_RELEASE, 0.98);
+  const free = Math.sin(smooth(t, VALVE_RELEASE, 1) * Math.PI);
+  /** Onde as mãos estão no aro: 1 em cima, 0 embaixo. */
+  const high = 1 - pull + back;
+  const effort = Math.sin(pull * Math.PI);
+  const arm = (side: number): Arm => {
+    const angle = VALVE_SWEEP * (high - 0.5) + side * 0.13;
+    const reach = HANDWHEEL.grip + Math.max(0, free) * 2;
+    return {
+      swing: 0.8, out: 0.25 + roomy(b), bend: 1.2, reach: 1, wrist: [0.4, 0],
+      to: [side * 1.7, HANDWHEEL.height + Math.sin(angle) * reach, HANDWHEEL.ahead - Math.cos(angle) * reach],
+    };
+  };
+  return {
+    // O peso do corpo ajuda a puxar
+    hip: [0, b.hipY - 0.7 - (1 - high) * 1.3, -0.8 - effort * 0.6],
+    pelvis: [0.05, 0, 0], chest: [0.1 + (1 - high) * 0.14, 0, 0], head: [0.08 + (1 - high) * 0.08, 0, 0],
+    feet: [planted(b, 1, 3.2), planted(b, -1, -3.4, 0.4)],
+    arms: [arm(1), arm(-1)],
+    gaze: [0, -0.1], breath: effort * 0.5,
+  };
+};
+
 const ACTS: Record<Clip, Act> = {
-  dangle,
+  dangle, inspect, valve,
   walk, away: walk, toward: walk, run, runAway: run, runToward: run, ride, eat, dance, lie, lieSide, climb,
   sleep: (t, b, name) => asleep(lie(1, b), t, name),
   sleepSide: (t, b, name) => asleep(lieSide(1, b), t, name),
 };
+/** Para onde se vira quem trabalha na sala de água: a prancheta aparece, e o volante fica de lado. */
+export const WORK_YAW = { inspect: 0.95, valve: 1.4 } as const;
 /** Para onde o corpo aponta quando o jogo não diz. */
 const YAW: Record<Clip, number> = {
-  walk: 1.25, away: Math.PI - 0.22, toward: 0.2, run: 1.25, runAway: Math.PI - 0.22, runToward: 0.2, ride: 0.3, eat: 0.6, dance: 0.2, climb: Math.PI - 0.16, dangle: 0.35,
+  walk: 1.25, away: Math.PI - 0.22, toward: 0.2, run: 1.25, runAway: Math.PI - 0.22, runToward: 0.2, ride: 0.3, eat: 0.6, dance: 0.2, climb: Math.PI - 0.16, dangle: 0.35, ...WORK_YAW,
   lie: 0, lieSide: 0, sleep: 0, sleepSide: 0,
 };
 
@@ -704,7 +773,7 @@ export function solve(clip: Clip, t: number, personality: Personality, figure: F
     return mul(footing, mul(rotY(SIDES[i] * out), rotX(-pitch - extra)));
   };
   return {
-    food: !!pose.food,
+    food: !!pose.food, board: pose.board,
     joints: joints.map((point) => apply(turn, point)),
     body: turn, hips: mul(turn, hips), spine: mul(turn, spine), chest: mul(turn, chest), neck: mul(turn, neckTurn), head: mul(turn, head),
     headAt: apply(turn, headAt), spineAt: apply(turn, spineAt),
