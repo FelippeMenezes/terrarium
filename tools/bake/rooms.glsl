@@ -566,12 +566,10 @@ vec3 bakePoint(vec3 p) {
 }
 
 /**
- * As duas folhas da porta do closet, de frente: metade de uma tampa branca e metade de uma
- * preta, serradas no comprido. A marca de cada uma, no meio da tampa, fica cortada na emenda. A
- * preta é a da direita porque é nessa metade que estão o sulco e a folha do pêssego. `p`: a partir do meio da porta e do piso.
+ * As duas folhas da porta do closet, de frente: uma tampa só, serrada no comprido. Fechada, a
+ * marca aparece inteira. `bed`: a cor da caixa, como em boxColor. `p`: a partir do meio da porta e do piso.
  */
-vec3 closetDoors(vec2 p) {
-  int bed = p.x < 0. ? 1 : 0;
+vec3 closetDoors(int bed, vec2 p) {
   vec2 size = vec2(uBox.z * .5, uBox.x), at = vec2(abs(p.x), p.y);
   vec2 u = vec2(p.x, p.y - size.y * .58) / (bed == 0 ? 7. : 8.2);
   float gloss, mirror;
@@ -598,11 +596,11 @@ void main() {
     color = vec4(sum / 4., 1.);
     return;
   }
-  if (uPiece == LEAVES) {
+  if (uPiece == LEAVES || uPiece == LEAVES + 1) {
     vec3 mean = vec3(0);
     for (int i = 0; i < 9; i++) {
       vec2 at = (gl_FragCoord.xy + uOffset + (vec2(i % 3, i / 3) + .5) / 3. - .5) / uScale;
-      mean += closetDoors(vec2(at.x - uSize.x * .5, uSize.y - at.y));
+      mean += closetDoors(uPiece - LEAVES, vec2(at.x - uSize.x * .5, uSize.y - at.y));
     }
     color = vec4(mean / 9., 1.);
     return;

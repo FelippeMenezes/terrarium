@@ -1,5 +1,6 @@
 import { CLOSET, hasCloset, PHONE_BOX } from '../sim/furniture';
 import type { Room } from '../sim/layout';
+import { CLOSET_BRANDS, type ClosetBrand, closetBrand, closetImage } from './closetBrand';
 import { type Color, hex } from './ColorMesh';
 import {
   createBuffer, createProgram, createTexture, loadImage, PROJECT, useAttributes, useProgram, type Program,
@@ -8,9 +9,9 @@ import {
 import { BACK_WALL, floorY } from './rooms';
 import type { SaloonDoors } from './SaloonDoors';
 
-// Closets: o vão escuro atrás da parede do fundo e a porta de saloon, feita de duas metades de
-// caixa de smartphone. A parede com a abertura e o batente fazem parte da malha da sala
-// (tools/bake), e a estampa das folhas, da imagem closet-doors.webp.
+// Closets: o vão escuro atrás da parede do fundo e a porta de saloon, feita de uma tampa de
+// caixa de smartphone serrada ao meio. A parede com a abertura e o batente fazem parte da malha da sala
+// (tools/bake), e a estampa das folhas, das imagens closet-doors-*.webp.
 
 const VERTEX = `
   attribute vec4 aPoint;   // vão: x, altura, profundidade e 0. Folha: distância da dobradiça, altura, grossura e lado (-1 ou 1)
@@ -58,12 +59,17 @@ export class Closets3D {
   private readonly points: number[] = [];
   private readonly colors: number[] = [];
   private readonly triangles: number[] = [];
-  private texture: WebGLTexture | null = null;
+  /** Trecho dos triângulos de cada marca: as folhas dela e o vão, que fica no meio e serve às duas. */
+  private readonly parts: Record<ClosetBrand, { first: number; count: number }>;
+  private readonly textures = new Map<ClosetBrand, WebGLTexture>();
 
   constructor(private readonly gl: WebGLRenderingContext, private readonly doors: SaloonDoors, onLoad: () => void) {
+    this.addLeaves(hex('#17181c'));
+    const niche = this.triangles.length;
     this.addNiche();
-    this.addLeaf(-1, hex('#a9adb8'));
-    this.addLeaf(1, hex('#17181c'));
+    const white = this.triangles.length;
+    this.addLeaves(hex('#a9adb8'));
+    this.parts = { peach: { first: 0, count: white }, sungsam: { first: niche, count: this.triangles.length - niche } };
     const total = this.points.length / 6;
     const data = new ArrayBuffer(total * STRIDE);
     const floats = new Float32Array(data);
@@ -75,7 +81,7 @@ export class Closets3D {
     this.program = createProgram(gl, VERTEX, FRAGMENT, ['aPoint', 'aUv', 'aColor']);
     this.vertices = createBuffer(gl, gl.ARRAY_BUFFER, bytes);
     this.indices = createBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(this.triangles));
-    this.load().then(onLoad).catch((error: unknown) => {
+    Promise.all(CLOSET_BRANDS.map((brand) => this.load(brand))).then(onLoad).catch((error: unknown) => {
       console.error('Não foi possível carregar a porta do closet', error);
     });
   }
@@ -85,10 +91,9 @@ export class Closets3D {
    * cima dessa foto.
    */
   draw(view: View, rooms: Room[], mode: 'all' | 'closed' | 'overPhoto'): void {
-    const { gl, program: { uniforms }, texture } = this;
-    if (!texture) return;
+    const { gl, program: { uniforms }, textures } = this;
+    if (textures.size < CLOSET_BRANDS.length) return;
     useProgram(gl, this.program, view);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vertices);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indices);
     useAttributes(gl, STRIDE, [
@@ -98,14 +103,17 @@ export class Closets3D {
       if (!hasCloset(room.activity)) continue;
       const angle = mode === 'closed' ? 0 : this.doors.angle(room);
       if (mode === 'overPhoto' && angle === 0) continue;
+      const brand = closetBrand(room);
+      const { first, count } = this.parts[brand];
+      gl.bindTexture(gl.TEXTURE_2D, textures.get(brand)!);
       gl.uniform2f(uniforms.uPlace!, room.left + room.width / 2, floorY(room.floor));
       gl.uniform2f(uniforms.uTurn!, Math.cos(angle), Math.sin(angle));
-      gl.drawElements(gl.TRIANGLES, this.triangles.length, gl.UNSIGNED_SHORT, 0);
+      gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, first * 2);
     }
   }
 
-  private async load(): Promise<void> {
-    const image = await loadImage('rooms/closet-doors.webp');
+  private async load(brand: ClosetBrand): Promise<void> {
+    const image = await loadImage(`rooms/${closetImage(brand)}.webp`);
     const { gl } = this;
     const sheet = document.createElement('canvas');
     sheet.width = SHEET.width;
@@ -113,7 +121,7 @@ export class Closets3D {
     const context = sheet.getContext('2d')!;
     context.imageSmoothingQuality = 'high';
     context.drawImage(image, 0, 0, SHEET.width, SHEET.height);
-    this.texture = createTexture(gl, sheet, gl.RGB);
+    this.textures.set(brand, createTexture(gl, sheet, gl.RGB));
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   }
@@ -142,13 +150,18 @@ export class Closets3D {
     this.quad([[-w, h, near, 0.2], [w, h, near, 0.2], [w, h, far, 0.06], [-w, h, far, 0.06]], plaster);
   }
 
+  private addLeaves(card: Color): void {
+    this.addLeaf(-1, card);
+    this.addLeaf(1, card);
+  }
+
   /** Metade de uma caixa, cortada no comprido: a face com a marca, as bordas e o avesso oco. */
   private addLeaf(side: -1 | 1, card: Color): void {
     const [length, bottom, top] = [CLOSET.halfWidth - 0.3, 1, CLOSET.height - 0.5];
-    // Uma metade da caixa (fundo ou tampa) tem metade da altura dela.
-    const front = -PHONE_BOX.height / 4;
+    // Uma tampa rasa: metade da altura do fundo da caixa, que é o que vira cama.
+    const front = -PHONE_BOX.height / 8;
     const back = -front;
-    const wall = 1.8;
+    const wall = 0.9;
     const quad = (corners: [Corner, Corner, Corner, Corner], color = card, printed = false) =>
       this.quad(corners, color, side, printed);
     quad([[0, bottom, front], [length, bottom, front], [length, top, front], [0, top, front]], card, true);

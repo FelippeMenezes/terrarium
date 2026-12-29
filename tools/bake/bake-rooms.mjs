@@ -3,6 +3,7 @@
 // Uso: npm run bake:rooms           (tudo)
 //      npm run bake:rooms -- sleep    (só os nomes que começam assim: sleep-1, sleep-1-flat, sleep-2...)
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { CLOSET_BRANDS, closetImage } from '../../src/game/closetBrand.ts';
 import * as layout from '../../src/game/rooms.ts';
 import { lightingOf } from '../../src/game/roomLights.ts';
 import { BUNK, CLOSET, DORMITORY, hasCloset, PHONE_BOX, ROOMS } from '../../src/sim/furniture.ts';
@@ -218,7 +219,9 @@ try {
     { name: 'shaft-back', piece: 100, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
     { name: 'shaft-front', piece: 101, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
     // Com mais pontos que o resto: é vista de perto, e tem letras. Também serve ao modo 3D.
-    { name: 'closet-doors', piece: 103, size: [CLOSET.halfWidth * 2, CLOSET.height], eye: [0, 0], scale: 4 },
+    ...CLOSET_BRANDS.map((brand, i) => (
+      { name: closetImage(brand), piece: 103 + i, size: [CLOSET.halfWidth * 2, CLOSET.height], eye: [0, 0], scale: 4 }
+    )),
     { name: 'gravel', piece: 102, size: [3 * MODULE_WIDTH, layout.GRAVEL_HEIGHT], eye: [0, 128] },
   ];
   const scenes = ROOMS.flatMap((activity, piece) => [1, 2, 3].map((modules) => ({
