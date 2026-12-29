@@ -33,12 +33,16 @@ const withFill = (modules: Modules, lamps: Lamp[], fill: (x: number) => Lamp): L
   return [fill(-MODULE_WIDTH * 0.225), fill(MODULE_WIDTH * 0.225), a!];
 };
 
+// Luz neutra e fraca: ninguém mora aqui, e os quartos precisam se destacar
+const plain = (modules: Modules): Lighting => ({
+  ambient: [0.27, 0.27, 0.32],
+  lamps: withFill(modules, leds(modules, [0.8, 0.88, 1], 0.95), (x) => lamp([x, 150, 110], [1, 0.9, 0.76], 0.55, 185)),
+});
+
 const ROOM_LIGHTS: Partial<Record<Activity, (modules: Modules) => Lighting>> = {
-  // Luz neutra e fraca: ninguém mora aqui, e os quartos precisam se destacar
-  idle: (modules) => ({
-    ambient: [0.27, 0.27, 0.32],
-    lamps: withFill(modules, leds(modules, [0.8, 0.88, 1], 0.95), (x) => lamp([x, 150, 110], [1, 0.9, 0.76], 0.55, 185)),
-  }),
+  idle: plain,
+  // A mesma das salas vazias: neutra, para o verde das placas-mãe não mudar de cor
+  generate: plain,
   // Penumbra azulada, com um pouco de luz quente e baixa, como a de um abajur, perto do closet
   sleep: (modules) => ({
     ambient: [0.2, 0.25, 0.46],

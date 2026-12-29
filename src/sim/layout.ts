@@ -1,4 +1,4 @@
-import { CLOSET, hasCloset, type Modules, type Obstacle, obstaclesOf } from './furniture.ts';
+import { CLOSET, hasCloset, type Modules, type Obstacle, obstaclesOf, WHEEL_DEPTH, wheelsOf } from './furniture.ts';
 import {
   CELL_WIDTH, CELLS, DOOR_DEPTH, FLOORS, FREE_DEPTH, MODULE_CELLS, MODULE_WIDTH, SHAFT_WIDTH,
   UNFURNISHED_DEPTH, WALL_WIDTH,
@@ -108,6 +108,8 @@ export class Layout {
     }
     // Na linha do closet, o caminho segue parede adentro.
     if (hasCloset(room.activity) && Math.abs(inside - room.width / 2) < 1) deepest = CLOSET.inside;
+    // E na linha do eixo de uma roda, para dentro dela.
+    if (room.activity === 'generate' && wheelsOf(room.modules).some((at) => Math.abs(inside - room.width / 2 - at) < 1)) deepest = WHEEL_DEPTH;
     return [Math.max(0, DOOR_DEPTH - slack), deepest];
   }
 
@@ -244,7 +246,7 @@ export class Layout {
 }
 
 /** Uma letra por módulo, da esquerda para a direita; | é um elevador, x é uma sala vazia trancada e . é uma casa vazia. */
-const LETTERS: Record<string, Placement['kind']> = { s: 'sleep', p: 'party', e: 'eat', i: 'idle', x: 'idle', '|': 'elevator' };
+const LETTERS: Record<string, Placement['kind']> = { s: 'sleep', p: 'party', e: 'eat', i: 'idle', g: 'generate', x: 'idle', '|': 'elevator' };
 
 /** Lê uma planta escrita com LETTERS, um texto por andar. */
 export function readPlan(floors: string[]): Placement[] {

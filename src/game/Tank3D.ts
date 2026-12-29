@@ -2,16 +2,17 @@ import type { Layout } from '../sim/layout';
 import { FLOORS, MODULE_WIDTH } from '../sim/map';
 import { createRandom } from '../sim/random';
 import { type Color, ColorMesh, hex, type Placement } from './ColorMesh';
-import { GLASS, glassJoints, glassWalls, JOINT, type Joint, JOINT_HALF } from './glass';
+import { GLASS, glassJoints, glassWalls, JOINT, type Joint, JOINT_HALF, onRoof } from './glass';
 import type { View } from './gl';
 import {
-  BOARD_THICKNESS, FLOOR_HEIGHT, floorY, GLASS_THICKNESS, GLASS_RECESS, GRAVEL_HEIGHT, MAP_HEIGHT, MAP_WIDTH, ROOM_INNER, SIDE_MARGIN,
+  BOARD_THICKNESS, FLOOR_HEIGHT, floorY, GLASS_THICKNESS, GLASS_RECESS, GRAVEL_HEIGHT, MAP_HEIGHT, MAP_WIDTH, ROOM_INNER, SIDE_MARGIN, TOP_MARGIN,
 } from './rooms';
 
-// O aquário em si: a moldura de metal, o cascalho do fundo e o vidro entre os andares.
+// O aquário em si: a moldura de metal, o cascalho do fundo e o vidro entre os andares e em cima do primeiro.
 
 const BOTTOM = MAP_HEIGHT + GRAVEL_HEIGHT;
 const [LEFT, RIGHT] = [-SIDE_MARGIN, MAP_WIDTH + SIDE_MARGIN];
+const TOP = -TOP_MARGIN;
 /** A moldura fica à frente do vidro. */
 const FRAME_FRONT = -48;
 
@@ -45,7 +46,8 @@ export class Tank3D {
     this.glass = buildGlass(gl);
     this.joint = buildJoint(gl);
     this.shine = buildShine(gl);
-    this.joints = glassJoints(layout);
+    const joints = glassJoints(layout);
+    this.joints = [...onRoof(joints), ...joints];
     this.walls = glassWalls(layout);
     this.pane = buildPane(gl);
   }
@@ -62,7 +64,8 @@ export class Tank3D {
   /** Placas de vidro entre os andares, com as emendas e os reflexos nas salas. */
   drawGlass(view: View): void {
     const { gl, layout } = this;
-    const first = Math.max(0, Math.floor((view.y - view.height / 2) / FLOOR_HEIGHT) - 1);
+    // O andar -1 é o vidro em cima do aquário.
+    const first = Math.max(-1, Math.floor((view.y - view.height / 2) / FLOOR_HEIGHT) - 1);
     const last = Math.min(FLOORS - 1, Math.floor((view.y + view.height / 2) / FLOOR_HEIGHT));
     const seen = (left: number, floor: number, width: number) => floor >= first && floor <= last
       && left < view.x + view.width / 2 + 30 && left + width > view.x - view.width / 2 - 30;
@@ -73,12 +76,14 @@ export class Tank3D {
     const joints = this.joints.filter(({ x, floor }) => seen(x - JOINT_HALF, floor, JOINT_HALF * 2))
       .map(({ x, floor }) => at(x, floor));
     const shines: Placement[] = [];
-    for (const { left, width, modules, floor } of layout.rooms) {
-      if (!seen(left, floor, width)) continue;
-      for (let i = 0; i < modules; i++) {
-        // Muda de lugar de uma sala para outra, para a repetição não saltar aos olhos.
-        const shift = ((floor * 5 + i * 3 + left / MODULE_WIDTH) % 4) * 45;
-        shines.push(at(left + i * MODULE_WIDTH + 40 + shift, floor));
+    for (const { left, width, modules, floor: storey } of layout.rooms) {
+      for (const floor of storey === 0 ? [-1, 0] : [storey]) {
+        if (!seen(left, floor, width)) continue;
+        for (let i = 0; i < modules; i++) {
+          // Muda de lugar de uma sala para outra, para a repetição não saltar aos olhos.
+          const shift = (((floor + 4) * 5 + i * 3 + left / MODULE_WIDTH) % 4) * 45;
+          shines.push(at(left + i * MODULE_WIDTH + 40 + shift, floor));
+        }
       }
     }
     gl.enable(gl.BLEND);
@@ -219,7 +224,7 @@ function buildFrame(gl: WebGLRenderingContext): ColorMesh {
   SIDES.forEach((light, side) => {
     PROFILE.forEach(([out, depth, color], i) => {
       const corners = [
-        [LEFT - out, -out], [RIGHT + out, -out], [RIGHT + out, BOTTOM + out], [LEFT - out, BOTTOM + out],
+        [LEFT - out, TOP - out], [RIGHT + out, TOP - out], [RIGHT + out, BOTTOM + out], [LEFT - out, BOTTOM + out],
       ] as const;
       const at = points.length / 3;
       for (const [x, y] of [corners[side]!, corners[(side + 1) % 4]!]) {

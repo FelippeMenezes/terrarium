@@ -18,6 +18,8 @@ export const FLOOR_HEIGHT = ROOM_HEIGHT + SLAB_HEIGHT;
 export const MAP_WIDTH = WORLD_WIDTH;
 /** Nas pontas, metade do vidro da parede fica além da última casa, e a moldura começa depois dele. */
 export const SIDE_MARGIN = GLASS_THICKNESS / 2;
+/** Em cima do primeiro andar: a tábua do teto dele e o vidro, e só então a moldura. */
+export const TOP_MARGIN = GLASS_THICKNESS + BOARD_THICKNESS;
 export const MAP_HEIGHT = FLOORS * FLOOR_HEIGHT;
 export const GRAVEL_HEIGHT = 80;
 
@@ -45,8 +47,9 @@ const BARE: Sizes = { 1: [512, 512], 2: [1024, 512], 3: [1024, 1024] };
 /** Tamanho da textura de uma sala. Potência de 2: placas antigas exigem. */
 export const atlasSize = (activity: Activity, modules: Modules) => (activity === 'idle' ? BARE : FURNISHED)[modules];
 export const MAX_TEXTURE = 2048;
-/** Triângulos por módulo, fora a casca da sala. Na vazia, são só os canudos, os fios e a LED. */
-export const furnitureTriangles = (activity: Activity) => (activity === 'idle' ? 600 : 3400);
+/** Triângulos por módulo, fora a casca da sala. Na vazia, são só os canudos, os fios, a LED e o encanamento. */
+const TRIANGLES: Partial<Record<Activity, number>> = { idle: 1100, generate: 3500 };
+export const furnitureTriangles = (activity: Activity) => TRIANGLES[activity] ?? 3900;
 /** Pixels por unidade nas imagens gravadas. */
 export const VIEW_RESOLUTION = 1.5;
 /** Altura da câmera na foto única de cada sala, usada sem placa de vídeo. */

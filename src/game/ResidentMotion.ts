@@ -1,8 +1,10 @@
 import type Phaser from 'phaser';
 import { BUNK } from '../sim/furniture';
+import type { Layout } from '../sim/layout';
 import type { Resident } from '../sim/types';
 import { IDLE_SECONDS, isLying, lieSeat, lieSwing, RUN_CYCLE, RUNG, WALK_CYCLE, type Clip } from './characters';
 import { isAsleep } from './snore';
+import { isRunningInWheel, wheelStep } from './Wheels';
 
 /** Arredonda as curvas do caminho. Quanto maior, mais macio e mais atrasado. */
 const SMOOTHING = 70;
@@ -42,7 +44,10 @@ export class ResidentMotion {
   asleepSince = -Infinity;
   private smooth: { x: number; depth: number } | null = null;
 
-  constructor(readonly resident: Resident) {}
+  /** Está sobre o arame de uma roda de hamster, e não no piso. */
+  inWheel = false;
+
+  constructor(readonly resident: Resident, private readonly layout: Layout) {}
 
   update(
     progress: number, delta: number, now: number, area: Phaser.Geom.Rectangle, project: Project,
@@ -60,6 +65,10 @@ export class ResidentMotion {
     // Em cima, sai da frente da escada e vai para o meio da cama.
     if (climbed > 0) this.x += -resident.bedSide * BUNK.ladder * lieSwing(inBed);
     this.height = BUNK.rise * climbed + BUNK.height * seat;
+    // Na sala das rodas, só se passa da frente delas entrando em uma.
+    const step = this.layout.roomAt(this.x, Math.round(this.floor))?.activity === 'generate' ? wheelStep(this.depth) : 0;
+    this.inWheel = step > 0;
+    this.height += step;
     this.screen = project(this.x, this.floor, this.depth, this.height);
     const { x, y } = this.screen;
     this.visible = x > area.left - 60 && x < area.right + 60 && y > area.top && y < area.bottom + 120;
@@ -97,6 +106,9 @@ export class ResidentMotion {
       if (resident.changing) return play('ride', idle);
       // À toa em uma sala vazia: parado, em pé
       if (resident.activity === 'idle') return play('ride', idle);
+      if (isRunningInWheel(resident)) {
+        return play('run', resident.id * 0.37 + lerp(resident.previousWalked, resident.walked, progress) / RUN_CYCLE);
+      }
       if (resident.activity === 'eat') return play('eat', seconds / 1.6);
       if (resident.activity === 'sleep') return play(resident.onSide ? 'sleepSide' : 'sleep', seconds / 2.8);
       return play('dance', seconds / 0.9);

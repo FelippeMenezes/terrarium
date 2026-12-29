@@ -8,7 +8,7 @@ precision highp float;
 uniform vec2 uSize;      // tamanho da imagem, em unidades do jogo
 uniform float uScale;    // pixels por unidade
 uniform vec2 uOffset;    // canto do ladrilho, em pixels
-uniform int uPiece;      // ambiente (0 = dormitório e 1 = sala vazia, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
+uniform int uPiece;      // ambiente (0 = dormitório, 1 = sala vazia e 2 = sala das rodas, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
 uniform float uHalf;     // salas: do meio até o lado de dentro da parede
 uniform float uAt[12];   // onde fica cada móvel: ver furnitureOf, em bake-rooms.mjs
 uniform vec3 uAmbient;   // luz da sala: ver roomLights.ts
@@ -26,6 +26,19 @@ uniform vec3 uCloset;    // closet no meio da parede do fundo: meia largura, alt
 uniform float uAir[4];   // canudos de ar: raio, raio dos furos, distância da quina e z da saída do teto
 uniform float uPower[6]; // fios e LED: raio do fio e do cobre, distância do teto; raio, altura e z da LED
 uniform float uLeds[3];  // x de cada LED
+uniform float uWater[9]; // encanamento: raio do tubo e das emendas; do teto e da parede até o principal; da parede até a
+                          // subida e do teto até o ramal; sprinkler: altura, raio do anel e do botão
+uniform vec4 uSprinklers; // x de cada um, distância entre as emendas do cano principal, e z
+uniform float uOutlet;   // x da saída de ar do teto
+uniform float uWheel[5]; // rodas: do meio do módulo até o eixo, altura do eixo, raio de fora, z da frente e de trás
+uniform vec4 uMotor;     // motorzinho atrás de cada roda: raio, comprimento, altura a partir do eixo dela e z da frente
+uniform vec3 uCharger;   // carregador de pilhas: meia largura, altura e grossura
+uniform vec4 uBattery;   // pilha: raio, comprimento e altura em que se apoia
+uniform float uBatteries[4]; // x de cada pilha
+uniform vec3 uLoose[4];   // pilhas soltas no chão: x, z e giro (9 = em pé)
+uniform sampler2D uLabel; // o que vai impresso no carregador e nas pilhas, visto de frente
+uniform sampler2D uMotherboard; // placas-mãe das paredes da sala de energia, lado a lado
+uniform float uMotherboards;    // largura de todas juntas
 uniform vec2 uSleeper;   // profundidade do quadril de quem dorme; e o lado da escada
 uniform float uAisle;    // piso livre na frente dos móveis (0 nas peças avulsas)
 uniform vec2 uEye;       // posição da câmera: lado e altura
@@ -50,7 +63,7 @@ const vec3 DOOR_AT = vec3(64., 34., 98.);
 
 const float WALL = 1., FLOOR = 2., SLABM = 3., WOOD = 4., CARD = 5., PENCIL = 6., COTTON = 7.,
   CLOTH = 8., PAPER = 12., METAL = 13., BLACK = 14., MATCH = 15.,
-  MAT = 27., GRAVEL = 30., STRIPE = 34., DOOR = 35., GLASS = 36., STRAW = 40., WIRE = 41., COPPER = 42., LED = 43.;
+  MAT = 27., GRAVEL = 30., STRIPE = 34., DOOR = 35., GLASS = 36., STRAW = 40., WIRE = 41., COPPER = 42., LED = 43., CHARGER = 44., BATTERY = 45., CHARGING = 46., PEN = 47., CAP = 48., GOLD = 49., SPRAY = 50., LOOSE_BATTERY = 51.;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float hash3(vec3 p) { return hash(p.xy + p.z * 17.17); }
@@ -242,8 +255,8 @@ vec4 straws(vec3 p) {
   vec3 k = vec3(p.x, p.y - H + uAir[2], p.z - BACK - uAir[2]);
   float R = 11., middle = length(k.yz);
   vec4 best = vec4(max(middle - uAir[0], abs(p.x) - W - 1.), atan(k.y, k.z), 1e3, middle / uAir[0]);
-  // Até o meio do teto, onde dobra para baixo
-  vec4 one = straw(vec3(p.z - uAir[3] + R, -k.y, p.x), R, 1.1, vec2(BACK + uAir[2] - uAir[3] + R, 1.1 * R + 12.), uAir[0]);
+  // Até a saída do teto, onde dobra para baixo
+  vec4 one = straw(vec3(p.z - uAir[3] + R, -k.y, p.x - uOutlet), R, 1.1, vec2(BACK + uAir[2] - uAir[3] + R, 1.1 * R + 12.), uAir[0]);
   return one.x < best.x ? one : best;
 }
 
@@ -281,8 +294,125 @@ void power(inout vec2 m, vec3 p) {
   add(m, max(body, l.y), LED);
   add(m, cyl(l + vec3(0, .8, 0), .8, uPower[3] + .8, .3), LED);
 }
+/** x a partir do meio do módulo mais próximo, onde fica a LED. */
+float inModule(float x) {
+  float near = uLeds[0];
+  for (int i = 1; i < 3; i++) if (abs(x - uLeds[i]) < abs(x - near)) near = uLeds[i];
+  return x - near;
+}
+/** Um ponto visto a partir de uma pilha solta, como se ela estivesse em pé, com o rótulo para a frente (+z). */
+vec3 fromBattery(vec3 p, vec3 at) {
+  p.xz -= at.xy;
+  if (at.z > 8.) return p;
+  p.xz = rot(at.z) * p.xz;
+  p.y -= uBattery.x;
+  // Deitada, com o polo positivo à esquerda. Rolou um pouco: o rótulo olha para a frente e para cima
+  return vec3(rot(-.5) * p.yz, uBattery.y * .5 - p.x).xzy;
+}
+/** A pilha solta mais próxima. */
+vec3 looseBattery(vec3 p) {
+  vec3 near = uLoose[0];
+  for (int i = 1; i < 4; i++) if (distance(p.xz, uLoose[i].xy) < distance(p.xz, near.xy)) near = uLoose[i];
+  return near;
+}
+/**
+ * Sala de gerar energia: o suporte e o motorzinho de cada roda, os fios e o carregador. A roda e as
+ * engrenagens, que giram, são desenhadas pelo jogo (Wheels3D.ts). Medidas em WHEEL, MOTOR, CHARGER e BATTERY (sim/furniture.ts).
+ */
+void generator(inout vec2 m, vec3 p) {
+  vec3 whole = p;
+  p.x = inModule(p.x);
+  float side = p.x < 0. ? -1. : 1., r = uPower[0];
+  // Um lado é o espelho do outro. `w`: a partir do eixo, no fundo da roda.
+  vec3 q = vec3(abs(p.x), p.yz), w = q - vec3(uWheel[0], uWheel[1], uWheel[4]);
+  // Costas das engrenagens: daí para trás fica o suporte
+  float plate = uMotor.w - uWheel[4], rack = plate - 4.;
+  // O suporte de arame grosso: duas pernas abertas até o chão, que seguem para a frente, por baixo da roda
+  vec3 leg = vec3(abs(w.x), w.yz), foot = vec3(40., 1.9 - uWheel[1], rack);
+  add(m, cap(leg, vec3(7., -3., rack), foot, 1.9), METAL);
+  add(m, cap(leg, foot, vec3(40., foot.y, uWheel[3] - uWheel[4] - 4.), 1.9), METAL);
+  add(m, box(w - vec3(0, foot.y, rack), vec3(40., 1.5, 1.5), .8), METAL);
+  add(m, cylz(w - vec3(0, 0, rack), 1.8, 11., .8), METAL);
+  // O motor, em cima do suporte, com uma base preta estreita: a lata prateada aparece em volta do pinhão
+  vec3 k = w - vec3(0, uMotor.z, plate);
+  float back = plate - 2.4 - uMotor.y;
+  add(m, max(cylz(k + vec3(0, 0, uMotor.y * .5 + 2.4), uMotor.y * .5, uMotor.x, 1.2), abs(k.x) - uMotor.x * .9), METAL);
+  add(m, cylz(k + vec3(0, 0, uMotor.y + 4.), 1.8, uMotor.x * .72, .8), BLACK);
+  add(m, box(w - vec3(0, uMotor.z * .5, plate - 1.4), vec3(3.4, uMotor.z * .5 + 4., 1.2), .9), BLACK);
+  // O carregador, encostado na parede: a caixa preta, o vão das pilhas, as quatro pilhas AA e as duas luzes
+  vec3 c = p - vec3(0, 0, BACK);
+  float top = uCharger.y, thick = uCharger.z, bed = uBattery.x * 2. + .6;
+  float well = box(c - vec3(0, uBattery.z + uBattery.y * .5 + .6, thick + 10. - bed), vec3(uCharger.x - 2.6, uBattery.y * .5 + 2.4, 10.), .8);
+  add(m, max(box(c - vec3(0, top * .5, thick * .5), vec3(uCharger.x, top * .5, thick * .5), 2.5), -well), CHARGER);
+  for (int i = 0; i < 4; i++) {
+    vec3 b = c - vec3(uBatteries[i], uBattery.z + uBattery.y * .5, thick - uBattery.x - .3);
+    add(m, cyl(b, uBattery.y * .5, uBattery.x, .7), BATTERY);
+    add(m, cyl(b - vec3(0, uBattery.y * .5 + .5, 0), .7, 2.3, .3), BATTERY);
+  }
+  add(m, box(vec3(abs(c.x) - 13.8, c.y - 4.6, c.z - thick), vec3(3., 1., .6), .4), CHARGING);
+  // As pilhas soltas, de enfeite
+  for (int i = 0; i < 4; i++) {
+    vec3 b = fromBattery(whole, uLoose[i]) - vec3(0, uBattery.y * .5, 0);
+    add(m, cyl(b, uBattery.y * .5, uBattery.x, .7), LOOSE_BATTERY);
+    add(m, cyl(b - vec3(0, uBattery.y * .5 + .5, 0), .7, 2.3, .3), LOOSE_BATTERY);
+  }
+  // Os fios de cada roda: descem do motor, seguem pelo chão, junto à parede, e entram na lateral do carregador
+  float floorZ = uWheel[4] + back - 7.;
+  for (float i = 0.; i < 2.; i++) {
+    float out_ = i * 2. - 1.;
+    vec3 a = vec3(uWheel[0] + out_ * 3.5, uWheel[1] + uMotor.z - 2., uWheel[4] + back - 3.);
+    vec3 b = vec3(uWheel[0] - 5. + out_ * 3.5, r, floorZ - i * 5.);
+    vec3 d = vec3(uCharger.x + 14., r, b.z), e = vec3(uCharger.x + 4., 7., b.z), f = vec3(uCharger.x - 1., 7., b.z);
+    add(m, cap(q, a, b, r), WIRE);
+    add(m, cap(q, b, d, r), WIRE);
+    add(m, cap(q, d, e, r), WIRE);
+    // A ponta desencapada, que entra no carregador
+    add(m, cap(q, e, f, uMode == 1 ? max(uPower[1], 1.05) : uPower[1]), COPPER);
+  }
+  // Do carregador, a energia sobe pela parede do fundo até os fios do teto
+  vec3 s = vec3(abs(p.x), p.yz), wall = vec3(6., top + 12., BACK + r + 1.2), high = vec3(6., H - 5., wall.z);
+  vec3 from = vec3(6., top + .8, BACK + thick * .5);
+  add(m, cap(s, from, from + vec3(0, 6., -4.), r), WIRE);
+  add(m, cap(s, from + vec3(0, 6., -4.), wall, r), WIRE);
+  add(m, cap(s, wall, high, r), WIRE);
+  add(m, cap(s, high, vec3(6., H - uPower[2], BACK + 7. + (side + 1.) * 1.8), uMode == 1 ? 1.05 : uPower[1]), COPPER);
+  add(m, cyl(s - from - vec3(0, .3, 0), .9, 2.4, .5), COPPER);
+}
+/** Tubo de caneta, sextavado, com uma quina para cima. `k`: corte dele; `r`: do meio até as faces. */
+float hexagon(vec2 k, float r) { k = abs(k); return max(k.x * .5 + k.y * .8660, k.x) - r; }
+/** x a partir do sprinkler mais próximo. */
+float fromSprinkler(float x) { vec2 d = x - uSprinklers.xy; return abs(d.x) < abs(d.y) ? d.x : d.y; }
+/** Canos de água e sprinklers. Medidas em WATER (sim/furniture.ts). */
+void water(inout vec2 m, vec3 p) {
+  float r = uWater[0], joint = uWater[1], y = H - uWater[2], z = BACK + uWater[3], low = H - uWater[5], out_ = BACK + uWater[4];
+  float bound = max(y - joint - 3. - p.y, 0.);
+  // Longe dele, basta uma distância aproximada: os raios e a malha andam mais rápido
+  if (bound > 12.) { add(m, bound, PEN); return; }
+  float x = fromSprinkler(p.x), end = uSprinklers.w;
+  // O principal, de uma parede lateral à outra, e as emendas: uma no ramal, e as outras a cada tubo
+  add(m, max(hexagon(vec2(p.z - z, p.y - y), r), abs(p.x) - W - 1.), PEN);
+  float side = abs(mod(x + uSprinklers.z * .5, uSprinklers.z) - uSprinklers.z * .5);
+  add(m, max(cyl(vec3(p.y - y, side, p.z - z), 6.5, joint, 1.), abs(p.x) - W + .5), CAP);
+  // O ramal: uma tampa leva a água até a frente do canudo de ar e sobe; no teto, outro tubo vai até o sprinkler
+  vec3 q = vec3(x, p.yz);
+  add(m, cap(q, vec3(0, y, z), vec3(0, y, out_), joint - .5), CAP);
+  add(m, cap(q, vec3(0, y, out_), vec3(0, low, out_), joint - .5), CAP);
+  add(m, cylz(q - vec3(0, low, out_ + 4.), 5., joint - .2, .8), CAP);
+  add(m, max(hexagon(q.xy - vec2(0, low), r), max(out_ - p.z, p.z - end)), PEN);
+  // O sprinkler, de cabeça para baixo: a emenda, o anel de metal do frasco, a haste e o botão, com o furinho para o vidro
+  vec3 s = q - vec3(0, 0, end);
+  float tip = H - uWater[6];
+  add(m, cyl(s - vec3(0, low, 0), 4.6, joint, 1.), CAP);
+  add(m, cyl(s - vec3(0, low - 6.6, 0), 2.9, uWater[7], .9), GOLD);
+  add(m, cyl(s - vec3(0, low - 10.5, 0), 1.6, 2.2, .3), GOLD);
+  float top = low - 11.2, tall = top - tip;
+  float button = cyl(s - vec3(0, tip + tall * .5, 0), tall * .5, uWater[8], 1.1);
+  vec3 hole = s - vec3(0, tip + tall * .5, uWater[8]);
+  add(m, uMode == 1 ? button : max(button, -cylz(hole, 1., 1.7, .1)), SPRAY);
+}
 void airAndPower(inout vec2 m, vec3 p) {
   add(m, straws(p).x, STRAW);
+  water(m, p);
   power(m, p);
 }
 
@@ -330,7 +460,8 @@ vec2 map(vec3 p) {
   }
   if (uMode != 1) shell(m, p);
   if (room == 0) dormitory(m, p);
-  if (room == 1) airAndPower(m, p);
+  if (room > 0) airAndPower(m, p);
+  if (room == 2) generator(m, p);
   return m;
 }
 
@@ -606,6 +737,49 @@ vec3 cardboard(vec2 u) {
 }
 
 /** Cor, brilho, reflexo e luz própria de cada material. */
+/**
+ * Piso da sala de energia: a mesma tábua, pintada com tinta emborrachada preta, sem espessura. No caminho entre as
+ * portas, o mesmo dos tapetes do quarto, os passos gastaram a tinta: primeiro ela fica cinza, e depois a madeira aparece.
+ */
+vec3 rubber(vec2 u, out float gloss) {
+  // Tinta fosca, com grãos de borracha
+  vec3 c = vec3(.03, .031, .035) * (.8 + .4 * fbm(u * .06)) + .012 * step(.8, noise(u * .55));
+  // Distância até o meio do caminho, com a beirada irregular
+  float off = abs(u.y - 44.) + (fbm(u * vec2(.018, .05) + 5.) - .5) * 34.;
+  float path = smoothstep(40., 16., off);
+  // Riscos de sola, compridos no sentido de quem anda
+  float scuff = noise(u * vec2(.035, .5) + 20.) * .6 + noise(u * vec2(.09, .9) + 40.) * .4;
+  c = mix(c, vec3(.2, .19, .18) * (.45 + 1.1 * scuff), path * .9);
+  float bare = smoothstep(.44, .56, fbm(u * vec2(.02, .06) + 60.) * .65 + scuff * .35) * smoothstep(.4, .9, path);
+  gloss = mix(.16, .06, path);
+  return mix(c, board(u) * .95, bare * .9);
+}
+/** Parede da sala de energia: placas-mãe em tamanho real (paint-motherboard.js). `u`: ao longo da parede e altura. */
+vec3 motherboard(vec2 u) {
+  // Com `textureLod`: o risco na divisa das repetições viria do cálculo automático do tamanho
+  vec3 c = textureLod(uMotherboard, vec2(u.x / uMotherboards, u.y / H), .8).rgb;
+  return pow(c, vec3(2.2));
+}
+/** O que cobre a parede do fundo de cada ambiente. */
+vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : cardboard(u); }
+/** Plástico transparente cheio de água: o fundo aparece, um pouco azulado, entre as quinas claras. */
+vec3 penColor(vec3 p, vec3 n, out float gloss) {
+  gloss = .9;
+  bool main = p.z < BACK + uWater[3] + uWater[0] + 1.5 && p.y < H - uWater[2] + uWater[0] + 1.5;
+  vec3 behind = main ? backWall(p.xy) : board(p.xz) * .8;
+  // Do meio do tubo até a beirada, de -1 a 1, como visto da frente
+  float v = main ? (p.y - H + uWater[2]) / uWater[0] : fromSprinkler(p.x) / uWater[0];
+  float core = smoothstep(.72, .6, abs(v));
+  vec3 c = mix(behind * .75 + .1, behind * vec3(.2, .62, .9) + vec3(.01, .15, .3), core);
+  // A parede do tubo onde a água começa, e o risco de luz comprido das faces
+  c *= 1. - .35 * smoothstep(.12, .0, abs(abs(v) - .68));
+  c += vec3(.5, .56, .6) * smoothstep(.09, .02, abs(v - (main ? .4 : -.4)));
+  // Bolhas de ar presas, de tamanhos diferentes
+  float along = main ? p.x : p.z;
+  float cell = floor(along / 23.), seed = hash(vec2(cell, main ? 3. : 8.));
+  float bubble = length(vec2(along - (cell + .2 + seed * .6) * 23., (v - .25) * uWater[0])) - .5 - seed * .6;
+  return mix(c, vec3(.8, .9, .95), smoothstep(.3, -.1, bubble) * step(.35, seed) * .8);
+}
 vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out vec3 glow) {
   gloss = .08; mirror = 0.; glow = vec3(0);
   if (id == STRIPE + 200.) { gloss = .55; return pipeColor(p) * .8; }
@@ -627,6 +801,11 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
       if (p.z < BACK - .5) return vec3(.06, .04, .035) * mix(.25, 1., smoothstep(-uCloset.z, 0., p.z - BACK));
       return notebook(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
     }
+    if (room == 2) {
+      gloss = .3;
+      // Nas paredes laterais, uma placa inteira logo depois da porta
+      return motherboard(abs(n.z) > .5 ? u : vec2(sign(p.x) * (p.z - BACK) + 396., p.y));
+    }
     return cardboard(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
   }
   if (id == FLOOR) {
@@ -638,7 +817,15 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
       return vec3(0);
     }
     gloss = .22; mirror = .05;
-    return board(p.xz);
+    vec3 c = board(p.xz);
+    if (room == 2) {
+      c = rubber(p.xz, gloss);
+      mirror = 0.;
+      // A sombra das rodas, que não estão na arte: mais forte onde elas quase tocam o chão
+      float x = abs(abs(inModule(p.x)) - uWheel[0]), z = max(uWheel[4] - p.z, p.z - uWheel[3]);
+      c *= 1. - (.3 * smoothstep(uWheel[2], 10., x) + .3 * smoothstep(34., 0., x)) * smoothstep(9., -7., z);
+    }
+    return c;
   }
   if (id == SLABM) return wood(p.xz, vec3(.3, .17, .1)) * (p.y < H + 1. ? .8 : 1.);
   if (id == WOOD) { gloss = .2; return wood(abs(n.y) > .6 ? p.xz : p.xy, vec3(.42, .26, .16)); }
@@ -697,12 +884,39 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     return mix(mix(vec3(.75, .55, .35), vec3(.4, .55, .65), u.y / frame.y * .5 + .5), fabric(seed) * 1.2, hill);
   }
   if (id == STRAW) return strawColor(p, gloss);
+  if (id == PEN) return penColor(p, n, gloss);
+  if (id == CAP) { gloss = .7; return vec3(.012, .06, .5); }
+  if (id == GOLD) { gloss = .9; mirror = .25; return vec3(.72, .46, .14); }
+  if (id == SPRAY) {
+    gloss = .6;
+    // O bico, por onde sairia a água
+    float hole = length(vec2(fromSprinkler(p.x), p.y - H + (uWater[6] + uWater[5] + 11.2) * .5));
+    return p.z > uSprinklers.w && hole < 1.75 ? vec3(.03) : vec3(.78, .8, .84);
+  }
   if (id == WIRE) { gloss = .45; return vec3(.72, .015, .02); }
   if (id == COPPER) {
     // Vários fiozinhos torcidos
     gloss = .85; mirror = .15;
     return vec3(.86, .4, .17) * (.7 + .3 * sin((p.x + p.z) * 3.2 + p.y * 4.));
   }
+  if (id == CHARGER || id == BATTERY) {
+    // Impresso só no que olha para a frente; a pilha é redonda, e o rótulo dá a volta nela
+    vec4 ink = texture(uLabel, vec2(inModule(p.x) / (2. * uCharger.x) + .5, p.y / uCharger.y));
+    if (id == CHARGER) { gloss = .3; if (n.z < .7) ink.a = 0.; }
+    else { gloss = .7; mirror = .04; }
+    return mix(vec3(.022, .022, .026), pow(ink.rgb, vec3(2.2)), ink.a);
+  }
+  if (id == LOOSE_BATTERY) {
+    gloss = .7; mirror = .04;
+    vec3 b = fromBattery(p, looseBattery(p));
+    // O polo negativo é de metal
+    if (b.y < .8) return vec3(.55, .54, .52);
+    // O rótulo é o da primeira pilha do carregador. Atrás, só as cores dela
+    float side = b.z > 0. ? b.x : sign(b.x) * uBattery.x * .97;
+    vec4 ink = texture(uLabel, vec2((uBatteries[0] + side) / (2. * uCharger.x) + .5, (b.y + uBattery.z) / uCharger.y));
+    return pow(ink.rgb, vec3(2.2));
+  }
+  if (id == CHARGING) { glow = vec3(.06, .95, .16); return vec3(.02); }
   if (id == LED) {
     // Acesa: brilha por conta própria, mais forte no meio do que na aba
     float tip = smoothstep(H - 4., H - 9., p.y);

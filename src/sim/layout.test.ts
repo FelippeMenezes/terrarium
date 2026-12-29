@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { spotsOf, BUNK, CLOSET, type Modules } from './furniture';
+import { spotsOf, BUNK, CLOSET, type Modules, WHEEL, WHEEL_DEPTH, wheelsOf } from './furniture';
 import { Layout, readPlan } from './layout';
 import { CELL_WIDTH, DOOR_DEPTH, MODULE_WIDTH, WALL_WIDTH } from './map';
 
@@ -103,7 +103,7 @@ describe('Layout: caminhos', () => {
 
 describe('Layout: por onde se anda', () => {
   it.each([1, 2, 3] as Modules[])('em salas de %i módulo(s), sempre há passagem de porta a porta', (modules) => {
-    for (const letter of 'spe') {
+    for (const letter of 'speg') {
       const layout = layoutOf(letter.repeat(modules));
       const { width } = layout.rooms[0]!;
       for (let x = 0; x < width; x++) {
@@ -111,6 +111,17 @@ describe('Layout: por onde se anda', () => {
         expect(nearest).toBeLessThanOrEqual(deepest);
       }
       expect(layout.depthRange(WALL_WIDTH, 0)).toEqual([DOOR_DEPTH, DOOR_DEPTH]);
+    }
+  });
+
+  it('há caminho até dentro de toda roda, e só na linha do eixo dela', () => {
+    for (const modules of [1, 2, 3] as const) {
+      const layout = layoutOf('g'.repeat(modules));
+      for (const x of wheelsOf(modules)) {
+        const at = (modules * MODULE_WIDTH) / 2 + x;
+        expect(layout.depthRange(at, 0)[1]).toBe(WHEEL_DEPTH);
+        expect(layout.depthRange(at + 5, 0)[1]).toBeLessThan(WHEEL.front);
+      }
     }
   });
 

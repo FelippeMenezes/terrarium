@@ -13,6 +13,7 @@ import { ResidentSprites } from './ResidentSprites';
 import { FLOOR_HEIGHT, floorY } from './rooms';
 import { SaloonDoors } from './SaloonDoors';
 import { isAsleep } from './snore';
+import { Wheels } from './Wheels';
 
 const STEP_MS = STEP_SECONDS * 1000;
 /** Depois de uma travada longa, o jogo perde tempo em vez de tentar recuperar tudo. */
@@ -28,6 +29,7 @@ export class AquariumScene extends Phaser.Scene {
   private sprites: ResidentSprites | null = null;
   private readonly doors = new Doors(world.layout);
   private readonly saloon = new SaloonDoors(world.layout);
+  private readonly wheels = new Wheels(world.layout);
   private map!: AquariumMap;
   private control!: CameraControl;
   private accumulator = 0;
@@ -43,7 +45,7 @@ export class AquariumScene extends Phaser.Scene {
 
   create(): void {
     const canvasMode = this.game.renderer.type === Phaser.CANVAS;
-    this.map = new AquariumMap(this, canvasMode, world.layout, this.doors, this.saloon);
+    this.map = new AquariumMap(this, canvasMode, world.layout, this.doors, this.saloon, this.wheels);
     this.control = new CameraControl(this);
     if (canvasMode) this.sprites = new ResidentSprites(this, world.layout, this.doors);
     // No 3D, este canvas só recebe o mouse. Transparente, o navegador nem precisa compô-lo.
@@ -131,13 +133,14 @@ export class AquariumScene extends Phaser.Scene {
     this.map.update(visible, this.control.distance);
     for (const resident of world.residents) {
       let motion = this.motions.get(resident.id);
-      if (!motion) this.motions.set(resident.id, motion = new ResidentMotion(resident));
+      if (!motion) this.motions.set(resident.id, motion = new ResidentMotion(resident, world.layout));
       motion.update(progress, delta, this.time.now, visible, this.project);
     }
     this.doors.update(delta, this.motions.values());
     this.saloon.update(delta, this.motions.values());
+    this.wheels.update(delta, world.residents);
     for (const motion of this.motions.values()) if (this.saloon.hides(motion)) motion.visible = false;
-    this.map.drawOpenings(visible);
+    this.map.drawMoving(visible);
     if (this.sprites) {
       this.sprites.draw(this.motions.values(), session.selectedId);
       this.sprites.drawCarried(this.carry);

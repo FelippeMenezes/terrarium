@@ -2,12 +2,12 @@ import type Phaser from 'phaser';
 import { CLOSET, hasCloset, type Modules } from '../sim/furniture';
 import { FLOORS } from '../sim/map';
 import type { Elevator, Layout, Room } from '../sim/layout';
-import { GLASS, glassWalls, JOINT, JOINT_HALF, wallJoints } from './glass';
+import { GLASS, glassWalls, JOINT, JOINT_HALF, onRoof, wallJoints } from './glass';
 import { gradientTexture } from './house';
 import {
   BACK_WALL, BOARD_THICKNESS, DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLAT_EYE_DISTANCE, FLAT_EYE_Y, FLOOR_HEIGHT, floorY,
   GLASS_THICKNESS, GRAVEL_HEIGHT,
-  innerHalf, MAP_HEIGHT, MAP_WIDTH, ROOM_INNER, SHAFT_WIDTH, SIDE_MARGIN, STRIP_HALF, VIEW_RESOLUTION, WALL_WIDTH,
+  innerHalf, MAP_HEIGHT, MAP_WIDTH, ROOM_INNER, SHAFT_WIDTH, SIDE_MARGIN, STRIP_HALF, TOP_MARGIN, VIEW_RESOLUTION, WALL_WIDTH,
 } from './rooms';
 import { CLOSET_BRANDS, type ClosetBrand, CLOSET_SHEET, closetBrands } from './closetBrand';
 import { drawPrints, PIPE_SIDES, pipeSide, printOnPhoto } from './pipeBrand';
@@ -18,6 +18,8 @@ import type { Doors } from './Doors';
 import type { Place } from './ResidentMotion';
 import type { View } from './gl';
 import { Scenery3D } from './Scenery3D';
+import { WheelDrawings } from './WheelDrawings';
+import type { Wheels } from './Wheels';
 
 /** Sobreposição entre peças vizinhas: evita riscos claros nas emendas durante o zoom. */
 const OVERLAP = 0.7;
@@ -44,7 +46,7 @@ interface PipeDoor { image: Phaser.GameObjects.Image; elevator: Elevator; side: 
 
 /**
  * Salas, elevadores e moldura. Com placa de vídeo, tudo é 3D (Scenery3D); sem ela, fotos
- * paradas. As salas se repetem (3 tipos, de 3 tamanhos), então o mapa quase não pesa na memória.
+ * paradas. As salas se repetem (poucos tipos, de 3 tamanhos), então o mapa quase não pesa na memória.
  */
 export class AquariumMap {
   /** Só sem placa de vídeo. */
@@ -57,14 +59,15 @@ export class AquariumMap {
   private readonly slabs: Piece[] = [];
   private readonly joints: Piece[] = [];
   private readonly saloons: Saloon[] = [];
+  private wheelDrawings: WheelDrawings | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene, private readonly canvasMode: boolean,
     private readonly layout: Layout, private readonly doors: Doors,
-    private readonly saloon: SaloonDoors,
+    private readonly saloon: SaloonDoors, private readonly wheels: Wheels,
   ) {
     if (!canvasMode) {
-      this.scenery = new Scenery3D(scene.game.canvas, layout, doors, saloon);
+      this.scenery = new Scenery3D(scene.game.canvas, layout, doors, saloon, wheels);
       return;
     }
     // A parede é só a cor de fundo da página (#game, em style.css): desenhar uma a cada
@@ -84,10 +87,11 @@ export class AquariumMap {
     }
   }
 
-  /** Portas do modo de imagens, depois de se saber quanto estão abertas. */
-  drawOpenings(visible: Phaser.Geom.Rectangle): void {
+  /** Portas e rodas do modo de imagens, depois de se saber quanto estão abertas ou giraram. */
+  drawMoving(visible: Phaser.Geom.Rectangle): void {
     this.drawDoors(visible);
     this.drawSaloons(visible);
+    this.wheelDrawings?.draw(visible);
   }
 
   /** Só com placa de vídeo. */
@@ -128,8 +132,10 @@ export class AquariumMap {
     await Promise.all([...names].map((name) => this.loadTexture(name)));
     this.addSaloons();
     this.addUnlit();
+    this.wheelDrawings = new WheelDrawings(scene, this.wheels, (x, floor, depth, height) => this.project(x, floor, depth, height));
     for (const room of layout.rooms) {
       this.rooms.push(this.addPiece(room.left, room.floor * FLOOR_HEIGHT, room.width, 0, photoName(room)));
+      if (room.floor === 0) this.addRoof(room.left, room.width, 0, photoName(room));
     }
     // Da cor do cano
     gradientTexture(scene, 'door', false, [
@@ -164,6 +170,10 @@ export class AquariumMap {
         this.pipeDoors.push({ image, elevator, side });
       }
     }
+    for (const { x, floor } of layout.elevators) {
+      // Na frente da silhueta (21), como o vidro dos outros andares
+      if (floor === 0) this.addRoof(x - SHAFT_WIDTH / 2, SHAFT_WIDTH, 22, 'shaft-front');
+    }
     this.addShaftEnds();
     this.addJoints();
     const parts = 3;
@@ -172,6 +182,18 @@ export class AquariumMap {
       scene.add.image(-SIDE_MARGIN + (i * wide) / parts, MAP_HEIGHT, 'gravel').setOrigin(0).setDepth(1)
         .setDisplaySize(wide / parts + OVERLAP, GRAVEL_HEIGHT);
     }
+  }
+
+  /**
+   * O vidro e a tábua do teto do primeiro andar. Nos outros, vêm na foto da peça de cima: aqui, uma foto igual fica um
+   * andar acima, recortada.
+   */
+  private addRoof(left: number, width: number, depth: number, texture: string): void {
+    const piece = this.addPiece(left, -FLOOR_HEIGHT, width, depth, texture);
+    const { width: wide, height } = piece.image;
+    const tall = (height * TOP_MARGIN) / FLOOR_HEIGHT;
+    piece.image.setCrop(0, height - tall, wide, tall);
+    this.joints.push(piece);
   }
 
   /**
@@ -206,7 +228,7 @@ export class AquariumMap {
         context.fillRect(JOINT_HALF - to, 0, to * 2, GLASS_THICKNESS);
       }
     });
-    for (const { x, floor } of wallJoints(layout)) {
+    for (const { x, floor } of [...onRoof(wallJoints(layout)), ...wallJoints(layout)]) {
       place('glass-joint', x, floorY(floor) + BOARD_THICKNESS, JOINT_HALF * 2, GLASS_THICKNESS);
     }
 
@@ -245,7 +267,7 @@ export class AquariumMap {
       fade(context, [0, GLASS_THICKNESS], GLASS);
       context.fillRect(0, 0, SIDE_MARGIN, GLASS_THICKNESS);
     });
-    for (let floor = 0; floor < FLOORS; floor++) {
+    for (let floor = -1; floor < FLOORS; floor++) {
       for (const x of [-SIDE_MARGIN / 2, MAP_WIDTH + SIDE_MARGIN / 2]) {
         place('glass-end', x, floorY(floor) + BOARD_THICKNESS, SIDE_MARGIN, GLASS_THICKNESS);
       }
@@ -347,7 +369,7 @@ export class AquariumMap {
   }
 
   /**
-   * As pontas de cada elevador. Em cima, se houver uma sala, a foto dela traz a tábua do piso, e um pedaço
+   * As pontas de cada elevador. Em cima, a foto da sala ou do vidro do alto traz uma tábua, e um pedaço
    * de cano a cobre. Embaixo, a tábua do teto da sala continua.
    */
   private addShaftEnds(): void {
@@ -373,7 +395,7 @@ export class AquariumMap {
       this.joints.push({ image, left, top, width: SHAFT_WIDTH });
     };
     for (const { x, floor } of layout.elevators) {
-      if (floor > 0 && !layout.elevatorAt(x, floor - 1)) place('shaft-cap', x, floor * FLOOR_HEIGHT - BOARD_THICKNESS);
+      if (!layout.elevatorAt(x, floor - 1)) place('shaft-cap', x, floor * FLOOR_HEIGHT - BOARD_THICKNESS);
       if (!layout.elevatorAt(x, floor + 1)) place('shaft-board', x, (floor + 1) * FLOOR_HEIGHT - BOARD_THICKNESS);
     }
   }
@@ -452,6 +474,7 @@ export class AquariumMap {
   private addFrame(): void {
     const { scene } = this;
     const bottom = MAP_HEIGHT + GRAVEL_HEIGHT;
+    const top = -TOP_MARGIN;
     const strip = (key: string, x: number, y: number, width: number, height: number, depth = 30) =>
       scene.add.image(x, y, key).setOrigin(0).setDepth(depth).setDisplaySize(width, height);
     const metal: Stop[] = [
@@ -464,9 +487,9 @@ export class AquariumMap {
     gradientTexture(scene, 'frame-top', true, metal);
     gradientTexture(scene, 'frame-bottom', true, flipped);
     const SIZE = 58;
-    strip('frame-left', -SIDE_MARGIN - SIZE, -SIZE, SIZE, bottom + SIZE * 2);
-    strip('frame-right', MAP_WIDTH + SIDE_MARGIN, -SIZE, SIZE, bottom + SIZE * 2);
-    strip('frame-top', -SIDE_MARGIN - SIZE, -SIZE, MAP_WIDTH + (SIDE_MARGIN + SIZE) * 2, SIZE, 31);
+    strip('frame-left', -SIDE_MARGIN - SIZE, top - SIZE, SIZE, bottom - top + SIZE * 2);
+    strip('frame-right', MAP_WIDTH + SIDE_MARGIN, top - SIZE, SIZE, bottom - top + SIZE * 2);
+    strip('frame-top', -SIDE_MARGIN - SIZE, top - SIZE, MAP_WIDTH + (SIDE_MARGIN + SIZE) * 2, SIZE, 31);
     strip('frame-bottom', -SIDE_MARGIN - SIZE, bottom, MAP_WIDTH + (SIDE_MARGIN + SIZE) * 2, SIZE, 31);
   }
 }

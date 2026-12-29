@@ -1,0 +1,218 @@
+import { GEARS, PINION_HEIGHT, WHEEL, WHEEL_AXLE } from '../sim/furniture';
+import type { Room } from '../sim/layout';
+import { COLOR_FRAGMENT, type Color, hex } from './ColorMesh';
+import { createBuffer, createProgram, PROJECT, useAttributes, useProgram, type Program, type View } from './gl';
+import { floorY } from './rooms';
+import { GEAR_COLORS, GEAR_HOLES, gearOutline, pinionAngle, SHAFT_RADIUS, type Wheels, WHEEL_SIDES } from './Wheels';
+
+// Rodas de hamster e as engrenagens no meio delas: só o que gira. O suporte, os motores, os fios e o
+// carregador, parados, fazem parte da malha da sala (tools/bake).
+
+const VERTEX = `
+  attribute vec3 aPoint;   // a partir do eixo: x, altura e profundidade no mapa
+  attribute vec3 aNormal;
+  attribute vec4 aColor;
+  uniform vec2 uPlace;     // eixo no mapa
+  uniform vec2 uTurn;      // cosseno e seno do giro
+  uniform float uLight;
+  varying vec4 vColor;
+  ${PROJECT}
+  vec2 turn(vec2 v) { return vec2(v.x * uTurn.x - v.y * uTurn.y, v.x * uTurn.y + v.y * uTurn.x); }
+  void main() {
+    vec2 at = turn(aPoint.xy), n = turn(aNormal.xy);
+    gl_Position = project(vec3(uPlace.x + at.x, uPlace.y - at.y, aPoint.z), aPoint.z);
+    // A luz não gira com a roda: vem da LED, de cima e da frente, e um pouco volta do piso
+    float light = .42 + .5 * max(0., n.y * .8 - aNormal.z * .6) + .1 * max(0., -n.y);
+    float shine = pow(max(0., n.y * .55 - aNormal.z * .83), 14.) * .5;
+    vColor = vec4((aColor.rgb * light + shine) * uLight, 1.);
+  }`;
+/** Ponto e normal (6 x Float32) e cor (4 x Uint8). */
+const STRIDE = 28;
+const STEEL = hex('#c3c8cc');
+/** Lados do aro e pontos em volta da roda. */
+const [ROUND, AROUND] = [6, 48];
+/** O que sobra de luz em uma sala trancada. */
+const UNLIT = 0.3;
+
+/** De frente, a luz da roda deixaria as engrenagens apagadas. */
+const lit = (color: string) => hex(color).map((value) => Math.min(255, value * 1.25)) as Color;
+
+type Vector = [number, number, number];
+/** Trecho da lista de índices. */
+interface Part { first: number; count: number }
+
+export class Wheels3D {
+  private readonly program: Program;
+  private readonly vertices: WebGLBuffer;
+  private readonly indices: WebGLBuffer;
+  private readonly points: number[] = [];
+  private readonly colors: number[] = [];
+  private readonly triangles: number[] = [];
+  private readonly wheel: Part;
+  private readonly pinion: Part;
+
+  constructor(private readonly gl: WebGLRenderingContext, private readonly wheels: Wheels) {
+    this.wheel = this.part(() => {
+      this.addWheel();
+      // Presa ao eixo: é uma peça só com a roda
+      const { front } = GEARS.gear;
+      this.addGear(GEARS.gear, lit(GEAR_COLORS.gear));
+      for (let i = 0; i < GEAR_HOLES.count; i++) {
+        const at = this.around(GEAR_HOLES.at, ((i + 0.5) / GEAR_HOLES.count) * Math.PI * 2);
+        this.addDisc(at, GEAR_HOLES.radius, front - 0.15, hex(GEAR_COLORS.hole));
+      }
+      this.addHub(SHAFT_RADIUS.gear, front - 4, hex(GEAR_COLORS.shaft));
+    });
+    this.pinion = this.part(() => {
+      this.addGear(GEARS.pinion, lit(GEAR_COLORS.pinion));
+      this.addDisc([0, 0], SHAFT_RADIUS.pinion, GEARS.pinion.front - 0.15, hex(GEAR_COLORS.shaft));
+    });
+
+    const total = this.points.length / 6;
+    const data = new ArrayBuffer(total * STRIDE);
+    const floats = new Float32Array(data);
+    const bytes = new Uint8Array(data);
+    for (let i = 0; i < total; i++) {
+      floats.set(this.points.slice(i * 6, i * 6 + 6), i * 7);
+      bytes.set(this.colors.slice(i * 4, i * 4 + 4), i * STRIDE + 24);
+    }
+    this.program = createProgram(gl, VERTEX, COLOR_FRAGMENT, ['aPoint', 'aNormal', 'aColor']);
+    this.vertices = createBuffer(gl, gl.ARRAY_BUFFER, bytes);
+    this.indices = createBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(this.triangles));
+  }
+
+  private part(build: () => void): Part {
+    const first = this.triangles.length;
+    build();
+    return { first, count: this.triangles.length - first };
+  }
+
+  private addWheel(): void {
+    const { front, back } = WHEEL_SIDES;
+    const { radius, bar, rim, bars, spokes } = WHEEL;
+    const track = radius + bar;
+    for (const depth of [front, back]) this.addRing(track, rim, depth);
+    for (let i = 0; i < bars; i++) {
+      const at = this.around(track, (i / bars) * Math.PI * 2);
+      this.addBar([...at, front], [...at, back], bar);
+    }
+    for (let i = 0; i < spokes; i++) {
+      const at = (i / spokes) * Math.PI * 2;
+      this.addBar([...this.around(4, at), back], [...this.around(track, at), back], bar * 1.15);
+    }
+  }
+
+  draw(view: View, rooms: Room[]): void {
+    const { gl, program: { uniforms } } = this;
+    let ready = false;
+    for (const wheel of this.wheels.all) {
+      const { room, x, floor, angle } = wheel;
+      if (!rooms.includes(room)) continue;
+      if (!ready) {
+        useProgram(gl, this.program, view);
+        gl.bindBuffer(gl.ARRAY_BUFFER, this.vertices);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indices);
+        useAttributes(gl, STRIDE, [
+          [3, gl.FLOAT, false, 0], [3, gl.FLOAT, false, 12], [4, gl.UNSIGNED_BYTE, true, 24],
+        ]);
+        ready = true;
+      }
+      gl.uniform1f(uniforms.uLight!, room.locked ? UNLIT : 1);
+      this.drawPart(this.wheel, x, floorY(floor) - WHEEL_AXLE, angle);
+      this.drawPart(this.pinion, x, floorY(floor) - PINION_HEIGHT, pinionAngle(wheel));
+    }
+  }
+
+  private drawPart({ first, count }: Part, x: number, y: number, angle: number): void {
+    const { gl, program: { uniforms } } = this;
+    gl.uniform2f(uniforms.uPlace!, x, y);
+    gl.uniform2f(uniforms.uTurn!, Math.cos(angle), Math.sin(angle));
+    gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, first * 2);
+  }
+
+  private around(radius: number, angle: number): [number, number] {
+    return [Math.cos(angle) * radius, Math.sin(angle) * radius];
+  }
+
+  private vertex(point: Vector, normal: Vector, color: Color = STEEL): number {
+    this.points.push(...point, ...normal);
+    this.colors.push(...color, 255);
+    return this.points.length / 6 - 1;
+  }
+
+  private addRing(radius: number, thick: number, depth: number): void {
+    for (let i = 0; i <= AROUND; i++) {
+      const [x, y] = this.around(1, (i / AROUND) * Math.PI * 2);
+      for (let j = 0; j <= ROUND; j++) {
+        const [out, deep] = this.around(1, (j / ROUND) * Math.PI * 2);
+        const r = radius + out * thick;
+        const at = this.vertex([x * r, y * r, depth + deep * thick], [x * out, y * out, deep]);
+        if (i < AROUND && j < ROUND) {
+          const next = at + ROUND + 1;
+          this.triangles.push(at, next, next + 1, at, next + 1, at + 1);
+        }
+      }
+    }
+  }
+
+  /** Arame reto, de 4 lados, com a luz arredondada. */
+  private addBar(from: Vector, to: Vector, thick: number): void {
+    const way = from.map((v, i) => to[i]! - v) as Vector;
+    const length = Math.hypot(...way);
+    // Um lado qualquer que não seja o do próprio arame
+    const side: Vector = way[2] === 0 ? [0, 0, 1] : [1, 0, 0];
+    const up = cross(way, side).map((v) => v / length) as Vector;
+    const first = this.points.length / 6;
+    for (let i = 0; i < 4; i++) {
+      const [a, b] = this.around(1, (i / 4) * Math.PI * 2);
+      const normal = side.map((v, j) => v * a + up[j]! * b) as Vector;
+      for (const end of [from, to]) this.vertex(end.map((v, j) => v + normal[j]! * thick) as Vector, normal);
+    }
+    for (let i = 0; i < 4; i++) {
+      const [a, b] = [first + i * 2, first + ((i + 1) % 4) * 2];
+      this.triangles.push(a, b, b + 1, a, b + 1, a + 1);
+    }
+  }
+
+  /** A ponta do eixo da roda. */
+  private addHub(radius: number, depth: number, color = STEEL): void {
+    const middle = this.vertex([0, 0, depth - radius * 0.23], [0, 0, -1], color);
+    for (let i = 0; i <= 16; i++) {
+      const [x, y] = this.around(1, (i / 16) * Math.PI * 2);
+      const front = this.vertex([x * radius, y * radius, depth], [x * 0.6, y * 0.6, -0.8], color);
+      const back = this.vertex([x * radius, y * radius, depth + 6], [x, y, 0], color);
+      if (i < 16) this.triangles.push(middle, front, front + 2, front, back, back + 2, front, back + 2, front + 2);
+    }
+  }
+
+  private addDisc([x, y]: [number, number], radius: number, depth: number, color: Color): void {
+    const middle = this.vertex([x, y, depth], [0, 0, -1], color);
+    for (let i = 0; i <= 10; i++) {
+      const [across, up] = this.around(radius, (i / 10) * Math.PI * 2);
+      const at = this.vertex([x + across, y + up, depth], [0, 0, -1], color);
+      if (i < 10) this.triangles.push(middle, at, at + 1);
+    }
+  }
+
+  /** A face da frente e a beirada, dente por dente. */
+  private addGear(shape: { radius: number; teeth: number; front: number; thick: number }, color: Color): void {
+    const { front, thick } = shape;
+    const corners = gearOutline(shape).map(([angle, radius]) => this.around(radius, angle));
+    const middle = this.vertex([0, 0, front], [0, 0, -1], color);
+    corners.forEach(([x, y], i) => {
+      const [nextX, nextY] = corners[(i + 1) % corners.length]!;
+      const length = Math.hypot(nextX - x, nextY - y);
+      const normal: Vector = [(nextY - y) / length, (x - nextX) / length, 0];
+      const face = this.vertex([x, y, front], [0, 0, -1], color);
+      this.vertex([nextX, nextY, front], [0, 0, -1], color);
+      this.triangles.push(middle, face, face + 1);
+      const side = this.vertex([x, y, front], normal, color);
+      this.vertex([nextX, nextY, front], normal, color);
+      this.vertex([nextX, nextY, front + thick], normal, color);
+      this.vertex([x, y, front + thick], normal, color);
+      this.triangles.push(side, side + 1, side + 2, side, side + 2, side + 3);
+    });
+  }
+}
+
+const cross = ([a, b, c]: Vector, [x, y, z]: Vector): Vector => [b * z - c * y, c * x - a * z, a * y - b * x];

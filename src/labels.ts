@@ -20,6 +20,7 @@ export const ACTIVITY_LABELS: Record<Activity, string> = {
   sleep: 'dormir',
   party: 'festejar',
   idle: 'ficar à toa',
+  generate: 'gerar energia',
 };
 
 export const GENDER_LABELS: Record<Gender, string> = {

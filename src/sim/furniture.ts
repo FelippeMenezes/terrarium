@@ -6,7 +6,7 @@ import type { Activity } from './types.ts';
 // Tudo em `x` a partir do meio da sala. Mudou algo? Rode "npm run bake:rooms".
 
 /** Ambientes que já existem. Para criar outro, comece por aqui. */
-export const ROOMS: Activity[] = ['sleep', 'idle'];
+export const ROOMS: Activity[] = ['sleep', 'idle', 'generate'];
 
 /** Quantos módulos vizinhos e iguais formam a sala. */
 export type Modules = 1 | 2 | 3;
@@ -67,8 +67,8 @@ export const hasCloset = (activity: Activity) => activity === 'sleep';
 
 /**
  * Canos de ar, iguais em todas as salas: canudos dobráveis, no tamanho real. O principal segue a quina entre o teto e
- * a parede do fundo, de uma parede lateral à outra; do meio dele sai outro, que termina aberto no meio
- * do teto. O principal tem furos, por onde sai o ar: ver airHolesOf.
+ * a parede do fundo, de uma parede lateral à outra; dele sai outro, que termina aberto no teto
+ * (AIR_OUTLET). O principal tem furos, por onde sai o ar: ver airHolesOf.
  */
 export const AIR = {
   /** Raio dos canudos, de bubble tea (12 mm de grossura), e dos furos, onde caberia um de milk-shake (8 mm). */
@@ -76,9 +76,14 @@ export const AIR = {
   hole: 0.4 * CM,
   /** Do meio do canudo principal até o teto e até a parede. */
   inset: 9,
-  /** Profundidade da saída do meio do teto. */
+  /** Profundidade da saída do teto. */
   middle: BACK_WALL / 2,
 };
+/**
+ * x da saída de ar do teto. Na sala menor, o centro é da LED: a saída fica de um lado, e o sprinkler, do outro (escolha
+ * do dono). O meio exato até a parede daria na escada do beliche, e quem sobe bateria a cabeça.
+ */
+export const AIR_OUTLET: BySize<number> = { 1: -60, 2: 0, 3: 0 };
 
 /**
  * Eletricidade, igual em todas as salas: dois fios vermelhos por cima dos canudos de ar, pelo mesmo
@@ -97,11 +102,112 @@ export const POWER = {
 export const ledsOf = (modules: Modules): number[] =>
   Array.from({ length: modules }, (_, i) => (i - (modules - 1) / 2) * MODULE_WIDTH);
 
+/**
+ * Roda de hamster de arame, de 16 cm por dentro: um Red corre em pé nela sem bater a cabeça. O eixo fica só atrás,
+ * e a frente é aberta, para ele entrar. Medidas de profundidade a partir do vidro.
+ */
+export const WHEEL = {
+  /** Do eixo até onde os pés pisam. */
+  radius: 8 * CM,
+  front: 122,
+  width: 7 * CM,
+  /** Altura do degrau: de onde se pisa, embaixo, até o chão. */
+  step: 6,
+  /** Arame de 3 mm nas travessas, e de 4 mm nos dois aros. */
+  bar: 0.15 * CM,
+  rim: 0.2 * CM,
+  bars: 36,
+  spokes: 6,
+  /** Do meio do módulo, onde fica o carregador, até o eixo de cada uma das duas rodas. */
+  spread: 95,
+};
+/** Onde se corre: no meio da largura da roda. */
+export const WHEEL_DEPTH = WHEEL.front + WHEEL.width / 2;
+/** Do eixo até a beirada de fora dos aros. */
+export const WHEEL_REACH = WHEEL.radius + WHEEL.bar + WHEEL.rim;
+/** Altura do eixo. */
+export const WHEEL_AXLE = WHEEL.step + WHEEL.radius;
+
+/**
+ * Encanamento contra incêndio, igual em todas as salas: tubos de caneta sextavada transparente, cheios de água, emendados
+ * com pedaços de tampa azul. O principal corre pela parede do fundo, embaixo do canudo de ar. De cada ramal, no teto,
+ * pende um sprinkler: a tampa borrifadora de um perfume, de cabeça para baixo. Por enquanto é só visual.
+ */
+export const WATER = {
+  /** Do meio até as faces do tubo (8 mm de grossura), e raio das emendas. */
+  pipe: 0.4 * CM,
+  joint: 0.55 * CM,
+  /** O principal: do teto até o meio dele, e da parede do fundo até o meio dele. */
+  drop: 24,
+  gap: 8,
+  /** Onde o ramal sobe, a partir da parede, já na frente do canudo de ar; e do teto até o meio dele. */
+  rise: 21,
+  inset: 7.3,
+  sprinkler: {
+    /** Do teto até a ponta. */
+    height: 28,
+    /** Anel de metal (15 mm) e botão (11 mm). */
+    ring: 0.75 * CM,
+    button: 0.55 * CM,
+  },
+};
+/**
+ * Onde ficam os sprinklers (escolha do dono): na sala menor, do outro lado da LED, espelhando a saída de ar; na média, um
+ * entre cada LED e a saída de ar; na maior, um entre cada duas LEDs, alinhado com elas. Na média, o meio exato também
+ * daria na escada do beliche. `tube`: de uma emenda do cano principal à outra. Uma caneta tem uns 14 cm.
+ */
+export const SPRINKLERS: BySize<{ at: number[]; depth: number; tube: number }> = {
+  1: { at: [-AIR_OUTLET[1]], depth: 88, tube: 99 },
+  2: { at: [-80, 80], depth: 88, tube: 80 },
+  3: { at: [-MODULE_WIDTH / 2, MODULE_WIDTH / 2], depth: POWER.led.depth, tube: MODULE_WIDTH / 4 },
+};
+
+/**
+ * Carregador de pilhas no meio de cada módulo, em pé, encostado na parede do fundo: recebe os fios das duas rodas.
+ * Tem 7 x 11,5 x 2,8 cm, e por isso é mais alto que um Red.
+ */
+export const CHARGER = { brand: 'DuraVoltz', halfWidth: 3.5 * CM, height: 11.5 * CM, depth: 2.8 * CM };
+/** Pilhas AA, de 14,5 x 50,5 mm. `at`: x de cada uma, a partir do meio do carregador; `bottom`: altura em que se apoiam. */
+export const BATTERY = { radius: 0.725 * CM, length: 4.95 * CM, bottom: 11.5, at: [-20.7, -6.9, 6.9, 20.7] };
+
+/** Uma pilha solta: `turn` é o quanto está virada, em radianos, se deitada. */
+interface LooseBattery { x: number; depth: number; turn: number | 'standing' }
+/**
+ * Pilhas a mais no chão, só de enfeite (pedido do dono): na sala menor, em frente ao carregador; nas outras, entre as
+ * rodas que não têm carregador no meio. Ficam além de onde se caminha (FREE_DEPTH), e por isso não são obstáculo.
+ */
+export const LOOSE_BATTERIES: BySize<LooseBattery[]> = {
+  1: [{ x: 0, depth: 140, turn: 0.2 }],
+  2: [{ x: -27, depth: 138, turn: 0.24 }, { x: 27, depth: 146, turn: -0.3 }, { x: 2, depth: 178, turn: 'standing' }],
+  3: [
+    { x: -MODULE_WIDTH / 2 - 27, depth: 146, turn: -0.26 }, { x: -MODULE_WIDTH / 2 + 26, depth: 138, turn: 0.2 },
+    { x: MODULE_WIDTH / 2 - 14, depth: 140, turn: 0.22 }, { x: MODULE_WIDTH / 2 + 24, depth: 168, turn: 'standing' },
+  ],
+};
+
+/**
+ * Engrenagens no meio de cada roda, girando com ela: a creme fica presa no eixo, onde os raios se juntam, e toca o
+ * pinhão de latão, em cima, no eixo de um motorzinho de brinquedo, que ao contrário serve de gerador.
+ * `front`: profundidade da face da frente. Os raios passam por dentro da creme e na frente do pinhão.
+ * `radius`: até o meio dos dentes, onde uma encosta na outra. A creme tem 4 cm para aparecer atrás de quem corre.
+ */
+export const GEARS = {
+  gear: { radius: 2 * CM, teeth: 40, front: 179, thick: 10 },
+  pinion: { radius: 0.5 * CM, teeth: 10, front: 184, thick: 5 },
+};
+/** Altura do eixo do pinhão e do motor: em cima da creme, com os dentes encaixados. */
+export const PINION_HEIGHT = WHEEL_AXLE + GEARS.gear.radius + GEARS.pinion.radius;
+export const MOTOR = { radius: 1.05 * CM, length: 2.5 * CM };
+
+/** Duas rodas por módulo: 2, 4 ou 6. */
+export const wheelsOf = (modules: Modules): number[] =>
+  ledsOf(modules).flatMap((middle) => [middle - WHEEL.spread, middle + WHEEL.spread]);
+
 /** Para que lado do beliche fica a escada: 1 = direita, -1 = esquerda. `x`: a partir do meio da sala. */
 export const ladderSide = (x: number): 1 | -1 => (x < 0 ? 1 : -1);
 
-/** Lugar que um Red reserva só para si: a cama de baixo, a de cima ou o closet. */
-export type SpotKind = 'lower' | 'upper' | 'closet';
+/** Lugar que um Red reserva só para si: a cama de baixo, a de cima, o closet ou uma roda. */
+export type SpotKind = 'lower' | 'upper' | 'closet' | 'wheel';
 export interface Spot { kind: SpotKind; /** Onde se para para usá-lo. */ x: number }
 
 /** Lugares de um quarto, a partir do meio dele. */

@@ -53,7 +53,7 @@ const BACK = DOOR_DEPTH + 60;
 const SLIDE = DOOR_HALF * 2 - 3;
 
 const TINT: Record<Activity, Color> = {
-  sleep: [0.7, 0.74, 0.96], party: [0.96, 0.74, 0.86], eat: [1, 0.93, 0.82], idle: [0.9, 0.86, 0.8],
+  sleep: [0.7, 0.74, 0.96], party: [0.96, 0.74, 0.86], eat: [1, 0.93, 0.82], idle: [0.9, 0.86, 0.8], generate: [0.9, 0.86, 0.8],
 };
 
 /** Quanto da luz sobra na porta de uma sala trancada, que fica apagada. */

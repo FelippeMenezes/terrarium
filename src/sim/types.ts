@@ -4,8 +4,11 @@ import type { SpotKind } from './furniture.ts';
 import type { Build, Gender, Outfit } from './wardrobe.ts';
 
 export type Personality = 'glutton' | 'lazy' | 'social' | 'grumpy';
-/** O que se faz em uma sala, e também o tipo dela. `idle`: a sala vazia, onde se fica à toa. */
-export type Activity = 'eat' | 'sleep' | 'party' | 'idle';
+/**
+ * O que se faz em uma sala, e também o tipo dela. `idle`: a sala vazia, onde se fica à toa. `generate`: correr
+ * nas rodas de hamster, para gerar energia elétrica. Não confundir com `Needs.energy`, o descanso do Red.
+ */
+export type Activity = 'eat' | 'sleep' | 'party' | 'idle' | 'generate';
 
 /** Satisfação de 0 a 100: 100 = ótimo, 0 = situação crítica. */
 export interface Needs {

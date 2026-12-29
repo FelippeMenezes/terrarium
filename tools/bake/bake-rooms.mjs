@@ -6,11 +6,16 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/closetBrand.ts';
 import * as layout from '../../src/game/rooms.ts';
 import { lightingOf } from '../../src/game/roomLights.ts';
-import { AIR, airHolesOf, BUNK, CLOSET, DORMITORY, hasCloset, ledsOf, PHONE_BOX, POWER, ROOMS } from '../../src/sim/furniture.ts';
+import {
+  AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, CHARGER, CLOSET, DORMITORY, GEARS, hasCloset, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
+  SPRINKLERS, WATER, WHEEL, WHEEL_AXLE, WHEEL_REACH,
+} from '../../src/sim/furniture.ts';
 import { CM, MODULE_WIDTH } from '../../src/sim/map.ts';
 import { cutCharts, extractSurface, flatten, normalOf, simplify, unwrap } from './mesh.js';
 import { openBrowser, requireGpu } from './browser.mjs';
 import { paintBoxes } from './paint-boxes.js';
+import { paintCharger } from './paint-charger.js';
+import { paintMotherboards } from './paint-motherboard.js';
 
 const output = new URL('../../public/rooms/', import.meta.url);
 const shader = await readFile(new URL('./rooms.glsl', import.meta.url), 'utf8');
@@ -18,6 +23,9 @@ const only = process.argv[2];
 const AWAY = 5000;
 /** Meio das marcas de cada caixa: altura, na ponta; e z, embaixo da tampa. Ver boxColor, em rooms.glsl. */
 const MARKS = { y: 10.5, z: 38 };
+
+/** Placas-mãe da sala de energia: duas por módulo, em 4 versões. Aqui, uma placa de 24 cm é cortada em 23. */
+const MOTHERBOARDS = { width: MODULE_WIDTH / 2, height: layout.ROOM_INNER.height, cm: CM, count: 4 };
 
 const browser = await openBrowser();
 try {
@@ -67,6 +75,9 @@ try {
       gl.uniform1f(at('uHalf'), room.half);
       gl.uniform1fv(at('uAt'), room.furniture);
       gl.uniform1fv(at('uLeds'), room.leds);
+      gl.uniform1f(at('uOutlet'), room.outlet);
+      gl.uniform3fv(at('uLoose'), room.loose);
+      gl.uniform4f(at('uSprinklers'), ...room.sprinklers);
       gl.uniform3fv(at('uAmbient'), room.ambient);
       gl.uniform3fv(at('uLampAt'), room.lamps.flatMap((lamp) => lamp.at));
       gl.uniform3fv(at('uLampTint'), room.lamps.flatMap((lamp) => lamp.tint));
@@ -172,7 +183,27 @@ try {
     gl.uniform2f(at('uSleeper'), l.bunk.hip, l.bunk.ladder);
     gl.uniform1fv(at('uAir'), l.air);
     gl.uniform1fv(at('uPower'), l.power);
+    gl.uniform1fv(at('uWater'), l.water);
+    gl.uniform1fv(at('uWheel'), l.wheel);
+    gl.uniform4f(at('uMotor'), ...l.motor);
+    gl.uniform3f(at('uCharger'), ...l.charger);
+    gl.uniform4f(at('uBattery'), ...l.battery);
+    gl.uniform1fv(at('uBatteries'), l.batteries);
+    gl.uniform1i(at('uLabel'), 1);
+    gl.uniform1i(at('uMotherboard'), 2);
+    gl.uniform1f(at('uMotherboards'), l.motherboards);
     window.retries = 0;
+
+    /** Guarda uma pintura em uma vaga de textura. A vaga 0 é das fotos. */
+    window.usePainting = async (slot, base64) => {
+      const image = await createImageBitmap(new Blob([Uint8Array.fromBase64(base64)]), { imageOrientation: 'flipY' });
+      gl.activeTexture(gl.TEXTURE0 + slot);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.activeTexture(gl.TEXTURE0);
+    };
 
     window.shoot = async ({ size, eye, scale = l.scale, ...scene }) => {
       const [width, height] = size.map((side) => Math.round(side * scale));
@@ -219,8 +250,26 @@ try {
     // No shader, z cresce para a frente
     air: [AIR.main, AIR.hole, AIR.inset, layout.AISLE + layout.FLOOR_LIP - AIR.middle],
     power: [POWER.wire, POWER.copper, POWER.inset, POWER.led.radius, POWER.led.height, layout.AISLE + layout.FLOOR_LIP - POWER.led.depth],
+    water: [
+      WATER.pipe, WATER.joint, WATER.drop, WATER.gap, WATER.rise, WATER.inset,
+      WATER.sprinkler.height, WATER.sprinkler.ring, WATER.sprinkler.button,
+    ],
+    wheel: [WHEEL.spread, WHEEL_AXLE, WHEEL_REACH, ...[WHEEL.front, WHEEL.front + WHEEL.width].map((depth) => layout.AISLE + layout.FLOOR_LIP - depth)],
+    // A altura do motor é a partir do eixo da roda; o z é o das costas das engrenagens
+    motor: [
+      MOTOR.radius, MOTOR.length, PINION_HEIGHT - WHEEL_AXLE,
+      layout.AISLE + layout.FLOOR_LIP - GEARS.gear.front - GEARS.gear.thick,
+    ],
+    charger: [CHARGER.halfWidth, CHARGER.height, CHARGER.depth],
+    battery: [BATTERY.radius, BATTERY.length, BATTERY.bottom, 0],
+    batteries: BATTERY.at,
+    motherboards: MOTHERBOARDS.width * MOTHERBOARDS.count,
   }]);
   requireGpu(gpu);
+  const label = await page.evaluate(paintCharger, { charger: CHARGER, battery: BATTERY });
+  await page.evaluate((image) => window.usePainting(1, image), label);
+  const boards = await page.evaluate(paintMotherboards, MOTHERBOARDS);
+  await page.evaluate((image) => window.usePainting(2, image), boards);
 
   await mkdir(output, { recursive: true });
   // Peças avulsas: os números são os de rooms.glsl, a partir de LOOSE.
@@ -272,10 +321,16 @@ try {
 function roomOf(activity, modules) {
   const { ambient, lamps } = lightingOf(activity, modules);
   const front = layout.AISLE + layout.FLOOR_LIP;
+  const sprinklers = SPRINKLERS[modules];
   return {
     half: layout.innerHalf(modules),
     furniture: furnitureOf(activity, modules),
     leds: Array.from({ length: 3 }, (_, i) => ledsOf(modules)[i] ?? AWAY),
+    sprinklers: [sprinklers.at[0], sprinklers.at[1] ?? AWAY, sprinklers.tube, front - sprinklers.depth],
+    outlet: AIR_OUTLET[modules],
+    // Em pé, o giro não importa: 9 é o aviso
+    loose: Array.from({ length: 4 }, (_, i) => LOOSE_BATTERIES[modules][i]).flatMap((battery) => (
+      battery ? [battery.x, front - battery.depth, battery.turn === 'standing' ? 9 : battery.turn] : [AWAY, AWAY, 0])),
     ambient,
     // No jogo a profundidade cresce para o fundo; no shader, z cresce para a frente.
     lamps: lamps.map(({ at: [x, y, depth], ...lamp }) => ({ ...lamp, at: [x, y, front - depth] })),
@@ -290,8 +345,8 @@ function furnitureOf(activity, modules) {
       const { bunks, stamps, photo } = DORMITORY[modules];
       return [...list(bunks, 6), stamps, photo];
     }
-    // Sala vazia: só os furos do canudo de ar, na mesma posição da lista dos beliches
-    if (activity === 'idle') return airHolesOf(modules);
+    // Só os furos do canudo de ar, na mesma posição da lista dos beliches. As rodas e o carregador ficam em volta de cada LED.
+    if (activity === 'idle' || activity === 'generate') return airHolesOf(modules);
     throw new Error(`Faltam os móveis do ambiente ${activity}`);
   };
   return list(places(), 12);
@@ -382,18 +437,29 @@ async function buildMesh(page, scene) {
   const light = simplify({ positions: surface.positions, triangles: seen }, layout.furnitureTriangles(scene.activity) * scene.modules);
   // Os canudos de ar e os fios são finos: ganham o dobro de pontos na textura. Cada trecho reto é
   // recortado à parte, senão formariam um "T", com muita textura vazia em volta. O do fundo vai em duas
-  // metades: inteiro, o da sala de 3 módulos não caberia na largura da textura.
+  // metades: inteiro, o da sala de 3 módulos não caberia na largura da textura. O carregador ganha o triplo, por causa
+  // das letras.
   const pieces = new Map();
   for (const t of light.triangles) {
     const [x, y, z] = [0, 1, 2].map((i) => t.reduce((sum, v) => sum + light.positions[v][i], 0) / 3);
-    // Só eles e a LED passam dessa altura
-    const piece = y < H - 40 ? 'furniture' : z > back + 20 ? `ceiling${Math.round(x / 60)}` : x < 0 ? 'left' : 'right';
+    // Só os canudos, os fios, a LED e o encanamento passam dessa altura
+    let piece = y < H - 40 ? 'furniture' : z > back + 20 ? `ceiling${Math.round(x / 60)}` : x < 0 ? 'left' : 'right';
+    const module = ledsOf(scene.modules).findIndex((led) => Math.abs(x - led) < CHARGER.halfWidth + 1);
+    if (scene.activity === 'generate' && module >= 0 && y < CHARGER.height + 1 && z < back + CHARGER.depth + 1) piece = `charger${module}`;
+    // As pilhas soltas também têm letras
+    const loose = LOOSE_BATTERIES[scene.modules].findIndex((battery) =>
+      Math.hypot(x - battery.x, z - edge + battery.depth) < (battery.turn === 'standing' ? 8 : 25));
+    if (scene.activity === 'generate' && loose >= 0 && y < (LOOSE_BATTERIES[scene.modules][loose].turn === 'standing' ? 46 : 14)) piece = `battery${loose}`;
+    // Os sprinklers são pequenos e ficam perto do vidro: também precisam de mais pontos
+    const { at, depth } = SPRINKLERS[scene.modules];
+    const sprinkler = at.findIndex((middle) => Math.abs(x - middle) < 8);
+    if (sprinkler >= 0 && y > H - 40 && Math.abs(z - (edge - depth)) < 8) piece = `sprinkler${sprinkler}`;
     if (!pieces.has(piece)) pieces.set(piece, []);
     pieces.get(piece).push(t);
   }
   const furniture = [...pieces].flatMap(([piece, triangles]) =>
     cutCharts({ positions: light.positions, triangles })
-      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: 2 })));
+      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(charger|battery|sprinkler)/.test(piece) ? 3 : 2 })));
   const mesh = unwrap([...shell, ...furniture], ...layout.atlasSize(scene.activity, scene.modules), layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];

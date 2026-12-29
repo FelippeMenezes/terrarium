@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUNK, CLOSET, spotsOf } from './furniture';
+import { BUNK, CLOSET, spotsOf, WHEEL_DEPTH, wheelsOf } from './furniture';
 import { Layout, readPlan, type Room } from './layout';
 import { BACK_WALL, DOOR_DEPTH, FLOORS, WALL_WIDTH, WORLD_WIDTH } from './map';
 import { createRandom } from './random';
@@ -154,7 +154,7 @@ describe('World', () => {
       for (const { state, activity, spot, inBed, climbed, previousClimbed, onSide } of world.residents) {
         // Subindo ou descendo, ninguém está deitado.
         if (climbed !== previousClimbed) expect(inBed).toBe(0);
-        if (state !== 'doing' || activity !== 'sleep' || !spot || spot === 'closet') continue;
+        if (state !== 'doing' || activity !== 'sleep' || (spot !== 'lower' && spot !== 'upper')) continue;
         expect([inBed, climbed]).toEqual([1, spot === 'upper' ? 1 : 0]);
         slept[spot]++;
         positions.add(onSide);
@@ -324,6 +324,37 @@ describe('World', () => {
     for (const need of ['food', 'energy', 'fun'] as const) expect(resident.needs[need]).toBeLessThan(before[need]);
   });
 
+  it('cada roda gira com um Red só, que corre sem sair do lugar e depois vai embora', () => {
+    const world = new World(51, new Layout(readPlan(['ig|gg', 'i|i'])));
+    for (let i = 0; i < 25; i++) world.add(someone);
+    const runners = new Set<number>();
+    const finished = new Set<number>();
+    for (let i = 0; i < 6000; i++) {
+      const before = world.residents.map(({ state, spot }) => state === 'doing' && spot === 'wheel');
+      world.step();
+      const used = new Set<string>();
+      world.residents.forEach((resident, at) => {
+        const { id, x, depth, floor, state, spot, walked, previousWalked, activity } = resident;
+        if (spot !== 'wheel') {
+          if (before[at]) finished.add(id);
+          return;
+        }
+        // Reservada desde que ele sai para lá
+        const wheel = `${resident.targetFloor} ${resident.targetX}`;
+        expect(used.has(wheel)).toBe(false);
+        used.add(wheel);
+        if (state !== 'doing') return;
+        runners.add(id);
+        const room = world.layout.roomAt(x, floor)!;
+        expect([activity, room.activity, depth]).toEqual(['generate', 'generate', WHEEL_DEPTH]);
+        expect(Math.min(...wheelsOf(room.modules).map((wheelX) => Math.abs(room.left + room.width / 2 + wheelX - x)))).toBeLessThan(0.001);
+        if (before[at]) expect(walked).toBeGreaterThan(previousWalked);
+      });
+    }
+    expect(runners.size).toBeGreaterThan(6);
+    expect(finished.size).toBeGreaterThan(6);
+  });
+
   it('ninguém nasce, entra nem passa em uma sala trancada', () => {
     const world = new World(47);
     for (let i = 0; i < 60; i++) world.add(someone);
@@ -364,6 +395,18 @@ describe('World', () => {
         until(world, resident, arrived(world, resident, room));
         expect(resident.activity).toBe('idle');
       }
+    });
+
+    it('na sala das rodas, corre em uma livre; se não houver, espera em pé', () => {
+      const world = new World(9, new Layout(readPlan(['i|g'])));
+      const room = world.layout.rooms[1]!;
+      const residents = [1, 2, 3].map(() => world.add(someone)!);
+      for (const resident of residents) send(world, resident, room);
+      expect(residents.map(({ spot }) => spot).sort()).toEqual([null, 'wheel', 'wheel'].sort());
+      for (const resident of residents) until(world, resident, () => resident.state === 'doing');
+      const standing = residents.find(({ spot }) => !spot)!;
+      expect(standing.activity).toBe('idle');
+      expect(standing.depth).toBeLessThan(WHEEL_DEPTH);
     });
 
     it('obedece mesmo no meio do elevador, para qualquer andar', () => {
