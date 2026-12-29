@@ -3,6 +3,7 @@ import { CHARACTER_SCALE, type Clip, CLIPS, frameAt, FRAME_WIDTH, isLying, lieFr
 import type { Look } from '../sim/types';
 import type { Place, ResidentMotion } from './ResidentMotion';
 import { floorY } from './rooms';
+import { isTreatingWater } from './Valves';
 import { isRunningInWheel, wheelSide } from './Wheels';
 
 /** Duração da fusão entre uma animação e outra, em milissegundos. */
@@ -92,7 +93,8 @@ export class ResidentSprite {
 
   private face(now: number): void {
     const { resident } = this.motion;
-    const way = isRunningInWheel(resident) ? wheelSide(resident) : resident.x - resident.previousX;
+    // O filtro e o registro ficam sempre à direita de quem cuida deles
+    const way = isRunningInWheel(resident) ? wheelSide(resident) : isTreatingWater(resident) ? 1 : resident.x - resident.previousX;
     if (way === 0 || way < 0 === this.facesLeft) return;
     this.facesLeft = way < 0;
     this.turnedAt = now;

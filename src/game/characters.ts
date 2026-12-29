@@ -13,7 +13,7 @@ export const SHEET_COLUMNS = 6;
 export const TILT = 0.13;
 
 export type Clip = 'walk' | 'ride' | 'eat' | 'dance' | 'sleep' | 'away' | 'toward' | 'lie' | 'climb' | 'lieSide' | 'sleepSide'
-  | 'run' | 'runAway' | 'runToward' | 'dangle';
+  | 'run' | 'runAway' | 'runToward' | 'dangle' | 'inspect' | 'valve';
 const LENGTHS: Record<Clip, number> = {
   walk: 14,
   /** Parado. Os instantes de cada foto estão em RIDE_TIMES. */
@@ -38,6 +38,10 @@ const LENGTHS: Record<Clip, number> = {
   runToward: 6,
   /** Pendurado pelo cursor. Uma foto só: o balanço é a imagem inteira que gira. */
   dangle: 1,
+  /** Anotando na prancheta, diante do filtro. */
+  inspect: 6,
+  /** Uma puxada no volante do registro. De trás para frente, é o fechar. */
+  valve: 8,
 };
 
 /** Primeiro quadro e quantidade de quadros de cada animação, em sequência na folha. */
@@ -124,6 +128,12 @@ export const RUN_REACH = { front: 6, back: 18 };
 export const RUN_STANCE = 0.35;
 /** Distância percorrida em um ciclo de corrida, como WALK_CYCLE. */
 export const RUN_CYCLE = ((RUN_REACH.front + RUN_REACH.back) / RUN_STANCE) * CHARACTER_SCALE;
+
+/** Quanto o volante do registro gira em cada puxada, em radianos. */
+export const VALVE_SWEEP = 0.8;
+/** Em uma puxada (0 a 1), quanto do giro já foi feito. Depois as mãos soltam e voltam para cima, com ele parado. */
+export const VALVE_RELEASE = 0.6;
+export const valvePull = (t: number) => smooth(t, 0.04, VALVE_RELEASE);
 
 /** Animações em que o Red vira o corpo para onde vai. */
 export const isTravelling = (clip: Clip) => (

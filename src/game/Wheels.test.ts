@@ -8,7 +8,7 @@ const wheels = () => new Wheels(new Layout(readPlan(['i|g'])));
 const runnerIn = ({ x, floor }: Wheels['all'][number], id: number) =>
   ({ id, spot: 'wheel', state: 'doing', targetX: x, targetFloor: floor }) as const;
 const spin = (all: Wheels, seconds: number, runners: ReturnType<typeof runnerIn>[]) => {
-  for (let i = 0; i < seconds * 60; i++) all.update(1000 / 60, runners);
+  for (let i = 0; i < seconds * 60; i++) all.update(1000 / 60, runners, (i * 1000) / 60);
 };
 
 describe('Wheels', () => {
@@ -28,7 +28,7 @@ describe('Wheels', () => {
     spin(all, 1, []);
     expect(all.moving).toBe(true);
     spin(all, 8, []);
-    all.update(16, []);
+    all.update(16, [], 0);
     expect(all.moving).toBe(false);
   });
 
