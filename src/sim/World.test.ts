@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUNK, CLOSET, spotsOf, WHEEL_DEPTH, wheelsOf } from './furniture';
+import { BUNK, CLOSET, spotsOf, WHEEL_DEPTH, wheelsOf, workSpotsOf } from './furniture';
 import { Layout, readPlan, type Room } from './layout';
 import { BACK_WALL, DOOR_DEPTH, FLOORS, WALL_WIDTH, WORLD_WIDTH } from './map';
 import { createRandom } from './random';
@@ -353,6 +353,50 @@ describe('World', () => {
     }
     expect(runners.size).toBeGreaterThan(6);
     expect(finished.size).toBeGreaterThan(6);
+  });
+
+  it('na sala de água, cada filtro e cada registro tem um Red só, no lugar certo', () => {
+    const world = new World(52, new Layout(readPlan(['iw|ww', 'i|i'])));
+    for (let i = 0; i < 25; i++) world.add(someone);
+    const jobs = { filter: new Set<number>(), valve: new Set<number>() };
+    const finished = new Set<number>();
+    for (let i = 0; i < 6000; i++) {
+      const before = world.residents.map(({ state, spot }) => state === 'doing' && !!spot);
+      world.step();
+      const used = new Set<string>();
+      world.residents.forEach(({ id, spot, state, activity, x, depth, floor, targetX, targetFloor }, at) => {
+        if (spot !== 'filter' && spot !== 'valve') {
+          if (before[at]) finished.add(id);
+          return;
+        }
+        expect(used.has(`${targetFloor} ${targetX}`)).toBe(false);
+        used.add(`${targetFloor} ${targetX}`);
+        if (state !== 'doing') return;
+        jobs[spot].add(id);
+        const room = world.layout.roomAt(x, floor)!;
+        expect([activity, room.activity]).toEqual(['water', 'water']);
+        const place = workSpotsOf('water', room.modules).find((one) => Math.abs(room.left + room.width / 2 + one.x - x) < 0.001);
+        expect(place).toMatchObject({ kind: spot, depth });
+      });
+    }
+    expect(jobs.filter.size).toBeGreaterThan(3);
+    expect(jobs.valve.size).toBeGreaterThan(3);
+    expect(finished.size).toBeGreaterThan(6);
+  });
+
+  it('na sala de água cheia, quem o jogador manda fica em pé, à toa', () => {
+    const world = new World(53, new Layout(readPlan(['iw|i'])));
+    const [water] = world.layout.rooms.filter(({ activity }) => activity === 'water');
+    for (let i = 0; i < 3; i++) world.add(someone);
+    // Até os três estarem lá ao mesmo tempo: um turno dura mais que o caminho
+    let together: (string | null)[] = [];
+    for (let i = 0; i < 3000 && together.length < 3; i++) {
+      for (const { id } of world.residents) if (i % 50 === 0) world.send(id, water!.left + water!.width / 2, 0);
+      world.step();
+      together = world.residents
+        .filter(({ state, x, floor }) => state === 'doing' && world.layout.roomAt(x, floor) === water).map(({ spot }) => spot);
+    }
+    expect(together.map(String).sort()).toEqual(['filter', 'null', 'valve']);
   });
 
   it('ninguém nasce, entra nem passa em uma sala trancada', () => {

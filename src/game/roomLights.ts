@@ -48,6 +48,8 @@ const ROOM_LIGHTS: Partial<Record<Activity, (modules: Modules) => Lighting>> = {
   }),
   // A mesma das salas vazias: neutra, para o verde das placas-mãe não mudar de cor
   generate: plain,
+  // Também neutra: os azulejos já são claros
+  water: plain,
   // Penumbra azulada, com um pouco de luz quente e baixa, como a de um abajur, perto do closet
   sleep: (modules) => ({
     ambient: [0.2, 0.25, 0.46],

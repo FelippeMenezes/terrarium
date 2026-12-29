@@ -1,4 +1,4 @@
-import { CLOSET, hasCloset, type Modules, type Obstacle, obstaclesOf, WHEEL_DEPTH, wheelsOf } from './furniture.ts';
+import { CLOSET, hasCloset, type Modules, type Obstacle, obstaclesOf, workSpotsOf } from './furniture.ts';
 import {
   CELL_WIDTH, CELLS, DOOR_DEPTH, FLOORS, FREE_DEPTH, MODULE_CELLS, MODULE_WIDTH, SHAFT_WIDTH,
   UNFURNISHED_DEPTH, WALL_WIDTH,
@@ -57,6 +57,7 @@ export class Layout {
   private readonly doorsByFloor: Door[][] = Array.from({ length: FLOORS }, () => []);
   private readonly spots: (Spot | undefined)[] = [];
   private readonly obstacles = new Map<Room, Obstacle[]>();
+  private readonly work = new Map<Room, ReturnType<typeof workSpotsOf>>();
   /** Para cada corredor, o grupo de corredores ligados a ele por elevador. */
   private readonly areas: number[] = [];
 
@@ -108,8 +109,9 @@ export class Layout {
     }
     // Na linha do closet, o caminho segue parede adentro.
     if (hasCloset(room.activity) && Math.abs(inside - room.width / 2) < 1) deepest = CLOSET.inside;
-    // E na linha do eixo de uma roda, para dentro dela.
-    if (room.activity === 'generate' && wheelsOf(room.modules).some((at) => Math.abs(inside - room.width / 2 - at) < 1)) deepest = WHEEL_DEPTH;
+    // E na de um lugar de trabalho, até ele: a roda, o filtro ou o registro.
+    const work = this.workSpots(room).find((spot) => Math.abs(inside - room.width / 2 - spot.x) < 1);
+    if (work) deepest = work.depth;
     return [Math.max(0, DOOR_DEPTH - slack), deepest];
   }
 
@@ -224,9 +226,15 @@ export class Layout {
     }
   }
 
+  /** Os lugares de trabalho dela, a partir do meio. */
+  workSpots(room: Room): ReturnType<typeof workSpotsOf> {
+    return this.work.get(room)!;
+  }
+
   private addDoors(): void {
     for (const room of this.rooms) {
       this.obstacles.set(room, obstaclesOf(room.activity, room.modules));
+      this.work.set(room, workSpotsOf(room.activity, room.modules));
       for (const side of [0, 1] as const) {
         const edge = room.left + side * room.width;
         const beyond = edge + (side ? 1 : -1) * (CELL_WIDTH / 2);
@@ -246,7 +254,7 @@ export class Layout {
 }
 
 /** Uma letra por módulo, da esquerda para a direita; | é um elevador, x é uma sala vazia trancada, v é uma sala de vidro e . é uma casa vazia. */
-const LETTERS: Record<string, Placement['kind']> = { s: 'sleep', p: 'party', e: 'eat', i: 'idle', g: 'generate', x: 'idle', v: 'glass', '|': 'elevator' };
+const LETTERS: Record<string, Placement['kind']> = { s: 'sleep', p: 'party', e: 'eat', i: 'idle', g: 'generate', x: 'idle', v: 'glass', w: 'water', '|': 'elevator' };
 
 /** Lê uma planta escrita com LETTERS, um texto por andar. */
 export function readPlan(floors: string[]): Placement[] {
