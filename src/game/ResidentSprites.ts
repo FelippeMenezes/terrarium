@@ -90,7 +90,7 @@ export class ResidentSprites {
     if (this.outline?.texture.key !== key) return;
     this.outline.setFrame(image.frame.name).setPosition(image.x, image.y);
     this.outline.setFlipX(image.flipX).setScale(this.outlineScale * scale).setVisible(true);
-    // Dentro do cano, a silhueta amarela aparece sob a sombra, para não perdê-lo de vista.
+    // Dentro do cano, a silhueta vermelha aparece sob a sombra, para não perdê-lo de vista.
     this.outline.setDepth(shaft ? 20.5 : image.depth - 0.001).setAlpha(shaft ? 0.8 : 1);
     if (shaft) this.cropToStrip(this.outline, shaft);
     else cropToPlace(this.outline, place, edge);

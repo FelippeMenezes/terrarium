@@ -1,6 +1,6 @@
 import type { Look, Personality } from '../sim/types';
 import type { Actor } from './Actor';
-import { CHARACTER_SCALE } from './characters';
+import { CHARACTER_SCALE, SELECTION_COLOR } from './characters';
 import {
   createBuffer, createProgram, loadBinary, PROJECT, useAttributes, useProgram, type Program, type View,
 } from './gl';
@@ -169,16 +169,6 @@ const FRAGMENT = `
   }`;
 
 interface Part { first: number; count: number }
-/** Modo de desenho: normal, contorno amarelo, silhueta no cano e o amarelo dela. */
-export type Pass = 'solid' | 'outline' | 'silhouette' | 'glow';
-const PLAIN: Record<Pass, [number, number, number, number]> = {
-  solid: [0, 0, 0, 0],
-  outline: [1, 0.886, 0.478, 1],
-  silhouette: [0.11, 0.04, 0.063, 0.5],
-  glow: [1, 0.886, 0.478, 0.8],
-};
-const OUTLINE_WIDTH = 1.5;
-
 const colors = new Map<string, [number, number, number]>();
 function rgb(hex: string): [number, number, number] {
   let color = colors.get(hex);
@@ -189,6 +179,16 @@ function rgb(hex: string): [number, number, number] {
   }
   return color;
 }
+
+/** Modo de desenho: normal, contorno da seleção, silhueta no cano e o contorno dela. */
+export type Pass = 'solid' | 'outline' | 'silhouette' | 'glow';
+const PLAIN: Record<Pass, [number, number, number, number]> = {
+  solid: [0, 0, 0, 0],
+  outline: [...rgb(SELECTION_COLOR), 1],
+  silhouette: [0.11, 0.04, 0.063, 0.5],
+  glow: [...rgb(SELECTION_COLOR), 0.8],
+};
+const OUTLINE_WIDTH = 1.5;
 
 /** Um osso encolhido a zero esconde a peça presa nele. */
 function isShown(pose: Float32Array, bone: Bone): boolean {

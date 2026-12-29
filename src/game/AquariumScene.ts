@@ -6,11 +6,11 @@ import { Actor } from './Actor';
 import { AquariumMap } from './AquariumMap';
 import { CameraControl } from './CameraControl';
 import { CHARACTER_SCALE } from './characters';
-import { Curtains } from './Curtains';
 import { Doors } from './Doors';
 import { type Project, ResidentMotion } from './ResidentMotion';
 import { ResidentSprites } from './ResidentSprites';
 import { floorY } from './rooms';
+import { SaloonDoors } from './SaloonDoors';
 
 const STEP_MS = STEP_SECONDS * 1000;
 /** Depois de uma travada longa, o jogo perde tempo em vez de tentar recuperar tudo. */
@@ -25,7 +25,7 @@ export class AquariumScene extends Phaser.Scene {
   /** Só sem placa de vídeo. */
   private sprites: ResidentSprites | null = null;
   private readonly doors = new Doors(world.layout);
-  private readonly curtains = new Curtains(world.layout);
+  private readonly saloon = new SaloonDoors(world.layout);
   private map!: AquariumMap;
   private control!: CameraControl;
   private accumulator = 0;
@@ -36,7 +36,7 @@ export class AquariumScene extends Phaser.Scene {
 
   create(): void {
     const canvasMode = this.game.renderer.type === Phaser.CANVAS;
-    this.map = new AquariumMap(this, canvasMode, world.layout, this.doors, this.curtains);
+    this.map = new AquariumMap(this, canvasMode, world.layout, this.doors, this.saloon);
     this.control = new CameraControl(this);
     if (canvasMode) this.sprites = new ResidentSprites(this, world.layout, this.doors);
     // No 3D, este canvas só recebe o mouse. Transparente, o navegador nem precisa compô-lo.
@@ -73,8 +73,8 @@ export class AquariumScene extends Phaser.Scene {
       motion.update(progress, delta, this.time.now, visible, this.project);
     }
     this.doors.update(delta, this.motions.values());
-    this.curtains.update(delta, this.motions.values());
-    for (const motion of this.motions.values()) if (this.curtains.hides(motion)) motion.visible = false;
+    this.saloon.update(delta, this.motions.values());
+    for (const motion of this.motions.values()) if (this.saloon.hides(motion)) motion.visible = false;
     this.map.drawOpenings(visible);
     if (this.sprites) this.sprites.draw(this.motions.values(), session.selectedId);
     else this.map.drawScene(this.updateActors(delta));

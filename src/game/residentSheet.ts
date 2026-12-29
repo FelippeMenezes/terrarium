@@ -1,7 +1,8 @@
 import type Phaser from 'phaser';
 import type { Look, Personality } from '../sim/types';
 import {
-  BAKED_RESOLUTION, CHARACTER_SCALE, CLIPS, FRAME_COUNT, FRAME_HEIGHT, FRAME_WIDTH, GROUND, SHEET_COLUMNS,
+  BAKED_RESOLUTION, CHARACTER_SCALE, CLIPS, FRAME_COUNT, FRAME_HEIGHT, FRAME_WIDTH, GROUND,
+  SELECTION_COLOR, SHEET_COLUMNS,
 } from './characters';
 
 // Só para PCs sem placa de vídeo. Cada Red vem em duas imagens, geradas por "npm run bake":
@@ -216,7 +217,6 @@ export function loadResidentSheet(
   return result;
 }
 
-const OUTLINE_COLOR = '#ffe27a';
 /** Espessura do contorno, em unidades do Red. */
 const OUTLINE_WIDTH = 1.6;
 
@@ -254,7 +254,7 @@ export async function loadOutline(
     .map((box) => scaleBox(box, scale / BAKED_RESOLUTION, pad));
   // Pinta só onde já existe Red.
   context.globalCompositeOperation = 'source-in';
-  context.fillStyle = OUTLINE_COLOR;
+  context.fillStyle = SELECTION_COLOR;
   context.fillRect(0, 0, canvas.width, canvas.height);
 
   const COPIES = 16;

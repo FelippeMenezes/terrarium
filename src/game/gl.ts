@@ -11,7 +11,7 @@ export interface View {
 
 /** Trecho de profundidade que aparece: da moldura do aquário ao fundo dos closets. */
 const NEAREST = -60;
-const DEEPEST = 320;
+const DEEPEST = 345;
 
 /**
  * Perspectiva: quanto mais fundo o ponto, mais ele se aproxima do centro da tela.
