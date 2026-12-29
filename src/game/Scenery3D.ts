@@ -1,6 +1,7 @@
 import { type Modules, ROOMS } from '../sim/furniture';
 import type { Layout, Room } from '../sim/layout';
 import type { Actor } from './Actor';
+import { type Carry, GRIP } from './Carry';
 import { CHARACTER_SCALE } from './characters';
 import { Closets3D } from './Closets3D';
 import type { Doors } from './Doors';
@@ -10,10 +11,13 @@ import {
   type Program, type View,
 } from './gl';
 import { House3D } from './House3D';
+import { figureOf } from './poses';
 import { ResidentModels } from './ResidentModels';
+import { LIGHT_SIZE } from './roomLights';
 import { FLOOR_HEIGHT, floorY, MAX_TEXTURE } from './rooms';
 import type { SaloonDoors } from './SaloonDoors';
 import { Shadows } from './Shadows';
+import { POSE_SIZE, samplePose, tiltPose } from './skeleton';
 import { SNORE_ZOOM } from './snore';
 import { Snores3D } from './Snores3D';
 import { Tank3D } from './Tank3D';
@@ -73,6 +77,11 @@ const COPY_VERTEX = `
   varying vec2 vEdge;
   void main() { vLight = vec3(1); vEdge = vec2(0); vUv = aPoint * .5 + .5; gl_Position = vec4(aPoint, 0., 1.); }`;
 
+/** Milissegundos de um balanço das pernas de quem está pendurado no cursor. */
+const DANGLE_MS = 1100;
+/** A imagem carregada tem uma cor só, e não recebe luz. */
+const NO_LIGHT = new Float32Array(LIGHT_SIZE);
+
 /**
  * O mundo em 3D: casa, salas, canos e Reds, em um canvas próprio atrás do canvas do
  * Phaser. A luz das salas já vem pronta na textura; a dos Reds é calculada na hora.
@@ -95,6 +104,7 @@ export class Scenery3D {
   /** Foto do cenário para a visão de longe. */
   private photo: { target: WebGLFramebuffer; texture: WebGLTexture; state: string } | null = null;
   private lastState = '';
+  private readonly carriedPose = new Float32Array(POSE_SIZE);
   private hadActors = false;
   /** Quantas vezes maior que a tela a cena é desenhada, para suavizar as bordas. */
   private oversize = 2;
@@ -119,7 +129,7 @@ export class Scenery3D {
   }
 
   /** `screenWidth` e `screenHeight`: tamanho da tela do jogo, em pixels. */
-  draw(view: View, screenWidth: number, screenHeight: number, fps: number, actors: Actor[]): void {
+  draw(view: View, screenWidth: number, screenHeight: number, fps: number, actors: Actor[], carry: Carry | null): void {
     const { gl, canvas } = this;
     // Uns 2 segundos lentos: abre mão das bordas suaves.
     if (this.oversize > 1 && this.slowFrames > 80) this.oversize = 1;
@@ -127,10 +137,10 @@ export class Scenery3D {
     const height = screenHeight * this.oversize;
     const state = `${view.x},${view.y},${view.width},${view.distance},${width},${height}`;
     const still = state === this.lastState;
-    const quiet = still && !actors.length && !this.hadActors && !this.doors.moving && !this.saloon.moving;
+    const quiet = still && !actors.length && !carry && !this.hadActors && !this.doors.moving && !this.saloon.moving;
     if (quiet || gl.isContextLost()) return;
     this.lastState = state;
-    this.hadActors = actors.length > 0;
+    this.hadActors = actors.length > 0 || !!carry;
     this.slowFrames = fps < 45 ? this.slowFrames + 1 : 0;
     if (canvas.width !== width || canvas.height !== height) {
       canvas.width = width;
@@ -152,6 +162,7 @@ export class Scenery3D {
     this.drawSilhouettes(view, actors, far);
     this.drawActors(view, actors, far);
     if (screenWidth / view.width >= SNORE_ZOOM) this.snores.draw(view, actors);
+    if (carry) this.drawCarried(view, carry);
   }
 
   private drawRooms(view: View, visible: Room[], closets: 'all' | 'closed'): void {
@@ -302,6 +313,27 @@ export class Scenery3D {
     gl.disable(gl.BLEND);
     gl.depthFunc(gl.LEQUAL);
     gl.depthMask(true);
+  }
+
+  /** A imagem que o cursor carrega, na frente de tudo e de uma cor só. */
+  private drawCarried(view: View, carry: Carry): void {
+    const { gl, models, carriedPose: pose } = this;
+    const { resident, x, feet: y, scale } = carry;
+    samplePose(pose, resident.personality, figureOf(resident.look), 'dangle', carry.age / DANGLE_MS);
+    tiltPose(pose, carry.angle, GRIP);
+    if (!models.begin(view, carry.welcome ? 'carried' : 'refused')) return;
+    gl.disable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    // Cada ponto é pintado uma vez só: um braço na frente do corpo não pode sair mais forte.
+    gl.clear(gl.STENCIL_BUFFER_BIT);
+    gl.enable(gl.STENCIL_TEST);
+    gl.stencilFunc(gl.EQUAL, 0, 0xff);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+    models.draw({ x, y, scale, depth: 0, yaw: 0, shaft: null, pose, light: NO_LIGHT, resident }, false, false);
+    gl.disable(gl.STENCIL_TEST);
+    gl.disable(gl.BLEND);
+    gl.enable(gl.DEPTH_TEST);
   }
 
   private bind(mesh: Mesh): void {

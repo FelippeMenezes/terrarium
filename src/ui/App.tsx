@@ -67,11 +67,11 @@ function Need({ label, value }: { label: string; value: number }) {
 
 function ResidentPanel({ resident }: { resident: Resident | undefined }) {
   if (!resident) {
-    return <section><h2>Red</h2><p>Clique em um Red para ver como ele está.</p></section>;
+    return <section><h2>Red</h2><p>Clique em um Red para ver como ele está. Para mandá-lo a outra sala, arraste-o até lá.</p></section>;
   }
   const doing = resident.state === 'doing';
   const [toBathroom, toRoom] = resident.running ? ['Correndo ao', 'Correndo para'] : ['Indo ao', 'Indo'];
-  const clothes = resident.changing === 'nightwear' ? 'pôr o pijama' : 'se vestir';
+  const clothes = resident.sentTo ? 'se vestir e sair' : resident.changing === 'nightwear' ? 'pôr o pijama' : 'se vestir';
   const status = resident.changing
     ? (doing ? `No banheiro, para ${clothes}` : resident.state === 'waiting'
       ? `Na fila do banheiro, para ${clothes}` : `${toBathroom} banheiro, para ${clothes}`)

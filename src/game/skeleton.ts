@@ -179,6 +179,18 @@ export function samplePose(
   mix(out, table[index]!, table[next]!, position - index);
 }
 
+/** Tomba a pose inteira em volta de um ponto à altura `pivot`. Positivo: sentido do relógio, para quem olha. */
+export function tiltPose(pose: Float32Array, angle: number, pivot: number): void {
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  for (let at = 0; at < FACE; at += 12) {
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = [pose[at + i]!, pose[at + 4 + i]! - (i === 3 ? pivot : 0)];
+      pose[at + i] = x * cos + y * sin;
+      pose[at + 4 + i] = y * cos - x * sin + (i === 3 ? pivot : 0);
+    }
+  }
+}
+
 /** Aproxima `out` de `target`: funde uma animação na outra. */
 export const blendPose = (out: Float32Array, target: Float32Array, amount: number) =>
   mix(out, out, target, amount);

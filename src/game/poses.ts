@@ -611,14 +611,33 @@ const climb: Act = (t, b) => {
   };
 };
 
+// ---------- Pendurado ----------
+
+/** Seguro pelo alto, na ponta do cursor: ombros encolhidos, braços abertos e as pernas soltas, que balançam. */
+const dangle: Act = (t, b) => {
+  const leg = (side: number): Foot => {
+    const kick = wave(t + (side > 0 ? 0 : 0.5));
+    return { at: [side * (thighOf(b)[0] + 1.1), ANKLE + 1.6 + Math.max(0, kick) * 1.4, -1.5 + kick * 3.2], pitch: -0.75 - kick * 0.15, out: 0.25 };
+  };
+  const arm = (side: number): Arm => ({
+    swing: 0.2 + wave(t + side * 0.2) * 0.12, out: 0.75 + roomy(b) + wave(t * 2 + side * 0.1) * 0.05, bend: 0.75, turn: 0.1, wrist: [0.25, 0],
+  });
+  return {
+    hip: [0, b.hipY, 0],
+    pelvis: [-0.08, wave(t) * 0.06, 0], chest: [0.08, -wave(t) * 0.05, 0], head: [0.2, wave(t) * 0.08, 0],
+    feet: [leg(1), leg(-1)], arms: [arm(1), arm(-1)],
+  };
+};
+
 const ACTS: Record<Clip, Act> = {
+  dangle,
   walk, away: walk, toward: walk, run, runAway: run, runToward: run, ride, eat, dance, lie, lieSide, climb,
   sleep: (t, b, name) => asleep(lie(1, b), t, name),
   sleepSide: (t, b, name) => asleep(lieSide(1, b), t, name),
 };
 /** Para onde o corpo aponta quando o jogo não diz. */
 const YAW: Record<Clip, number> = {
-  walk: 1.25, away: Math.PI - 0.22, toward: 0.2, run: 1.25, runAway: Math.PI - 0.22, runToward: 0.2, ride: 0.3, eat: 0.6, dance: 0.2, climb: Math.PI - 0.16,
+  walk: 1.25, away: Math.PI - 0.22, toward: 0.2, run: 1.25, runAway: Math.PI - 0.22, runToward: 0.2, ride: 0.3, eat: 0.6, dance: 0.2, climb: Math.PI - 0.16, dangle: 0.35,
   lie: 0, lieSide: 0, sleep: 0, sleepSide: 0,
 };
 

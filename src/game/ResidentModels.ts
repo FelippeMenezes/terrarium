@@ -1,7 +1,7 @@
 import type { Look, Resident } from '../sim/types';
 import type { ClothesId, Outfit } from '../sim/wardrobe';
 import type { Actor } from './Actor';
-import { CHARACTER_SCALE, SELECTION_COLOR } from './characters';
+import { CARRIED_ALPHA, CHARACTER_SCALE, SELECTION_COLOR } from './characters';
 import {
   createBuffer, createProgram, loadBinary, loadImage, PROJECT, useAttributes, useProgram, type Program, type View,
 } from './gl';
@@ -238,6 +238,8 @@ interface Pack { parts: Map<string, Part>; vertices: WebGLBuffer; indices: WebGL
 /** O que se precisa saber para desenhar um Red. */
 export type Posed = Pick<Actor, 'x' | 'y' | 'depth' | 'yaw' | 'shaft' | 'pose' | 'light'> & {
   resident: Pick<Resident, 'personality' | 'look'>;
+  /** Quanto é maior que os outros. Só a imagem que o cursor carrega usa. */
+  scale?: number;
 };
 const colors = new Map<string, [number, number, number]>();
 function rgb(hex: string): [number, number, number] {
@@ -250,13 +252,15 @@ function rgb(hex: string): [number, number, number] {
   return color;
 }
 
-/** Modo de desenho: normal, contorno da seleção, silhueta no cano e o contorno dela. */
-export type Pass = 'solid' | 'outline' | 'silhouette' | 'glow';
+/** Modo de desenho: normal, contorno da seleção, silhueta no cano, o contorno dela e a imagem que o cursor carrega. */
+export type Pass = 'solid' | 'outline' | 'silhouette' | 'glow' | 'carried' | 'refused';
 const PLAIN: Record<Pass, [number, number, number, number]> = {
   solid: [0, 0, 0, 0],
   outline: [...rgb(SELECTION_COLOR), 1],
   silhouette: [0.11, 0.04, 0.063, 0.5],
   glow: [...rgb(SELECTION_COLOR), 0.8],
+  carried: [...rgb(SELECTION_COLOR), CARRIED_ALPHA.welcome],
+  refused: [...rgb(SELECTION_COLOR), CARRIED_ALPHA.refused],
 };
 const OUTLINE_WIDTH = 1.5;
 
@@ -319,7 +323,7 @@ export class ResidentModels {
     const { personality, look } = actor.resident;
     const figure = figureOf(look);
     gl.uniform4fv(uniforms.uBones!, bonesOf(pose));
-    gl.uniform4f(uniforms.uPlace!, actor.x, actor.y, actor.depth, CHARACTER_SCALE);
+    gl.uniform4f(uniforms.uPlace!, actor.x, actor.y, actor.depth, CHARACTER_SCALE * (actor.scale ?? 1));
     gl.uniform2f(uniforms.uTurn!, Math.cos(actor.yaw), Math.sin(actor.yaw));
     if (clipped && actor.shaft !== null) gl.uniform2f(uniforms.uStrip!, actor.shaft, PIPE_RADIUS);
     this.dress(actor, look);

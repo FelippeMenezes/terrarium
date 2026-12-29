@@ -74,6 +74,11 @@ export interface Resident {
   lane: number;
   /** Já saiu do lugar da atividade anterior e está na faixa de travessia. */
   onLane: boolean;
+  /**
+   * Sala para onde o jogador o mandou, enquanto ele ainda troca de roupa para sair do quarto. Nos outros
+   * casos ele parte na hora, e isto fica null.
+   */
+  sentTo: Stop | null;
   /** Viagens de elevador que faltam até o destino. */
   route: Stop[];
   /** 'waiting': parado diante do banheiro ocupado. */

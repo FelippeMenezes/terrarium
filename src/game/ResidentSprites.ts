@@ -2,7 +2,10 @@ import type Phaser from 'phaser';
 import type { Elevator, Layout } from '../sim/layout';
 import type { Look, Resident } from '../sim/types';
 import type { Outfit } from '../sim/wardrobe';
-import { CHARACTER_SCALE, CLIPS, FRAME_WIDTH, ORIGIN_Y, TILT } from './characters';
+import { type Carry, GRIP } from './Carry';
+import {
+  CARRIED_ALPHA, CHARACTER_SCALE, CLIPS, FRAME_HEIGHT, FRAME_WIDTH, GROUND, ORIGIN_Y, SELECTION_COLOR, TILT,
+} from './characters';
 import type { Place, ResidentMotion } from './ResidentMotion';
 import { affordable, loadOutline, loadResidentSheet, outlineKey, shadowKey } from './residentSheet';
 import { cropToPlace, ResidentSprite } from './ResidentSprite';
@@ -11,6 +14,7 @@ import { PIPE_RADIUS, STRIP_HALF, WALL_WIDTH } from './rooms';
 import { drawLetter, isAsleep, type Letter, letterAt, LETTERS, mouthOf, SNORE_ZOOM, snoreSide } from './snore';
 
 const LETTER_SHEET = 'snore';
+const CARRIED_SHEET = 'carried';
 
 /** Reds desenhados com imagens prontas, para PCs sem placa de vídeo. */
 export class ResidentSprites {
@@ -22,6 +26,9 @@ export class ResidentSprites {
   private outline: Phaser.GameObjects.Image | null = null;
   private outlineScale = 1;
   private wantedOutline: string | null = null;
+  private carried: Phaser.GameObjects.Image | null = null;
+  /** De qual vez que foi pego é a imagem já pintada. */
+  private painted: Carry | null = null;
   /** Sombras de quem está nos canos, reaproveitadas a cada quadro. */
   private readonly shadows: Phaser.GameObjects.Image[] = [];
   private usedShadows = 0;
@@ -126,6 +133,49 @@ export class ResidentSprites {
     this.outline.setDepth(shaft ? 20.5 : image.depth - 0.001).setAlpha(shaft ? 0.8 : 1);
     if (shaft) this.cropToStrip(this.outline, shaft);
     else cropToPlace(this.outline, place, edge);
+  }
+
+  /** A imagem que o cursor carrega: a foto do Red pendurado, pintada toda de vermelho. */
+  drawCarried(carry: Carry | null): void {
+    const sprite = carry && this.sprites.get(carry.resident.id);
+    if (!carry || !sprite) {
+      this.carried?.setVisible(false);
+      this.painted = null;
+      return;
+    }
+    if (this.painted !== carry) this.paintCarried(sprite);
+    this.painted = carry;
+    this.carried!.setPosition(carry.x, carry.y).setRotation(carry.angle).setVisible(true)
+      .setScale((FRAME_WIDTH * CHARACTER_SCALE * carry.scale) / this.carried!.width)
+      .setAlpha(carry.welcome ? CARRIED_ALPHA.welcome : CARRIED_ALPHA.refused);
+  }
+
+  /** Só na hora em que é pego: uma foto pequena, que não pesa na memória nem espera carregar. */
+  private paintCarried({ image }: ResidentSprite): void {
+    const { textures } = this.scene;
+    const photo = textures.getFrame(image.texture.key, CLIPS.dangle.start);
+    if (!photo) return;
+    const { realWidth: width, realHeight: height } = photo;
+    const sheet = (textures.exists(CARRIED_SHEET) ? textures.get(CARRIED_SHEET) as Phaser.Textures.CanvasTexture
+      : textures.createCanvas(CARRIED_SHEET, width, height))!;
+    const { context } = sheet;
+    context.globalCompositeOperation = 'source-over';
+    context.clearRect(0, 0, width, height);
+    context.drawImage(
+      photo.source.image as CanvasImageSource, photo.cutX, photo.cutY, photo.cutWidth, photo.cutHeight,
+      photo.x, photo.y, photo.cutWidth, photo.cutHeight,
+    );
+    // Apaga a sombra do chão, que é quase transparente, e deixa o Red de uma cor só.
+    const pixels = context.getImageData(0, 0, width, height);
+    const [red, green, blue] = [1, 3, 5].map((at) => parseInt(SELECTION_COLOR.slice(at, at + 2), 16)) as [number, number, number];
+    for (let i = 0; i < pixels.data.length; i += 4) {
+      const alpha = pixels.data[i + 3]!;
+      pixels.data.set([red, green, blue, Math.max(0, (alpha - 128) * 2)], i);
+    }
+    context.putImageData(pixels, 0, 0);
+    sheet.refresh();
+    // Na frente de tudo, até da moldura (30). Gira em volta de onde o cursor segura.
+    this.carried ??= this.scene.add.image(0, 0, CARRIED_SHEET).setDepth(40).setOrigin(0.5, (GROUND - GRIP) / FRAME_HEIGHT);
   }
 
   private async createOutline(resident: Resident, look: Look, key: string): Promise<void> {

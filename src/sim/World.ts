@@ -1,10 +1,10 @@
 import { chooseActivity } from './chooseActivity';
 import { CLOSET, hasCloset, ladderSide, type Spot, type SpotKind, spotsOf } from './furniture';
 import { FLOOR_COST, Layout, type Room } from './layout';
-import { BACK_WALL, DOOR_DEPTH } from './map';
+import { BACK_WALL, DOOR_DEPTH, FLOORS, WORLD_WIDTH } from './map';
 import { createRandom } from './random';
 import { randomPlan } from './randomPlan';
-import type { Activity, Needs, NewResident, Resident } from './types';
+import type { Activity, Needs, NewResident, Resident, Stop } from './types';
 import { isWearable, type Outfit, PAJAMAS, pickOutfit } from './wardrobe';
 
 export const MAX_RESIDENTS = 400;
@@ -111,6 +111,7 @@ export class World {
       targetDepth: 0,
       lane: 0,
       onLane: true,
+      sentTo: null,
       route: [],
       state: 'moving',
       remaining: 0,
@@ -122,6 +123,42 @@ export class World {
 
   find(id: number): Resident | undefined {
     return this.residents.find((resident) => resident.id === id);
+  }
+
+  /** Sala neste ponto do mapa em que este Red pode entrar, ou null: trancada, sem caminho ou fora das salas. */
+  openRoomAt(id: number, x: number, floor: number): Room | null {
+    const resident = this.find(id);
+    const { layout } = this;
+    if (!resident || x < 0 || x >= WORLD_WIDTH || floor < 0 || floor >= FLOORS) return null;
+    const room = layout.roomAt(x, floor);
+    if (!room || room.locked) return null;
+    return layout.reachable({ x: resident.x, floor: Math.round(resident.floor) }, { x, floor }) ? room : null;
+  }
+
+  /**
+   * O jogador manda um Red para a sala deste ponto. Ele larga o que está fazendo e vai a pé, fazer o que a
+   * sala oferece. Devolve false, sem mudar nada, se ele não puder entrar lá.
+   */
+  send(id: number, x: number, floor: number): boolean {
+    const room = this.openRoomAt(id, x, floor);
+    const resident = this.find(id);
+    if (!room || !resident) return false;
+    const { layout } = this;
+    const leaving = resident.changing === 'daywear';
+    // Já está lá, ou a caminho: não recomeça.
+    if (!leaving && layout.roomAt(resident.targetX, resident.targetFloor) === room) return true;
+
+    if (resident.look.outfit !== PAJAMAS) {
+      resident.changing = null;
+      this.startNextActivity(resident, room);
+      return true;
+    }
+    // De pijama ninguém sai do quarto: antes, o banheiro.
+    const here = layout.roomAt(resident.x, resident.floor)!;
+    resident.sentTo = here === room ? null : { x: room.left + room.width / 2, floor: room.floor };
+    if (here === room) this.goToBed(resident, room);
+    else if (!leaving) this.wakeUp(resident, here);
+    return true;
   }
 
   /** Avança a simulação em um passo de STEP_SECONDS. */
@@ -233,9 +270,7 @@ export class World {
       this.dress(resident, PAJAMAS);
       this.goToBed(resident, room);
     } else if (this.isAsleep(resident)) {
-      // Sorteia ao acordar, e vale até dormir de novo, mesmo que faça outras coisas no caminho.
-      resident.running = this.random() < RUN_CHANCE;
-      this.goToCloset(resident, room, 'daywear');
+      this.wakeUp(resident, room);
     } else {
       if (resident.changing) {
         resident.dayOutfit = pickOutfit(resident.look.gender, resident.dayOutfit, this.random);
@@ -246,18 +281,22 @@ export class World {
     }
   }
 
+  private wakeUp(resident: Resident, room: Room): void {
+    // Sorteia ao acordar, e vale até dormir de novo, mesmo que faça outras coisas no caminho.
+    resident.running = this.random() < RUN_CHANCE;
+    this.goToCloset(resident, room, 'daywear');
+  }
+
   /** No closet, a atividade da sala é dormir, mas ninguém dorme. */
   private isAsleep({ state, activity, spot }: Resident): boolean {
     return state === 'doing' && activity === 'sleep' && spot !== 'closet';
   }
 
-  private startNextActivity(resident: Resident): void {
-    const crowd: Record<Activity, number> = { eat: 0, sleep: 0, party: 0, idle: 0 };
-    for (const other of this.residents) {
-      if (other !== resident) crowd[other.activity]++;
-    }
-    resident.activity = chooseActivity(resident, { crowd, random: this.random });
-    const room = this.pickRoom(resident);
+  /** `ordered`: a sala que o jogador escolheu. Sem ela, quem escolhe é o próprio Red. */
+  private startNextActivity(resident: Resident, ordered: Room | null = null): void {
+    const { sentTo } = resident;
+    resident.sentTo = null;
+    const room = ordered ?? (sentTo && this.layout.roomAt(sentTo.x, sentTo.floor)) ?? this.chooseRoom(resident);
     // Se não há lugar para o que ele queria, faz o que a sala escolhida oferece.
     resident.activity = room.activity;
     // Ninguém se deita com a roupa do dia: antes da cama, o banheiro do mesmo quarto.
@@ -268,6 +307,15 @@ export class World {
     const x = this.randomX(room);
     const [nearest, deepest] = this.layout.depthRange(x, room.floor);
     this.travel(resident, room, x, this.between(Math.max(LANES.from, nearest), deepest));
+  }
+
+  private chooseRoom(resident: Resident): Room {
+    const crowd: Record<Activity, number> = { eat: 0, sleep: 0, party: 0, idle: 0 };
+    for (const other of this.residents) {
+      if (other !== resident) crowd[other.activity]++;
+    }
+    resident.activity = chooseActivity(resident, { crowd, random: this.random });
+    return this.pickRoom(resident);
   }
 
   /** Vai para perto da porta. Quem entra, e quando, é com `enterCloset`. */
@@ -319,15 +367,23 @@ export class World {
   }
 
   private travel(resident: Resident, room: Room, x: number, depth: number, bed: SpotKind | null = null): void {
-    resident.leavingBed = resident.inBed > 0;
+    // Quem é chamado no meio da escada do beliche também precisa descer antes.
+    resident.leavingBed = resident.inBed > 0 || resident.climbed > 0;
     resident.spot = bed;
     resident.targetX = x;
     resident.targetFloor = room.floor;
     resident.targetDepth = depth;
     resident.lane = LANES.from + this.random() * (LANES.to - LANES.from);
     resident.onLane = false;
-    resident.route = this.layout.route(resident, { x: resident.targetX, floor: room.floor }) ?? [];
+    resident.route = this.routeTo(resident, { x, floor: room.floor });
     resident.state = 'moving';
+  }
+
+  /** Quem está entre dois andares segue até um deles, a não ser que continue no mesmo elevador. */
+  private routeTo({ x, floor }: Resident, to: Stop): Stop[] {
+    const near = { x, floor: Math.round(floor) };
+    const route = this.layout.route(near, to) ?? [];
+    return floor === near.floor || route[0]?.x === x ? route : [near, ...route];
   }
 
   private pickRoom({ x, floor, activity }: Resident): Room {

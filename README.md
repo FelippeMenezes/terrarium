@@ -24,6 +24,7 @@ Depois, abra <http://localhost:5173>.
 - **Arrastar:** anda pelo aquário
 - **Roda do mouse:** aproxima e afasta
 - **Clicar em um Red:** mostra como ele está
+- **Arrastar um Red:** carrega uma imagem vermelha dele; solte-a em uma sala aberta, e ele larga o que está fazendo e vai para lá. Perto da borda da tela, o mapa anda sozinho. Esc desiste
 
 ## Decisões técnicas
 
@@ -88,6 +89,7 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
   - `pipeBrand.ts` e `PipePrints.ts`: a marca impressa nos canos
   - `Closets3D.ts` e `SaloonDoors.ts`: o banheiro (`closet` no código), onde os Reds trocam de roupa, e a porta de saloon dele, feita de duas caixas de creme dental; `closetBrand.ts` sorteia a marca de cada folha
   - `ResidentMotion.ts`: onde cada Red está e o que faz no quadro atual
+  - `Carry.ts`: a imagem vermelha do Red que o cursor carrega, e o balanço dela
   - `Actor.ts` e `ResidentModels.ts`: o Red em 3D (`poses.ts` descreve os movimentos, e `skeleton.ts` é o esqueleto de 26 ossos)
   - `garments.ts`: o corte de cada roupa; `skinLayout.ts`: o molde, que diz que ponto da imagem veste que ponto do corpo
   - `ResidentSprites.ts` e `photoStudio.ts`: o Red em imagens, para PCs sem placa de vídeo, e o estúdio que as fotografa
