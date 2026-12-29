@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Layout, readPlan } from '../sim/layout';
-import { CELL_WIDTH } from '../sim/map';
-import { glassJoints } from './glass';
+import { CELL_WIDTH, GLASS_THICKNESS } from '../sim/map';
+import { glassJoints, glassWalls } from './glass';
+import { PIPE_RADIUS } from './rooms';
 
 /** Casas em que há emenda no primeiro andar. */
 const cells = (plan: string) => glassJoints(new Layout(readPlan([plan]))).map(({ x }) => x / CELL_WIDTH);
@@ -20,5 +21,16 @@ describe('emendas do vidro', () => {
   it('não aparece dentro de uma sala fundida, nem ao lado de uma casa vazia', () => {
     expect(cells('sss')).toEqual([]);
     expect(cells('s.s')).toEqual([]);
+  });
+});
+
+describe('vidro das paredes', () => {
+  it('há um em cada parede, e um só entre duas salas', () => {
+    const walls = glassWalls(new Layout(readPlan(['sp|s'])));
+    expect(walls.map(({ x }) => x / CELL_WIDTH)).toEqual([0, 3, 6, 7, 10]);
+  });
+
+  it('cabe ao lado do cano do elevador, com a luva dele', () => {
+    expect((CELL_WIDTH - GLASS_THICKNESS) / 2).toBeGreaterThan(PIPE_RADIUS + 2.6);
   });
 });

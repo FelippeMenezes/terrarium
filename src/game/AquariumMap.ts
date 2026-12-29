@@ -1,11 +1,13 @@
 import type Phaser from 'phaser';
 import { CLOSET, hasCloset, type Modules } from '../sim/furniture';
+import { FLOORS } from '../sim/map';
 import type { Elevator, Layout, Room } from '../sim/layout';
-import { GLASS_HEIGHT, JOINT, JOINT_HALF, LIP, wallJoints } from './glass';
+import { GLASS, glassWalls, JOINT, JOINT_HALF, wallJoints } from './glass';
 import { gradientTexture } from './house';
 import {
-  BACK_WALL, DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLAT_EYE_DISTANCE, FLAT_EYE_Y, FLOOR_HEIGHT, floorY, GRAVEL_HEIGHT,
-  innerHalf, MAP_HEIGHT, MAP_WIDTH, ROOM_INNER, SHAFT_WIDTH, STRIP_HALF, VIEW_RESOLUTION, WALL_WIDTH,
+  BACK_WALL, BOARD_THICKNESS, DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLAT_EYE_DISTANCE, FLAT_EYE_Y, FLOOR_HEIGHT, floorY,
+  GLASS_THICKNESS, GRAVEL_HEIGHT,
+  innerHalf, MAP_HEIGHT, MAP_WIDTH, ROOM_INNER, SHAFT_WIDTH, SIDE_MARGIN, STRIP_HALF, VIEW_RESOLUTION, WALL_WIDTH,
 } from './rooms';
 import { CLOSET_BRANDS, type ClosetBrand, CLOSET_SHEET, closetBrands } from './closetBrand';
 import { drawPrints, PIPE_SIDES, pipeSide, printOnPhoto } from './pipeBrand';
@@ -148,11 +150,12 @@ export class AquariumMap {
       // Os Reds passam entre o fundo e a porta; a porta se esconde atrás da frente.
       this.shafts.push(this.addPiece(...at, 1, 'shaft-back'));
       this.shafts.push(this.addPiece(...at, 20, `shaft-front-${pipeSide(x, floor)}`));
-      // A borda do piso de novo, na frente da silhueta (21) de quem passa entre andares.
+      // O vidro de novo, na frente da silhueta (21) de quem passa entre andares.
       const slab = this.addPiece(...at, 22, 'shaft-front');
       const { width, height } = slab.image;
-      const thickness = height * (1 - ROOM_INNER.height / FLOOR_HEIGHT);
-      slab.image.setCrop(0, height - thickness, width, thickness);
+      slab.image.setCrop(
+        0, (height * (ROOM_INNER.height + BOARD_THICKNESS)) / FLOOR_HEIGHT, width, (height * GLASS_THICKNESS) / FLOOR_HEIGHT,
+      );
       this.slabs.push(slab);
       for (const side of [0, 1] as const) {
         const image = scene.add.image(0, floorY(floor), 'door').setOrigin(side ? 0 : 1, 1);
@@ -160,35 +163,91 @@ export class AquariumMap {
         this.pipeDoors.push({ image, elevator, side });
       }
     }
+    this.addShaftEnds();
     this.addJoints();
     const parts = 3;
+    const wide = MAP_WIDTH + SIDE_MARGIN * 2;
     for (let i = 0; i < parts; i++) {
-      scene.add.image((i * MAP_WIDTH) / parts, MAP_HEIGHT, 'gravel').setOrigin(0).setDepth(1)
-        .setDisplaySize(MAP_WIDTH / parts + OVERLAP, GRAVEL_HEIGHT);
+      scene.add.image(-SIDE_MARGIN + (i * wide) / parts, MAP_HEIGHT, 'gravel').setOrigin(0).setDepth(1)
+        .setDisplaySize(wide / parts + OVERLAP, GRAVEL_HEIGHT);
     }
   }
 
-  /** Emendas do vidro nas paredes entre salas. As dos elevadores já estão na foto deles. */
+  /**
+   * Emendas do vidro nas paredes entre salas (as dos elevadores já estão na foto deles) e o vidro em pé
+   * de cada parede, que depende do vizinho e, por isso, não pode estar na foto da sala.
+   */
   private addJoints(): void {
-    const { scene } = this;
-    const scale = 4;
-    const texture = scene.textures.createCanvas('glass-joint', JOINT_HALF * 2 * scale, GLASS_HEIGHT * scale);
-    if (!texture) throw new Error('Não foi possível criar a textura da emenda');
-    const { context, width, height } = texture;
-    // De fora para dentro: cada trecho cobre o meio do anterior.
-    for (const [, to, top, bottom] of JOINT) {
-      const fade = context.createLinearGradient(0, 0, 0, height);
-      fade.addColorStop(0, top);
-      fade.addColorStop(1, bottom);
-      context.fillStyle = fade;
-      context.fillRect(width / 2 - to * scale, 0, to * 2 * scale, height);
+    const { scene, layout } = this;
+    const scale = 3;
+    const paint = (key: string, width: number, height: number, draw: (context: CanvasRenderingContext2D) => void) => {
+      const texture = scene.textures.createCanvas(key, Math.round(width * scale), Math.round(height * scale));
+      if (!texture) throw new Error(`Não foi possível criar a textura ${key}`);
+      texture.context.scale(texture.width / width, texture.height / height);
+      draw(texture.context);
+      texture.refresh();
+    };
+    const fade = (context: CanvasRenderingContext2D, [x, y]: [number, number], stops: readonly (readonly [number, string])[]) => {
+      const gradient = context.createLinearGradient(0, 0, x, y);
+      for (const [at, color] of stops) gradient.addColorStop(at, color);
+      context.fillStyle = gradient;
+    };
+    const place = (key: string, x: number, top: number, width: number, height: number, depth = 0.6) => {
+      const left = x - width / 2;
+      const image = scene.add.image(left, top, key).setOrigin(0).setDepth(depth).setDisplaySize(width, height).setVisible(false);
+      this.joints.push({ image, left, top, width });
+    };
+
+    paint('glass-joint', JOINT_HALF * 2, GLASS_THICKNESS, (context) => {
+      // De fora para dentro: cada trecho cobre o meio do anterior.
+      for (const [, to, top, bottom] of JOINT) {
+        fade(context, [0, GLASS_THICKNESS], [[0, top], [1, bottom]]);
+        context.fillRect(JOINT_HALF - to, 0, to * 2, GLASS_THICKNESS);
+      }
+    });
+    for (const { x, floor } of wallJoints(layout)) {
+      place('glass-joint', x, floorY(floor) + BOARD_THICKNESS, JOINT_HALF * 2, GLASS_THICKNESS);
     }
-    texture.refresh();
-    for (const { x, floor } of wallJoints(this.layout)) {
-      const [left, top] = [x - JOINT_HALF, floorY(floor) + LIP];
-      const image = scene.add.image(left, top, 'glass-joint').setOrigin(0).setDepth(0.6)
-        .setDisplaySize(JOINT_HALF * 2, GLASS_HEIGHT).setVisible(false);
-      this.joints.push({ image, left, top, width: JOINT_HALF * 2 });
+
+    // As emendas de cima e de baixo cobrem a tábua e avançam um pouco sobre o vidro.
+    const over = JOINT_HALF - BOARD_THICKNESS / 2;
+    const height = ROOM_INNER.height + (BOARD_THICKNESS + over) * 2;
+    const width = GLASS_THICKNESS;
+    paint('glass-wall', width, height, (context) => {
+      fade(context, [width, 0], GLASS);
+      context.fillRect(0, 0, width, height);
+      for (const [from, tall, alpha] of [[42, 36, 0.24], [96, 9, 0.16]] as const) {
+        context.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+        context.beginPath();
+        context.moveTo(0, from + width);
+        context.lineTo(width, from);
+        context.lineTo(width, from + tall);
+        context.lineTo(0, from + tall + width);
+        context.fill();
+      }
+      for (const middle of [JOINT_HALF, height - JOINT_HALF]) {
+        context.save();
+        context.translate(0, middle - JOINT_HALF);
+        for (const [, to, light, dark] of JOINT) {
+          fade(context, [0, JOINT_HALF * 2], [[0, light], [1, dark]]);
+          context.fillRect(0, JOINT_HALF - to, width, to * 2);
+        }
+        context.restore();
+      }
+    });
+    // Na frente até do elevador (22): metade do vidro fica na casa dele.
+    for (const { x, floor } of glassWalls(layout)) {
+      place('glass-wall', x, floorY(floor) + BOARD_THICKNESS + over - height, width, height, 23);
+    }
+    // Entre a última sala e a moldura, o vidro deitado continua, fora da foto da sala.
+    paint('glass-end', SIDE_MARGIN, GLASS_THICKNESS, (context) => {
+      fade(context, [0, GLASS_THICKNESS], GLASS);
+      context.fillRect(0, 0, SIDE_MARGIN, GLASS_THICKNESS);
+    });
+    for (let floor = 0; floor < FLOORS; floor++) {
+      for (const x of [-SIDE_MARGIN / 2, MAP_WIDTH + SIDE_MARGIN / 2]) {
+        place('glass-end', x, floorY(floor) + BOARD_THICKNESS, SIDE_MARGIN, GLASS_THICKNESS);
+      }
     }
   }
 
@@ -286,6 +345,38 @@ export class AquariumMap {
     }
   }
 
+  /**
+   * As pontas de cada elevador. Em cima, se houver uma sala, a foto dela traz a tábua do piso, e um pedaço
+   * de cano a cobre. Embaixo, a tábua do teto da sala continua.
+   */
+  private addShaftEnds(): void {
+    const { scene, layout } = this;
+    const strip = (key: string, from: string[], left: (photo: HTMLCanvasElement) => number) => {
+      const texture = scene.textures.createCanvas(key, SHAFT_WIDTH, Math.ceil(BOARD_THICKNESS));
+      if (!texture) throw new Error(`Não foi possível criar a textura ${key}`);
+      for (const name of from) {
+        const { canvas: photo } = scene.textures.get(name) as Phaser.Textures.CanvasTexture;
+        const tall = (photo.height * BOARD_THICKNESS) / FLOOR_HEIGHT;
+        texture.context.drawImage(
+          photo, left(photo), photo.height - tall, SHAFT_WIDTH, tall, 0, 0, texture.width, texture.height,
+        );
+      }
+      texture.refresh();
+    };
+    strip('shaft-cap', ['shaft-back', 'shaft-front'], () => 0);
+    strip('shaft-board', [closedName(layout.rooms[0]!)], (photo) => (photo.width - SHAFT_WIDTH) / 2);
+    const place = (key: string, x: number, top: number) => {
+      const left = x - SHAFT_WIDTH / 2;
+      const image = scene.add.image(left, top, key).setOrigin(0).setDepth(22.5)
+        .setDisplaySize(SHAFT_WIDTH, BOARD_THICKNESS).setVisible(false);
+      this.joints.push({ image, left, top, width: SHAFT_WIDTH });
+    };
+    for (const { x, floor } of layout.elevators) {
+      if (floor > 0 && !layout.elevatorAt(x, floor - 1)) place('shaft-cap', x, floor * FLOOR_HEIGHT - BOARD_THICKNESS);
+      if (!layout.elevatorAt(x, floor + 1)) place('shaft-board', x, (floor + 1) * FLOOR_HEIGHT - BOARD_THICKNESS);
+    }
+  }
+
   /** Uma cópia da foto do cano para cada lado impresso. */
   private printPipes(): void {
     const { textures } = this.scene;
@@ -372,10 +463,10 @@ export class AquariumMap {
     gradientTexture(scene, 'frame-top', true, metal);
     gradientTexture(scene, 'frame-bottom', true, flipped);
     const SIZE = 58;
-    strip('frame-left', -SIZE, -SIZE, SIZE, bottom + SIZE * 2);
-    strip('frame-right', MAP_WIDTH, -SIZE, SIZE, bottom + SIZE * 2);
-    strip('frame-top', -SIZE, -SIZE, MAP_WIDTH + SIZE * 2, SIZE, 31);
-    strip('frame-bottom', -SIZE, bottom, MAP_WIDTH + SIZE * 2, SIZE, 31);
+    strip('frame-left', -SIDE_MARGIN - SIZE, -SIZE, SIZE, bottom + SIZE * 2);
+    strip('frame-right', MAP_WIDTH + SIDE_MARGIN, -SIZE, SIZE, bottom + SIZE * 2);
+    strip('frame-top', -SIDE_MARGIN - SIZE, -SIZE, MAP_WIDTH + (SIDE_MARGIN + SIZE) * 2, SIZE, 31);
+    strip('frame-bottom', -SIDE_MARGIN - SIZE, bottom, MAP_WIDTH + (SIDE_MARGIN + SIZE) * 2, SIZE, 31);
   }
 }
 

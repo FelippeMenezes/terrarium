@@ -16,7 +16,8 @@ export type Clip = 'walk' | 'ride' | 'eat' | 'dance' | 'sleep' | 'away' | 'towar
   | 'run' | 'runAway' | 'runToward';
 const LENGTHS: Record<Clip, number> = {
   walk: 14,
-  ride: 6,
+  /** Parado. Os instantes de cada foto estão em RIDE_TIMES. */
+  ride: 10,
   eat: 10,
   dance: 14,
   sleep: 6,
@@ -45,6 +46,25 @@ for (const clip of Object.keys(LENGTHS) as Clip[]) {
   next += LENGTHS[clip];
 }
 export const FRAME_COUNT = next;
+
+/** Segundos de um ciclo de quem está parado: longo, para o jeito de ficar em pé não parecer relógio. */
+export const IDLE_SECONDS = 9.6;
+/**
+ * Instantes das fotos de `ride`. São 10 fotos para quase 10 segundos: juntas onde o corpo se mexe
+ * (troca a perna de apoio, vira a cabeça) e raras onde ele fica quieto.
+ */
+const RIDE_TIMES = [0, 0.13, 0.19, 0.32, 0.45, 0.51, 0.6, 0.66, 0.84, 0.95];
+
+/** Quadro de uma animação que se repete, a partir do seu começo na folha. */
+export function frameAt(clip: Clip, cycle: number): number {
+  const t = ((cycle % 1) + 1) % 1;
+  if (clip !== 'ride') return Math.floor(t * CLIPS[clip].length);
+  return RIDE_TIMES.filter((from) => from <= t).length - 1;
+}
+/** Ponto do ciclo em que esse quadro é fotografado. */
+export const frameTime = (clip: Clip, index: number): number => (
+  clip === 'ride' ? RIDE_TIMES[index]! : index / CLIPS[clip].length
+);
 
 /** Passagem suave de 0 a 1 enquanto `t` vai de `from` a `to`. */
 export function smooth(t: number, from: number, to: number): number {

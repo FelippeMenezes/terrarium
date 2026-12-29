@@ -88,7 +88,7 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
   - `pipeBrand.ts` e `PipePrints.ts`: a marca impressa nos canos
   - `Closets3D.ts` e `SaloonDoors.ts`: o banheiro (`closet` no código), onde os Reds trocam de roupa, e a porta de saloon dele, feita de duas caixas de creme dental; `closetBrand.ts` sorteia a marca de cada folha
   - `ResidentMotion.ts`: onde cada Red está e o que faz no quadro atual
-  - `Actor.ts` e `ResidentModels.ts`: o Red em 3D (`poses.ts` e `skeleton.ts` são o esqueleto)
+  - `Actor.ts` e `ResidentModels.ts`: o Red em 3D (`poses.ts` descreve os movimentos, e `skeleton.ts` é o esqueleto de 26 ossos)
   - `garments.ts`: o corte de cada roupa; `skinLayout.ts`: o molde, que diz que ponto da imagem veste que ponto do corpo
   - `ResidentSprites.ts` e `photoStudio.ts`: o Red em imagens, para PCs sem placa de vídeo, e o estúdio que as fotografa
 - `src/ui`: painel lateral, com React

@@ -48,7 +48,7 @@ export const MAX_MODULES = 3;
 /** Quanto um andar pesa na distância, comparado a andar na horizontal. */
 export const FLOOR_COST = 160;
 /** A esta distância da borda da sala, o Red já está alinhado com a porta. */
-const EDGE = WALL_WIDTH + 20;
+const EDGE = WALL_WIDTH + 19;
 
 export class Layout {
   readonly rooms: Room[] = [];

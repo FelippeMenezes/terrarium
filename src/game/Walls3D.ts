@@ -7,7 +7,7 @@ import {
   createBuffer, createProgram, PROJECT, useAttributes, useProgram, type Program, type View,
 } from './gl';
 import {
-  DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLOOR_HEIGHT, FLOOR_LIP, floorY, ROOM_INNER, SHAFT_WIDTH, WALL_WIDTH,
+  BOARD_THICKNESS, DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLOOR_HEIGHT, floorY, GLASS_RECESS, GLASS_THICKNESS, ROOM_INNER, SHAFT_WIDTH, WALL_WIDTH,
 } from './rooms';
 
 // Paredes entre as salas e o vão do elevador, com as portas de correr. O lado da parede
@@ -33,14 +33,20 @@ const VERTEX = `
 /** Ponto e recuo (4 x Float32) e cor (4 x Uint8). */
 const STRIDE = 20;
 
-/** Lado do vão e lado da sala. */
-const INNER = SHAFT_WIDTH / 2;
-const OUTER = INNER + WALL_WIDTH;
+/** Lado do vão, onde o vidro avança sobre a casa do elevador, e lado da sala. */
+const INNER = (SHAFT_WIDTH - GLASS_THICKNESS) / 2;
+const OUTER = SHAFT_WIDTH / 2 + WALL_WIDTH;
+/** Entre os dois: do lado do vão, o vidro; do lado da sala, a tábua. */
+const SEAM = INNER + GLASS_THICKNESS;
+const GLASS = hex('#5fa9ab');
 const NEAR = DOOR_DEPTH - DOOR_HALF;
 const FAR = DOOR_DEPTH + DOOR_HALF;
 const TOP = ROOM_INNER.height;
 /** Parte de baixo da laje, a partir do piso. */
 const SLAB = TOP - FLOOR_HEIGHT;
+/** O elevador não tem tábuas: o vão dele vai de um vidro ao outro. */
+const FLOOR = -BOARD_THICKNESS;
+const CEILING = TOP + BOARD_THICKNESS;
 /** Fundo do vão, logo atrás do cano. */
 const BACK = DOOR_DEPTH + 60;
 /** A folha corre para dentro da parede e deixa só uma beirada. */
@@ -65,21 +71,31 @@ export class Walls3D {
   private readonly triangles: number[] = [];
   /** Metade do vão do elevador. */
   private readonly niche: Part;
+  private readonly board: Part;
+  private readonly hole: Part;
   private readonly door: Part;
   private readonly lamps: Record<'free' | 'locked', Part>;
   /** O que a malha da sala já desenha, para refazer só a profundidade. */
   private readonly shell: Part;
+  /** A profundidade do piso e do teto de cada lado da porta: diante de um elevador, ficam no vidro. */
+  private readonly levels: Record<'room' | 'elevator', Part>;
 
   constructor(
     private readonly gl: WebGLRenderingContext, private readonly layout: Layout, private readonly doors: Doors,
   ) {
     this.niche = this.part(() => this.addNiche());
+    this.board = this.part(() => this.addBoard());
+    this.hole = this.part(() => this.addHole());
     this.door = this.part(() => this.addDoor());
     this.lamps = {
       free: this.part(() => this.addLamp(hex('#7dff8a'))),
       locked: this.part(() => this.addLamp(hex('#ff4a38'))),
     };
     this.shell = this.part(() => this.addShell());
+    this.levels = {
+      room: this.part(() => this.addLevels(0, SLAB)),
+      elevator: this.part(() => this.addLevels(FLOOR, SLAB + BOARD_THICKNESS)),
+    };
 
     const total = this.points.length / 4;
     const data = new ArrayBuffer(total * STRIDE);
@@ -96,12 +112,29 @@ export class Walls3D {
 
   draw(view: View): void {
     const { gl, program: { uniforms } } = this;
-    this.each(view, ({ leadsTo, locked, room }) => {
-      if (leadsTo === 'elevator') this.drawPart(this.niche);
+    this.each(view, ({ leadsTo, locked, room, floor }, shaft) => {
+      if (leadsTo === 'elevator') {
+        if (floor > 0 && !this.layout.elevatorAt(shaft, floor - 1)) this.cut();
+        this.drawPart(this.niche);
+        if (!this.layout.elevatorAt(shaft, floor + 1)) this.drawPart(this.board);
+      }
       if (room.locked) gl.uniform3f(uniforms.uTint!, ...UNLIT);
       this.drawPart(this.door);
       this.drawPart(locked ? this.lamps.locked : this.lamps.free);
     });
+  }
+
+  /**
+   * Se há uma sala em cima do elevador, a tábua do piso dela passa pelo teto dele, na mesma malha. Isto
+   * a apaga ali, na cor e na profundidade, para o vão e o cano aparecerem.
+   */
+  private cut(): void {
+    const { gl } = this;
+    gl.depthRange(1, 1);
+    gl.depthFunc(gl.ALWAYS);
+    this.drawPart(this.hole);
+    gl.depthFunc(gl.LEQUAL);
+    gl.depthRange(0, 1);
   }
 
   /**
@@ -111,11 +144,15 @@ export class Walls3D {
   drawDepth(view: View): void {
     const { gl } = this;
     gl.colorMask(false, false, false, false);
-    this.each(view, () => this.drawPart(this.shell));
+    this.each(view, ({ leadsTo }) => {
+      this.drawPart(this.shell);
+      this.drawPart(this.levels[leadsTo === 'elevator' ? 'elevator' : 'room']);
+    });
     gl.colorMask(true, true, true, true);
   }
 
-  private each(view: View, draw: (door: Door) => void): void {
+  /** `shaft`: o meio do vão do elevador, exista ele ou não. */
+  private each(view: View, draw: (door: Door, shaft: number) => void): void {
     const { gl, program: { uniforms } } = this;
     useProgram(gl, this.program, view);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vertices);
@@ -129,10 +166,11 @@ export class Walls3D {
       if (Math.abs((floor + 0.5) * FLOOR_HEIGHT - view.y) > (view.height + FLOOR_HEIGHT) / 2) return;
       // O molde é o da parede esquerda de uma sala; a direita é ele espelhado.
       const mirror = side ? -1 : 1;
-      gl.uniform3f(uniforms.uPlace!, x - mirror * (INNER + WALL_WIDTH / 2), floorY(floor), mirror);
+      const shaft = x - mirror * (SHAFT_WIDTH + WALL_WIDTH) / 2;
+      gl.uniform3f(uniforms.uPlace!, shaft, floorY(floor), mirror);
       gl.uniform1f(uniforms.uOpen!, this.doors.openness(index));
       gl.uniform3f(uniforms.uTint!, ...TINT[room.activity]);
-      draw(door);
+      draw(door, shaft);
     });
   }
 
@@ -167,39 +205,56 @@ export class Walls3D {
   /** Por dentro do vão: a parede, com a abertura, e o fundo. Quanto mais fundo, mais escuro. */
   private addNiche(): void {
     const plaster = hex('#8b8378');
+    // Do lado do elevador não há madeira: a parede é o próprio vidro
     const shade = (depth: number) => 0.85 - (0.6 * depth) / BACK;
-    const face = (from: number, to: number, bottom: number) => {
+    const face = (from: number, to: number, bottom: number, top = CEILING) => {
       const [a, b] = [shade(from), shade(to)];
-      this.side(INNER, from, to, bottom, TOP, plaster, [a, b, b * 0.7, a * 0.7]);
+      this.side(INNER, from, to, bottom, top, GLASS, [a, b, b * 0.7, a * 0.7]);
     };
-    face(0, NEAR, 0);
+    face(GLASS_RECESS, NEAR, FLOOR);
     face(NEAR, FAR, DOOR_HEIGHT);
-    face(FAR, BACK, 0);
-    this.quad([[0, 0, BACK], [INNER, 0, BACK], [INNER, TOP, BACK], [0, TOP, BACK]], plaster, 0.22);
-    // Piso, teto e a borda da laje, onde o vidro se apoia
-    const wood = hex('#8a6748');
-    const edge = -FLOOR_LIP;
-    this.quad([[0, 0, edge], [INNER, 0, edge], [INNER, 0, BACK], [0, 0, BACK]], wood, [0.95, 0.95, 0.3, 0.3]);
-    this.quad([[0, TOP, edge], [INNER, TOP, edge], [INNER, TOP, BACK], [0, TOP, BACK]], wood, [0.5, 0.5, 0.15, 0.15]);
-    this.quad([[0, SLAB, edge], [INNER, SLAB, edge], [INNER, 0, edge], [0, 0, edge]], wood, 0.7);
+    face(NEAR, FAR, FLOOR, 0);
+    face(FAR, BACK, FLOOR);
+    this.quad([[0, FLOOR, BACK], [INNER, FLOOR, BACK], [INNER, CEILING, BACK], [0, CEILING, BACK]], plaster, 0.22);
+    // Sem madeira: em cima e embaixo, o próprio vidro dos andares
+    this.quad([[0, FLOOR, GLASS_RECESS], [INNER, FLOOR, GLASS_RECESS], [INNER, FLOOR, BACK], [0, FLOOR, BACK]], GLASS, [0.8, 0.8, 0.25, 0.25]);
+    this.quad([[0, CEILING, 0], [INNER, CEILING, 0], [INNER, CEILING, BACK], [0, CEILING, BACK]], GLASS, [0.6, 0.6, 0.18, 0.18]);
+    // A soleira da porta, em cima do vidro em pé
+    this.quad([[INNER, 0, NEAR], [SHAFT_WIDTH / 2, 0, NEAR], [SHAFT_WIDTH / 2, 0, FAR], [INNER, 0, FAR]], GLASS, 0.5);
+  }
+
+  /** Onde o elevador termina e há uma sala embaixo, a tábua do teto dela continua. */
+  private addBoard(): void {
+    // Da cor que `boardEdge` (rooms.glsl) dá às tábuas das salas, e como lá, sem o tom da luz da sala
+    const wood = hex('#a88a6a');
+    const [end, top] = [SHAFT_WIDTH / 2, SLAB + BOARD_THICKNESS];
+    this.quad([[0, SLAB, 0], [end, SLAB, 0], [end, top, 0], [0, top, 0]], wood, [0.89, 0.89, 1.03, 1.03], 0, true);
+    this.quad([[0, top, 0], [end, top, 0], [end, top, GLASS_RECESS], [0, top, GLASS_RECESS]], wood, 0.62, 0, true);
+  }
+
+  /** O pedaço da tábua do andar de cima que ficaria no teto do elevador: ver `cut`. */
+  private addHole(): void {
+    this.quad([[0, TOP, 0], [INNER, TOP, 0], [INNER, CEILING, 0], [0, CEILING, 0]], [20, 30, 32]);
+    this.quad([[0, CEILING, 0], [INNER, CEILING, 0], [INNER, CEILING, GLASS_RECESS], [0, CEILING, GLASS_RECESS]], [20, 30, 32]);
   }
 
   private addDoor(): void {
     // Batente: a grossura da parede
-    const frame = hex('#a59c94');
-    this.quad([[INNER, 0, NEAR], [OUTER, 0, NEAR], [OUTER, DOOR_HEIGHT, NEAR], [INNER, DOOR_HEIGHT, NEAR]], frame, 0.5);
-    this.quad([[INNER, 0, FAR], [OUTER, 0, FAR], [OUTER, DOOR_HEIGHT, FAR], [INNER, DOOR_HEIGHT, FAR]], frame, 0.8);
-    this.quad([[INNER, DOOR_HEIGHT, NEAR], [OUTER, DOOR_HEIGHT, NEAR], [OUTER, DOOR_HEIGHT, FAR], [INNER, DOOR_HEIGHT, FAR]], frame, 0.35);
+    for (const [from, to, frame] of [[INNER, SEAM, GLASS], [SEAM, OUTER, hex('#a88a6a')]] as const) {
+      this.quad([[from, 0, NEAR], [to, 0, NEAR], [to, DOOR_HEIGHT, NEAR], [from, DOOR_HEIGHT, NEAR]], frame, 0.5);
+      this.quad([[from, 0, FAR], [to, 0, FAR], [to, DOOR_HEIGHT, FAR], [from, DOOR_HEIGHT, FAR]], frame, 0.8);
+      this.quad([[from, DOOR_HEIGHT, NEAR], [to, DOOR_HEIGHT, NEAR], [to, DOOR_HEIGHT, FAR], [from, DOOR_HEIGHT, FAR]], frame, 0.35);
+    }
 
     const [red, rubber, stripe] = [hex(RED_COLOR), hex('#33383b'), hex('#fff0cf')];
     const seal = NEAR + 4;
-    for (const [x, out, light] of [[OUTER - 6, 0.3, 0.95], [INNER + 6, -0.3, 0.5]] as const) {
+    for (const [x, out, light] of [[OUTER - 6, 0.3, 0.95], [OUTER - 14, -0.3, 0.5]] as const) {
       this.side(x, NEAR, seal, 0, DOOR_HEIGHT, rubber, light, SLIDE);
       this.side(x, seal, FAR, 0, DOOR_HEIGHT, red, [light, light * 0.85, light * 0.75, light * 0.9], SLIDE);
       this.side(x + out, seal, FAR, 44, 48, stripe, light, SLIDE);
     }
     this.quad([
-      [INNER + 6, 0, NEAR], [OUTER - 6, 0, NEAR], [OUTER - 6, DOOR_HEIGHT, NEAR], [INNER + 6, DOOR_HEIGHT, NEAR],
+      [OUTER - 14, 0, NEAR], [OUTER - 6, 0, NEAR], [OUTER - 6, DOOR_HEIGHT, NEAR], [OUTER - 14, DOOR_HEIGHT, NEAR],
     ], rubber, 1, SLIDE);
   }
 
@@ -216,16 +271,24 @@ export class Walls3D {
     this.side(OUTER, 0, NEAR, 0, TOP, none);
     this.side(OUTER, NEAR, FAR, DOOR_HEIGHT, TOP, none);
     this.side(OUTER, FAR, ROOM_INNER.depth, 0, TOP, none);
-    this.quad([[INNER, 0, 0], [OUTER, 0, 0], [OUTER, TOP, 0], [INNER, TOP, 0]], none);
-    // A laje: em cima, embaixo e a frente do vidro, para a borda de madeira não cobri-lo
-    const edge = -FLOOR_LIP - 2;
-    for (const height of [0, SLAB]) {
-      this.quad([[0, height, edge], [OUTER, height, edge], [OUTER, height, BACK], [0, height, BACK]], none);
-    }
+    this.quad([[SEAM, 0, 0], [OUTER, 0, 0], [OUTER, TOP, 0], [SEAM, TOP, 0]], none);
+    this.quad([[INNER, 0, GLASS_RECESS], [SEAM, 0, GLASS_RECESS], [SEAM, TOP, GLASS_RECESS], [INNER, TOP, GLASS_RECESS]], none);
     // E o vidro de cima: onde o elevador termina, nenhuma parede do outro andar o protege.
-    for (const bottom of [SLAB, TOP]) {
-      const top = bottom - SLAB;
-      this.quad([[0, bottom, edge], [OUTER, bottom, edge], [OUTER, top, edge], [0, top, edge]], none);
+    for (const below of [SLAB, TOP]) {
+      const [bottom, top] = [below + BOARD_THICKNESS, below - SLAB - BOARD_THICKNESS];
+      this.quad([
+        [0, bottom, GLASS_RECESS], [OUTER, bottom, GLASS_RECESS], [OUTER, top, GLASS_RECESS], [0, top, GLASS_RECESS],
+      ], none);
+    }
+  }
+
+  /** O piso e o fundo da laje. A frente das tábuas não entra: a do elevador só é desenhada depois. */
+  private addLevels(floor: number, below: number): void {
+    const none: Color = [0, 0, 0];
+    for (const [from, to, heights] of [[0, INNER, [floor, below]], [INNER, OUTER, [0, SLAB]]] as const) {
+      for (const height of heights) {
+        this.quad([[from, height, 0], [to, height, 0], [to, height, BACK], [from, height, BACK]], none);
+      }
     }
   }
 }

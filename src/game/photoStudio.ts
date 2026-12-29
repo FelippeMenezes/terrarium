@@ -1,10 +1,10 @@
 import type { Look, Personality } from '../sim/types';
 import {
-  CHARACTER_SCALE, type Clip, CLIPS, FRAME_COUNT, FRAME_HEIGHT, FRAME_WIDTH, GROUND, isLying, lieLift,
+  CHARACTER_SCALE, type Clip, CLIPS, FRAME_COUNT, FRAME_HEIGHT, frameTime, FRAME_WIDTH, GROUND, isLying, lieLift,
   SHEET_COLUMNS, SIDE_FROM, TILT,
 } from './characters';
 import type { View } from './gl';
-import { figureOf, FIGURES, solve } from './poses';
+import { figureOf, FIGURES, footSize, solve } from './poses';
 import { type Posed, ResidentModels } from './ResidentModels';
 import { BONES, restJoints, toBones } from './skeleton';
 
@@ -39,9 +39,8 @@ const FRAMES = (Object.keys(CLIPS) as Clip[]).flatMap((clip) => (
   Array.from({ length: CLIPS[clip].length }, (_, i) => {
     // Deitar de ladinho só tem os quadros que diferem de deitar de costas.
     const index = clip === 'lieSide' ? SIDE_FROM + i : i;
-    const length = clip === 'lieSide' ? CLIPS.lie.length : CLIPS[clip].length;
     const lift = isLying(clip) ? lieLift(index / (CLIPS.lie.length - 1)) : 0;
-    return { clip, time: index / length, lift };
+    return { clip, time: clip === 'lieSide' ? index / CLIPS.lie.length : frameTime(clip, index), lift };
   })
 ));
 
@@ -93,12 +92,12 @@ export class PhotoStudio {
     context.imageSmoothingQuality = 'high';
 
     const figure = figureOf(look);
-    const rest = restJoints(FIGURES[figure]);
+    const [rest, size] = [restJoints(FIGURES[figure]), footSize(FIGURES[figure])];
     for (let first = 0; first < FRAME_COUNT; first += SHEET_COLUMNS) {
       // Uma fileira por vez: um canvas pequeno cabe em qualquer computador.
       const top = (first / SHEET_COLUMNS) * cell.height;
       FRAMES.slice(first, first + SHEET_COLUMNS).forEach(({ clip, time, lift }, column) => {
-        const pose = toBones(solve(clip, time, personality, figure), rest);
+        const pose = toBones(solve(clip, time, personality, figure), rest, size);
         tilt(pose);
         const red: Posed = {
           x: 0, y: -lift * CHARACTER_SCALE, depth: 0, yaw: 0, shaft: null, pose, light: LIGHT,

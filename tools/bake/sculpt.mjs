@@ -90,7 +90,7 @@ export function sculpt(shape, { min, max, cell }, triangles, shade = shape) {
   });
 }
 
-function slope(shape, p, e) {
+export function slope(shape, p, e) {
   const n = [0, 1, 2].map((i) => {
     const [a, b] = [[...p], [...p]];
     a[i] += e;

@@ -9,7 +9,7 @@ export interface Passenger {
 }
 
 /** A porta começa a abrir quando o Red está a esta distância dela... */
-const AHEAD = 66;
+const AHEAD = 72;
 /** ...e a fechar quando ele já passou isto. */
 const BEHIND = 34;
 /** Falta para chegar ao andar, em andares, quando a porta de saída começa a abrir. */

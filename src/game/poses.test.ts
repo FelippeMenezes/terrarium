@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Personality } from '../sim/types.ts';
-import { CLIPS, type Clip, RUN_REACH, RUN_STANCE, STANCE, STEP_REACH } from './characters.ts';
-import { ANKLE, ARM, FACES, FIGURE_IDS, FIGURES, legOf, solve } from './poses.ts';
+import { CLIPS, type Clip, FRAME_COUNT, frameAt, frameTime, RUN_REACH, RUN_STANCE, STANCE, STEP_REACH } from './characters.ts';
+import { ANKLE, apply, ARM, FACES, FIGURE_IDS, FIGURES, footSize, legOf, solve, TOE_JOINT } from './poses.ts';
+import { boneIndex, restJoints, toBones } from './skeleton.ts';
 
 const PERSONALITIES = Object.keys(FACES) as Personality[];
 const LEFT_ANKLE = 11;
@@ -28,6 +29,23 @@ describe('caminhada', () => {
     for (let t = 0; t < 1; t += 0.02) {
       expect(solve('walk', t, 'grumpy', 'male-heavy', 0).joints[LEFT_ANKLE]![1]).toBeGreaterThan(ANKLE - 0.15);
     }
+  });
+});
+
+describe('dedos do pé', () => {
+  it('com o calcanhar no ar, os dedos continuam chatos e apoiados no chão', () => {
+    for (const [clip, t] of [['walk', 0.5], ['walk', 0.58], ['run', 0.3], ['run', 0.34]] as const) {
+      const { joints, feet, toes } = solve(clip, t, 'social', 'male-slim', 0);
+      expect(apply(feet[0], [0, 0, 1])[1], 'a sola aponta para baixo').toBeLessThan(-0.3);
+      expect(apply(toes[0], [0, 0, 1])[1]).toBeCloseTo(0, 5);
+      const joint = joints[LEFT_ANKLE]![1] + apply(feet[0], TOE_JOINT)[1];
+      expect(Math.abs(joint - (ANKLE + TOE_JOINT[1]))).toBeLessThan(0.45);
+    }
+  });
+
+  it('no ar, relaxam: voltam a acompanhar o pé', () => {
+    const { feet, toes } = solve('walk', 0.8, 'social', 'male-slim', 0);
+    expect(toes[0]).toEqual(feet[0]);
   });
 });
 
@@ -60,7 +78,67 @@ describe('corrida', () => {
   });
 });
 
+describe('parado', () => {
+  it('os pés não saem do lugar quando o peso troca de perna', () => {
+    for (const personality of PERSONALITIES) for (const figure of FIGURE_IDS) {
+      const start = solve('ride', 0, personality, figure).joints;
+      for (let t = 0; t < 1; t += 0.05) {
+        const { joints } = solve('ride', t, personality, figure);
+        for (const ankle of [LEFT_ANKLE, RIGHT_ANKLE]) joints[ankle]!.forEach((v, i) => expect(v).toBeCloseTo(start[ankle]![i]!, 4));
+      }
+    }
+  });
+
+  it('o ciclo se fecha sem salto', () => {
+    for (const personality of PERSONALITIES) {
+      const [end, start] = [0.9999, 0].map((t) => solve('ride', t, personality, 'male-heavy').joints);
+      end!.forEach((joint, i) => joint.forEach((v, k) => expect(v).toBeCloseTo(start![i]![k]!, 1)));
+    }
+  });
+});
+
+describe('fotos do modo de imagens', () => {
+  it('cada quadro é mostrado no instante em que foi fotografado', () => {
+    for (const clip of Object.keys(CLIPS) as Clip[]) for (let i = 0; i < CLIPS[clip].length; i++) {
+      expect(frameAt(clip, frameTime(clip, i) + 1e-6), clip).toBe(i);
+      expect(frameAt(clip, 3 + frameTime(clip, i) + 1e-6), clip).toBe(i);
+    }
+    expect(FRAME_COUNT).toBe(Object.values(CLIPS).reduce((sum, { length }) => sum + length, 0));
+  });
+});
+
+describe('juntas', () => {
+  it('o ombro sobe com o braço erguido e avança com o braço à frente', () => {
+    // Medido contra o peito, que também tomba enquanto ele dança.
+    const raised = (t: number) => { const { collars, chest } = solve('dance', t, 'social', 'male-athletic', 0); return apply(collars[0], [1, 0, 0])[1] - apply(chest, [1, 0, 0])[1]; };
+    expect(raised(0.32)).toBeGreaterThan(raised(0.82) + 0.08);
+    const { collars, chest } = solve('eat', 0.3, 'social', 'male-athletic', 0);
+    expect(apply(collars[0], [1, 0, 0])[2]).toBeGreaterThan(apply(chest, [1, 0, 0])[2] + 0.1);
+  });
+
+  it('o osso do cotovelo gira metade do que o braço dobra', () => {
+    const figure = FIGURES['male-slim'];
+    const bones = toBones(solve('run', 0.1, 'social', 'male-slim', 0), restJoints(figure), footSize(figure));
+    const turn = (bone: 'upperArmL' | 'elbowL' | 'forearmL') => {
+      const at = boneIndex(bone) * 12;
+      const [x, y] = restJoints(figure)[4]!.map((v, i) => v - restJoints(figure)[3]![i]!) as [number, number, number];
+      return [0, 4, 8].map((row) => (bones[at + row]! * x + bones[at + row + 1]! * y) / ARM);
+    };
+    const angle = (a: number[], b: number[]) => Math.acos(Math.min(1, a.reduce((sum, v, i) => sum + v * b[i]!, 0)));
+    const whole = angle(turn('upperArmL'), turn('forearmL'));
+    expect(whole).toBeGreaterThan(1);
+    expect(angle(turn('upperArmL'), turn('elbowL'))).toBeCloseTo(whole / 2, 2);
+  });
+});
+
 describe('poses', () => {
+  it('quem começa a se deitar ainda está em pé, com os pés no chão', () => {
+    for (const figure of FIGURE_IDS) for (const clip of ['lie', 'lieSide'] as const) {
+      const { joints } = solve(clip, 0, 'social', figure);
+      for (const ankle of [LEFT_ANKLE, RIGHT_ANKLE]) expect(joints[ankle]![1]).toBeCloseTo(ANKLE, 1);
+    }
+  });
+
   it('quem dorme de costas descansa as duas mãos na barriga, na mesma altura', () => {
     for (const figure of FIGURE_IDS) {
       const { joints } = solve('sleep', 0, 'social', figure);

@@ -2,13 +2,16 @@ import type { Layout } from '../sim/layout';
 import { FLOORS, MODULE_WIDTH } from '../sim/map';
 import { createRandom } from '../sim/random';
 import { type Color, ColorMesh, hex, type Placement } from './ColorMesh';
-import { GLASS_HEIGHT, glassJoints, JOINT, type Joint, JOINT_HALF, LIP } from './glass';
+import { GLASS, glassJoints, glassWalls, JOINT, type Joint, JOINT_HALF } from './glass';
 import type { View } from './gl';
-import { FLOOR_HEIGHT, FLOOR_LIP, floorY, GRAVEL_HEIGHT, MAP_HEIGHT, MAP_WIDTH } from './rooms';
+import {
+  BOARD_THICKNESS, FLOOR_HEIGHT, floorY, GLASS_THICKNESS, GLASS_RECESS, GRAVEL_HEIGHT, MAP_HEIGHT, MAP_WIDTH, ROOM_INNER, SIDE_MARGIN,
+} from './rooms';
 
 // O aquário em si: a moldura de metal, o cascalho do fundo e o vidro entre os andares.
 
 const BOTTOM = MAP_HEIGHT + GRAVEL_HEIGHT;
+const [LEFT, RIGHT] = [-SIDE_MARGIN, MAP_WIDTH + SIDE_MARGIN];
 /** A moldura fica à frente do vidro. */
 const FRAME_FRONT = -48;
 
@@ -26,12 +29,6 @@ const PEBBLES = ['#8f857e', '#b3a78f', '#7d726c', '#c4c0b8', '#5fa0a8', '#5fa0a8
 /** Distância média entre as pedrinhas: cascalho de 1,5 a 2 cm. Menor que isso, pesa demais. */
 const PEBBLE = 12;
 
-/** Cores do vidro, de cima para baixo: bordas claras e miolo mais escuro. */
-const GLASS: [at: number, color: string][] = [
-  [0, '#e9fffb'], [0.06, '#a5dcd8'], [0.13, '#5fa9ab'], [0.5, '#3d7f86'], [0.85, '#5a9fa3'],
-  [0.94, '#93cfcc'], [1, '#2c5a61'],
-];
-
 export class Tank3D {
   private readonly frame: ColorMesh;
   private readonly gravel: ColorMesh;
@@ -39,6 +36,8 @@ export class Tank3D {
   private readonly joint: ColorMesh;
   private readonly shine: ColorMesh;
   private readonly joints: Joint[];
+  private readonly walls: Joint[];
+  private readonly pane: ColorMesh;
 
   constructor(private readonly gl: WebGLRenderingContext, private readonly layout: Layout) {
     this.frame = buildFrame(gl);
@@ -47,6 +46,8 @@ export class Tank3D {
     this.joint = buildJoint(gl);
     this.shine = buildShine(gl);
     this.joints = glassJoints(layout);
+    this.walls = glassWalls(layout);
+    this.pane = buildPane(gl);
   }
 
   drawFrame(view: View): void {
@@ -65,7 +66,7 @@ export class Tank3D {
     const last = Math.min(FLOORS - 1, Math.floor((view.y + view.height / 2) / FLOOR_HEIGHT));
     const seen = (left: number, floor: number, width: number) => floor >= first && floor <= last
       && left < view.x + view.width / 2 + 30 && left + width > view.x - view.width / 2 - 30;
-    const at = (x: number, floor: number): Placement => ({ x, y: floorY(floor) + LIP });
+    const at = (x: number, floor: number): Placement => ({ x, y: floorY(floor) + BOARD_THICKNESS });
 
     const plates: Placement[] = [];
     for (let floor = first; floor <= last; floor++) plates.push(at(0, floor));
@@ -85,11 +86,15 @@ export class Tank3D {
     this.glass.draw(view, plates);
     this.joint.draw(view, joints);
     this.shine.draw(view, shines);
+    // Um andar a mais: a emenda de cima fica no teto, que é da laje do andar de cima.
+    const walls = this.walls.filter(({ x, floor }) =>
+      [floor, floor - 1].some((near) => seen(x - SIDE_MARGIN, near, GLASS_THICKNESS)));
+    this.pane.draw(view, walls.map(({ x, floor }) => ({ x, y: floorY(floor) })));
     gl.disable(gl.BLEND);
   }
 }
 
-/** Faixas horizontais de cor, na frente da laje. */
+/** Faixas horizontais de cor, entre a tábua do piso e a do teto de baixo. */
 class GlassPart {
   private readonly points: number[] = [];
   private readonly colors: number[] = [];
@@ -98,9 +103,24 @@ class GlassPart {
   /** `lift`: quanto fica à frente do vidro. */
   row(y: number, corners: [x: number, alpha: number][], color: Color, lift: number): void {
     for (const [x, alpha] of corners) {
-      this.points.push(x, y, -FLOOR_LIP - 0.5 - lift);
+      this.points.push(x, y, GLASS_RECESS - lift);
       this.colors.push(...color, alpha * 255);
     }
+  }
+
+  /** Retângulo, ou losango se `slant` descer o lado esquerdo, com uma cor e uma opacidade por canto. */
+  patch(
+    [left, right]: [number, number], [top, bottom]: [number, number], lift: number,
+    corners: [topLeft: Color, topRight: Color, bottomRight: Color, bottomLeft: Color],
+    [above, below]: [number, number] = [1, 1], slant = 0,
+  ): void {
+    const at = this.points.length / 3;
+    const ends = [[left, top + slant, above], [right, top, above], [right, bottom, below], [left, bottom + slant, below]] as const;
+    ends.forEach(([x, y, alpha], i) => {
+      this.points.push(x, y, GLASS_RECESS - lift);
+      this.colors.push(...corners[i]!, alpha * 255);
+    });
+    this.indices.push(at, at + 1, at + 2, at, at + 2, at + 3);
   }
 
   /** Liga as duas últimas linhas, de `count` pontos cada. */
@@ -120,7 +140,7 @@ class GlassPart {
 function buildGlass(gl: WebGLRenderingContext): ColorMesh {
   const part = new GlassPart();
   GLASS.forEach(([at, color], i) => {
-    part.row(at * GLASS_HEIGHT, [[0, 1], [MAP_WIDTH, 1]], hex(color), 0);
+    part.row(at * GLASS_THICKNESS, [[LEFT, 1], [RIGHT, 1]], hex(color), 0);
     if (i > 0) part.join(2);
   });
   return part.build(gl);
@@ -132,8 +152,47 @@ function buildJoint(gl: WebGLRenderingContext): ColorMesh {
     for (const side of [-1, 1]) {
       const edges: [number, number][] = [[side * from, 1], [side * to, 1]];
       part.row(0, edges, hex(top), 0.3);
-      part.row(GLASS_HEIGHT, edges, hex(bottom), 0.3);
+      part.row(GLASS_THICKNESS, edges, hex(bottom), 0.3);
       part.join(2);
+    }
+  }
+  return part.build(gl);
+}
+
+/**
+ * O vidro em pé de uma parede, do vidro de baixo até o de cima, e as duas emendas, que passam na frente
+ * das tábuas do piso e do teto. Alturas a partir do piso, para baixo.
+ */
+function buildPane(gl: WebGLRenderingContext): ColorMesh {
+  const part = new GlassPart();
+  const width = GLASS_THICKNESS;
+  const [left, right] = [-width / 2, width / 2];
+  const [top, bottom] = [-ROOM_INNER.height - BOARD_THICKNESS, BOARD_THICKNESS];
+  for (let i = 1; i < GLASS.length; i++) {
+    const [[from, a], [to, b]] = [GLASS[i - 1]!, GLASS[i]!];
+    const [start, end] = [hex(a), hex(b)];
+    part.patch([left + from * width, left + to * width], [top, bottom], 0, [start, end, end, start]);
+  }
+  // O mesmo reflexo inclinado do vidro deitado
+  const white: Color = [255, 255, 255];
+  for (const [from, tall, alpha] of [[30, 36, 0.3], [84, 9, 0.2]] as const) {
+    const at = top + from;
+    for (const [y, end, a, b] of [[at, at + 3, 0, alpha], [at + 3, at + tall - 3, alpha, alpha * 0.6], [at + tall - 3, at + tall, alpha * 0.6, 0]] as const) {
+      part.patch([left, right], [y, end], 0.2, [white, white, white, white], [a, b], width);
+    }
+  }
+  // Emendas: as do vidro deitado, viradas
+  for (const middle of [top + BOARD_THICKNESS / 2, bottom - BOARD_THICKNESS / 2]) {
+    for (const [from, to, light, dark] of JOINT) {
+      const shade = (y: number): Color => {
+        const t = (y + JOINT_HALF) / (JOINT_HALF * 2);
+        const [a, b] = [hex(light), hex(dark)];
+        return a.map((c, i) => c + (b[i]! - c) * t) as Color;
+      };
+      for (const [y, end] of [[-to, -from], [from, to]] as const) {
+        const [a, b] = [shade(y), shade(end)];
+        part.patch([left, right], [middle + y, middle + end], GLASS_RECESS + 0.4, [a, a, b, b]);
+      }
     }
   }
   return part.build(gl);
@@ -144,7 +203,7 @@ function buildShine(gl: WebGLRenderingContext): ColorMesh {
   const part = new GlassPart();
   const white: Color = [255, 255, 255];
   for (const [from, width, alpha] of [[0, 36, 0.34], [60, 9, 0.24]] as const) {
-    for (const [y, slant] of [[2, GLASS_HEIGHT], [GLASS_HEIGHT - 2, 0]] as const) {
+    for (const [y, slant] of [[2, GLASS_THICKNESS], [GLASS_THICKNESS - 2, 0]] as const) {
       const left = from + slant;
       part.row(y, [[left, 0], [left + 3, alpha], [left + width - 3, alpha * 0.6], [left + width, 0]], white, 0.5);
     }
@@ -160,7 +219,7 @@ function buildFrame(gl: WebGLRenderingContext): ColorMesh {
   SIDES.forEach((light, side) => {
     PROFILE.forEach(([out, depth, color], i) => {
       const corners = [
-        [-out, -out], [MAP_WIDTH + out, -out], [MAP_WIDTH + out, BOTTOM + out], [-out, BOTTOM + out],
+        [LEFT - out, -out], [RIGHT + out, -out], [RIGHT + out, BOTTOM + out], [LEFT - out, BOTTOM + out],
       ] as const;
       const at = points.length / 3;
       for (const [x, y] of [corners[side]!, corners[(side + 1) % 4]!]) {
@@ -186,14 +245,14 @@ function buildGravel(gl: WebGLRenderingContext): ColorMesh {
   };
 
   const soil = hex('#3a342e');
-  const back = [[0, MAP_HEIGHT], [MAP_WIDTH, MAP_HEIGHT], [MAP_WIDTH, BOTTOM], [0, BOTTOM]]
+  const back = [[LEFT, MAP_HEIGHT], [RIGHT, MAP_HEIGHT], [RIGHT, BOTTOM], [LEFT, BOTTOM]]
     .map(([x, y]) => vertex(x!, y!, 6, soil, 1));
   indices.push(back[0]!, back[1]!, back[2]!, back[0]!, back[2]!, back[3]!);
 
   const SIDES_OF_PEBBLE = 7;
   const rows = Math.ceil(GRAVEL_HEIGHT / PEBBLE) + 1;
   for (let row = 0; row < rows; row++) {
-    for (let x = row % 2 ? PEBBLE / 2 : 0; x <= MAP_WIDTH; x += PEBBLE) {
+    for (let x = LEFT + (row % 2 ? PEBBLE / 2 : 0); x <= RIGHT; x += PEBBLE) {
       const cx = x + (random() - 0.5) * 5;
       const cy = MAP_HEIGHT + row * PEBBLE + (random() - 0.5) * 5;
       const [wide, tall] = [6.4 + random() * 2.8, 5 + random() * 2.8];

@@ -19,6 +19,8 @@ export type Mat3 = [Vec3, Vec3, Vec3];
 export interface Figure {
   hipY: number; chest: number; waist: number; hip: number;
   belly: number; bust: number; arm: number; leg: number; neck: number;
+  /** Quanto os músculos aparecem no relevo, de 0 a 1. */
+  tone: number;
 }
 /** O que a personalidade muda no rosto. */
 export interface Face {
@@ -33,12 +35,12 @@ export const figureOf = ({ gender, build }: { gender: Gender; build: Build }): F
  * brinquedo. As skins usam um molde comum aos 6; mudar uma medida pede "npm run bake:models".
  */
 export const FIGURES: Record<FigureId, Figure> = {
-  'male-athletic': { hipY: 28.5, chest: 6, waist: 5.1, hip: 5.1, belly: 0, bust: 0, arm: 1.85, leg: 2.65, neck: 1.9 },
-  'male-slim': { hipY: 28.5, chest: 4.9, waist: 4.3, hip: 4.5, belly: 0, bust: 0, arm: 1.45, leg: 2.2, neck: 1.65 },
-  'male-heavy': { hipY: 28, chest: 6.5, waist: 7, hip: 6.7, belly: 2.6, bust: 0, arm: 2.2, leg: 3.2, neck: 2.2 },
-  'female-athletic': { hipY: 28.5, chest: 5, waist: 4, hip: 5.4, belly: 0, bust: 0.8, arm: 1.5, leg: 2.55, neck: 1.55 },
-  'female-slim': { hipY: 28.5, chest: 4.3, waist: 3.5, hip: 4.7, belly: 0, bust: 0.5, arm: 1.25, leg: 2.1, neck: 1.45 },
-  'female-heavy': { hipY: 28, chest: 5.9, waist: 6.2, hip: 7, belly: 1.8, bust: 1.1, arm: 2, leg: 3.2, neck: 1.9 },
+  'male-athletic': { hipY: 28.5, chest: 6.2, waist: 4.7, hip: 4.9, belly: 0, bust: 0, arm: 1.85, leg: 2.65, neck: 2, tone: 1 },
+  'male-slim': { hipY: 28.5, chest: 4.9, waist: 4.3, hip: 4.5, belly: 0, bust: 0, arm: 1.45, leg: 2.2, neck: 1.65, tone: 0.55 },
+  'male-heavy': { hipY: 28, chest: 6.5, waist: 7, hip: 6.7, belly: 2.6, bust: 0, arm: 2.2, leg: 3.2, neck: 2.2, tone: 0.25 },
+  'female-athletic': { hipY: 28.5, chest: 5, waist: 4, hip: 5.4, belly: 0, bust: 0.8, arm: 1.5, leg: 2.55, neck: 1.55, tone: 0.75 },
+  'female-slim': { hipY: 28.5, chest: 4.3, waist: 3.5, hip: 4.7, belly: 0, bust: 0.5, arm: 1.25, leg: 2.1, neck: 1.45, tone: 0.4 },
+  'female-heavy': { hipY: 28, chest: 5.9, waist: 6.2, hip: 7, belly: 1.8, bust: 1.1, arm: 2, leg: 3.2, neck: 1.9, tone: 0.2 },
 };
 export const FIGURE_IDS = Object.keys(FIGURES) as FigureId[];
 
@@ -69,6 +71,14 @@ export const ARM = 8;
 export const ANKLE = 3.6;
 /** Do ombro ao meio do corpo, e do peito para cima. */
 export const shoulderOf = (b: Figure): Vec3 => [b.chest * 0.92, 1.9, 0];
+/** Onde a clavícula nasce, do meio do corpo e do peito para cima: é em volta daqui que o ombro sobe. */
+export const collarOf = (b: Figure): Vec3 => [b.chest * 0.14, 2.6, 0.6];
+/** Onde os dedos do pé dobram, a partir do tornozelo, na régua do pé. */
+export const TOE_JOINT: Vec3 = [0, 0.8 - ANKLE, 3.8];
+/** Tamanho do pé e do calçado, na régua em que são modelados. */
+export const footSize = (b: Figure) => 0.72 + b.leg * 0.1;
+/** Alturas em que a coluna dobra, em partes da distância do quadril ao peito. */
+export const SPINE_BENDS = [0.3, 0.6] as const;
 /** Onde a perna nasce, a partir do quadril. */
 export const thighOf = (b: Figure): Vec3 => [b.hip * 0.5, -1, 0];
 /** Da coxa ao tornozelo, com a perna esticada. */
@@ -99,6 +109,8 @@ export function mul(a: Mat3, b: Mat3): Mat3 {
   return [row(a[0]), row(a[1]), row(a[2])];
 }
 export const apply = (m: Mat3, v: Vec3): Vec3 => [dot(m[0], v), dot(m[1], v), dot(m[2], v)];
+/** O giro contrário. */
+const undo = (m: Mat3, v: Vec3): Vec3 => add(add(scale(m[0], v[0]), scale(m[1], v[1])), scale(m[2], v[2]));
 /** Inclinar, virar e tombar, em um giro só. */
 const turned = ([pitch, yaw, roll]: Vec3): Mat3 => mul(rotY(yaw), mul(rotZ(roll), rotX(pitch)));
 
@@ -140,8 +152,8 @@ function sweep(points: readonly (readonly [number, number])[], t: number, ends: 
 
 // ---------- O que uma pose diz ----------
 
-/** `at`: tornozelo, no espaço do corpo. `pitch` positivo ergue a ponta. `out`: ponta para fora. */
-interface Foot { at: Vec3; pitch: number; out?: number }
+/** `at`: tornozelo, no espaço do corpo. `pitch` positivo ergue a ponta. `out`: ponta para fora. `toes`: quanto os dedos dobram para cima. */
+interface Foot { at: Vec3; pitch: number; out?: number; toes?: number }
 /** `swing`: para a frente. `out`: para o lado. `bend`: cotovelo. `turn`: leva a mão para dentro. */
 interface Arm {
   swing: number; out: number; bend: number; turn?: number;
@@ -170,8 +182,12 @@ export interface Solved {
   food: boolean;
   /** quadril, peito, pescoço, 2x (ombro, cotovelo, punho), 2x (coxa, joelho, tornozelo) */
   joints: Vec3[];
-  body: Mat3; hips: Mat3; chest: Mat3; neck: Mat3; head: Mat3; headAt: Vec3;
-  feet: [Mat3, Mat3];
+  body: Mat3; hips: Mat3; spine: Mat3; chest: Mat3; neck: Mat3; head: Mat3; headAt: Vec3;
+  /** Onde a coluna dobra, na cintura. */
+  spineAt: Vec3;
+  /** Clavículas: levam o ombro junto quando o braço sobe ou avança. */
+  collars: [Mat3, Mat3];
+  feet: [Mat3, Mat3]; toes: [Mat3, Mat3];
   wrists: [[number, number], [number, number]];
   breath: number; eyeOpen: number; smile: number; mouthOpen: number; gaze: [number, number];
 }
@@ -198,8 +214,10 @@ const GAIT: Record<Personality, { arms: number; sway: number; stoop: number; chi
 /** Do tornozelo ao calcanhar e à bola do pé: é sobre eles que a sola rola. */
 const HEEL = -2.6;
 const BALL = 3.8;
-/** Com o calcanhar bem alto, o apoio avança até quase a ponta: senão ela afundaria no chão. */
-const TIP = 6.4;
+/** Até onde os dedos dobram. Com o calcanhar no ar, eles continuam chatos no chão, como em um pé de verdade. */
+const TOE_BEND = 1;
+/** Dedos de um pé com a sola em `pitch`. `grounded`: 1 no chão, 0 no ar, onde eles relaxam. */
+const toesOf = (pitch: number, grounded: number) => Math.min(TOE_BEND, Math.max(0, -pitch)) * grounded;
 
 // As curvas abaixo são as de uma pessoa andando. Fase 0: o calcanhar toca o chão.
 /** Ângulo do pé: toca com o calcanhar, assenta, ergue o calcanhar e sai pela ponta. */
@@ -209,18 +227,19 @@ const KNEE = [[0, 0.2], [0.12, 0.42], [0.3, 0.24], [0.44, 0.36], [0.6, 0.8]] as 
 
 /** Tornozelo de um pé que apoia em `ground` com a sola em `pitch`. */
 function rolling(ground: number, pitch: number): [z: number, y: number] {
-  const pivot = pitch > 0 ? HEEL : mix(BALL, TIP, smooth(-pitch, 0.25, 0.8));
+  const pivot = pitch > 0 ? HEEL : BALL;
   const [cos, sin] = [Math.cos(pitch), Math.sin(pitch)];
   return [ground + pivot - pivot * cos - ANKLE * sin, ANKLE * cos - pivot * sin];
 }
 
 /** Um pé ao longo do ciclo. No chão, recua na velocidade em que o corpo avança: não patina. */
-function step(phase: number, lift: number): { z: number; y: number; pitch: number } {
+interface Tread { z: number; y: number; pitch: number; toes: number }
+function step(phase: number, lift: number): Tread {
   const p = loop(phase);
   const pitch = curve(FOOT_PITCH, p);
   if (p <= STANCE) {
     const [z, y] = rolling(STEP_REACH * (1 - (2 * p) / STANCE), pitch);
-    return { z, y, pitch };
+    return { z, y, pitch, toes: toesOf(pitch, 1) };
   }
   const s = (p - STANCE) / (1 - STANCE);
   const from = rolling(-STEP_REACH, curve(FOOT_PITCH, STANCE));
@@ -230,7 +249,7 @@ function step(phase: number, lift: number): { z: number; y: number; pitch: numbe
   const [s2, s3] = [s * s, s * s * s];
   const z = (2 * s3 - 3 * s2 + 1) * from[0] + (s3 - 2 * s2 + s) * back * 0.6 + (3 * s2 - 2 * s3) * to[0] + (s3 - s2) * back * 0.35;
   const y = mix(from[1], to[1], smooth(s, 0, 0.8)) + Math.sin(Math.PI * s ** 0.75) * 1.5 * lift;
-  return { z, y, pitch };
+  return { z, y, pitch, toes: toesOf(pitch, 1 - smooth(s, 0, 0.3)) };
 }
 
 const walk: Act = (t, b, name) => {
@@ -256,8 +275,9 @@ const walk: Act = (t, b, name) => {
     const swing = -side * Math.cos((t - 0.03) * TAU);
     const late = -side * Math.cos((t - 0.09) * TAU);
     return {
-      swing: (swing * 0.42 + 0.02) * gait.arms, out: 0.13 + roomy(b),
-      bend: 0.3 + (0.22 + 0.24 * late) * gait.arms, turn: 0.15,
+      // O braço é um pêndulo solto: vai mais para trás que para a frente, e o cotovelo quase não dobra.
+      swing: (swing * 0.4 - 0.04) * gait.arms, out: 0.13 + roomy(b),
+      bend: 0.2 + (0.16 + 0.17 * late) * gait.arms, turn: 0.22,
       wrist: [0.12, -late * 0.2],
     };
   };
@@ -266,9 +286,9 @@ const walk: Act = (t, b, name) => {
     hip: [weight * 0.75 * gait.sway, height, 0],
     // A bacia gira com a perna da frente e cai para o lado sem apoio. Os ombros desfazem o giro.
     pelvis: [0.04, -ahead * 0.13, list],
-    chest: [0.05 + gait.stoop + settle * 0.015, ahead * 0.15, -list * 0.6],
+    chest: [0.05 + gait.stoop + settle * 0.02, ahead * 0.19, -list * 0.7],
     head: [gait.chin + 0.02 - settle * 0.02, ahead * 0.02, -list * 0.2],
-    feet: feet.map(({ z, y, pitch }, i) => ({ at: [(i ? -1 : 1) * line, y, z], pitch, out: 0.1 })) as [Foot, Foot],
+    feet: feet.map(({ z, y, pitch, toes }, i) => ({ at: [(i ? -1 : 1) * line, y, z], pitch, toes, out: 0.1 })) as [Foot, Foot],
     arms: [arm(1), arm(-1)],
   };
 };
@@ -290,16 +310,16 @@ const TOE_OFF = rolling(-RUN_REACH.back, -1);
 const TOUCHDOWN = rolling(RUN_REACH.front, 0.12);
 
 /** Um pé ao longo da corrida. No ar: calcanhar ao bumbum, joelho à frente, e já recuando ao pisar. */
-function bound(phase: number, lift: number): { z: number; y: number; pitch: number } {
+function bound(phase: number, lift: number): Tread {
   const p = loop(phase);
   const pitch = curve(RUN_PITCH, p);
   if (p <= RUN_STANCE) {
     const [z, y] = rolling(RUN_REACH.front + RUN_BACK * p, pitch);
-    return { z, y, pitch };
+    return { z, y, pitch, toes: toesOf(pitch, 1) };
   }
   const z = sweep([[RUN_STANCE, TOE_OFF[0]], [0.5, -15.5], [0.68, -3], [0.85, 9], [0.94, 9.6], [1, TOUCHDOWN[0]]], p, [RUN_BACK * 0.7, RUN_BACK * 0.7]);
   const y = sweep([[RUN_STANCE, TOE_OFF[1]], [0.5, 5 + 8 * lift], [0.66, 5 + 9 * lift], [0.84, 4 + 4.5 * lift], [0.94, 5], [1, TOUCHDOWN[1]]], p, [20, -14]);
-  return { z, y, pitch };
+  return { z, y, pitch, toes: toesOf(pitch, 1 - smooth(p, RUN_STANCE, RUN_STANCE + 0.12)) };
 }
 
 const run: Act = (t, b, name) => {
@@ -318,7 +338,7 @@ const run: Act = (t, b, name) => {
     // Cotovelo dobrado: atrás abre um pouco, à frente a mão sobe até o peito.
     return {
       swing: (swing * 0.72 - 0.12) * style.pump, out: 0.2 + roomy(b), bend: 1.5 + late * 0.3 * style.pump,
-      turn: 0.38, wrist: [0.3, 0],
+      turn: 0.26, wrist: [0.3, 0],
     };
   };
   return {
@@ -327,7 +347,7 @@ const run: Act = (t, b, name) => {
     // Quem corre cai para a frente, e os ombros giram contra a bacia.
     chest: [style.lean - bounce * 0.025, ahead * 0.22, -weight * 0.04],
     head: [style.chin + 0.03 + bounce * 0.03, ahead * 0.03, 0],
-    feet: feet.map(({ z, y, pitch }, i) => ({ at: [(i ? -1 : 1) * line, y, z], pitch, out: 0.05 })) as [Foot, Foot],
+    feet: feet.map(({ z, y, pitch, toes }, i) => ({ at: [(i ? -1 : 1) * line, y, z], pitch, toes, out: 0.05 })) as [Foot, Foot],
     arms: [arm(1), arm(-1)],
     mouthOpen: name === 'grumpy' ? 0 : 0.3 + bounce * 0.12, breath: wave(t * 2) * 0.4,
   };
@@ -335,22 +355,67 @@ const run: Act = (t, b, name) => {
 
 // ---------- Parado, comendo e dançando ----------
 
-/** Parado: o peso em uma perna, a outra solta, respirando e olhando em volta. */
+/** Um gesto que começa, dura e termina, dentro de um ciclo. */
+const during = (t: number, from: number, to: number, ease = 0.07) => smooth(t, from, from + ease) * (1 - smooth(t, to - ease, to));
+/** Para onde se olha, ao longo do ciclo: demora em um lado, volta e depois procura o outro. */
+const GLANCE = [[0, 0], [0.1, 0], [0.17, 0.42], [0.32, 0.46], [0.4, 0.02], [0.57, -0.04], [0.64, -0.46], [0.8, -0.36], [0.88, 0], [1, 0]] as const;
+/** Braços cruzados na frente do peito. */
+const folded = (b: Body): [Arm, Arm] => {
+  const fold = (x: number, y: number, z: number, side: number): Arm => (
+    { swing: 0.5, out: 0.3, bend: 1.8, to: [side * x, b.hipY + SPINE + y, z + b.belly * 0.6 + b.chest * 0.7], reach: 1, wrist: [0.3, 0] }
+  );
+  return [fold(-3, -3.4, 4.6, 1), fold(-2.6, -4.8, 3.4, -1)];
+};
+
+/**
+ * Parado: o peso em uma perna, e no meio do ciclo ele passa para a outra. Respira, olha em volta (os
+ * olhos chegam antes da cabeça, e a cabeça, antes dos ombros) e faz um gesto da sua personalidade.
+ */
 const ride: Act = (t, b, name) => {
-  const slow = wave(t);
-  const stoop = name === 'lazy' ? 0.16 : name === 'grumpy' ? 0.04 : 0;
-  const arm = (bendBy: number, late: number): Arm => ({
-    swing: 0.02 + wave(t - late) * 0.03, out: 0.15 + roomy(b), bend: bendBy + wave(t - late - 0.1) * 0.04, turn: 0.25, wrist: [0.15, 0],
+  /** 1 com o peso na perna esquerda; -1, na direita. */
+  const weight = 1 - 2 * smooth(t, 0.42, 0.53) + 2 * smooth(t, 0.91, 1);
+  const breathing = wave(t * 3);
+  const glance = curve(GLANCE, t);
+  const eyes = curve(GLANCE, loop(t + 0.015)) - glance;
+  const stoop = name === 'lazy' ? 0.17 : name === 'grumpy' ? 0.04 : 0;
+  const hang = (side: number): Arm => ({
+    // Do lado do quadril alto, o braço encosta no corpo e dobra um pouco mais.
+    swing: 0.03 - stoop * 0.5 + breathing * 0.015, out: 0.14 + roomy(b) + breathing * 0.012,
+    bend: 0.27 + side * weight * 0.07, turn: 0.25, wrist: [0.15, 0],
   });
+  const arms: [Arm, Arm] = [hang(1), hang(-1)];
+  let [yawn, tap] = [0, 0];
+  if (name === 'grumpy') {
+    arms.splice(0, 2, ...folded(b));
+    // O pé livre bate no chão, impaciente.
+    tap = during(t, 0.6, 0.86) * (0.5 - 0.5 * Math.cos((t - 0.6) * 24 * TAU));
+  } else if (name === 'social') {
+    // Mão na cintura
+    arms[1] = { ...arms[1], to: [-(b.hip + 1.5), b.hipY + 3.4, 0.6], reach: during(t, 0.1, 0.46), elbow: [1, 0.1, -0.5], wrist: [0.2, 0] };
+  } else if (name === 'glutton') {
+    // Alisa a barriga
+    const rub = t * 12 * TAU;
+    arms[1] = { ...arms[1], to: [-0.6 + Math.cos(rub) * 1.3, b.hipY + 5.4 + Math.sin(rub) * 0.9, b.waist * 0.74 + b.belly + 1.9], reach: during(t, 0.58, 0.88), wrist: [0.4, 0] };
+  } else {
+    // Boceja, com a mão na boca
+    yawn = during(t, 0.6, 0.82, 0.08);
+    arms[1] = { ...arms[1], to: [-4.4, b.hipY + SPINE + 6, 7.8], reach: yawn, wrist: [0.25, 0] };
+  }
+  const foot = (side: number): Foot => {
+    // A perna sem peso descansa um pouco à frente, com a ponta mais aberta.
+    const free = side > 0 ? 0 : 1;
+    return { ...planted(b, side, free ? 1.4 : -0.5, free ? 0.38 : 0.2), pitch: free * tap * 0.32 };
+  };
   return {
-    hip: [0.95 + slow * 0.25, b.hipY - 0.1, 0],
-    pelvis: [0.02, 0.05, 0.075],
-    chest: [stoop + slow * 0.012, -0.04, -0.07 - slow * 0.01],
-    head: [stoop * 0.6 - 0.03, slow * 0.28, 0.03],
-    feet: [planted(b, 1, -0.5, 0.18), planted(b, -1, 1.8, 0.42)],
-    arms: [arm(0.26, 0.05), arm(0.4, 0.12)],
-    gaze: [slow * 0.35, 0.05],
-    breath: slow * 0.4,
+    hip: [weight * 0.95, b.hipY - 0.12 - (1 - weight * weight) * 0.25, 0],
+    pelvis: [0.02, weight * 0.05, weight * 0.08],
+    chest: [stoop - yawn * 0.12 + breathing * 0.012, glance * 0.2 - weight * 0.03, -weight * 0.07],
+    head: [stoop * 0.5 - 0.03 - yawn * 0.14, glance, weight * 0.02 - glance * 0.05],
+    feet: [foot(1), foot(-1)],
+    arms,
+    gaze: [Math.max(-1, Math.min(1, glance * 0.8 + eyes * 5)), 0.04],
+    breath: breathing * 0.45,
+    mouthOpen: yawn * 0.9, eyeOpen: yawn > 0 ? b.eye * (1 - yawn * 0.85) : undefined,
   };
 };
 
@@ -383,14 +448,11 @@ const dance: Act = (t, b, name) => {
   if (name === 'grumpy') {
     // Ranzinza não dança: braços cruzados e o pé batendo no ritmo.
     const tap = Math.max(0, wave(t * 2));
-    const fold = (x: number, y: number, z: number, s: number): Arm => (
-      { swing: 0.5, out: 0.3, bend: 1.8, to: [s * x, b.hipY + SPINE + y, z + b.belly * 0.6 + b.chest * 0.7], reach: 1, wrist: [0.3, 0] }
-    );
     return {
       hip: [-0.9, b.hipY - 0.1, 0], pelvis: [0, 0, -0.06], chest: [-0.05, 0, 0.06],
       head: [0.06, side * 0.14, 0.05],
       feet: [{ ...planted(b, 1, 1.5, 0.35), pitch: tap * 0.35 }, planted(b, -1)],
-      arms: [fold(-3, -2, 3.2, 1), fold(-2.6, -3.2, 2.2, -1)],
+      arms: folded(b),
       gaze: [side * 0.4, 0],
     };
   }
@@ -450,7 +512,8 @@ const lie = (t: number, b: Body): Pose => {
   const foot = (side: number): Foot => {
     // Uma perna sobe um pouco depois da outra.
     const up = smooth(k, side > 0 ? 0.55 : 0.59, side > 0 ? 0.76 : 0.8);
-    const floor = Math.max(ANKLE - MATTRESS * seat, hip[1] - half - 1);
+    // Em pé, a perna alcança o chão inteira; sentado, só a canela pende da beirada.
+    const floor = Math.max(ANKLE - MATTRESS * seat, hip[1] - mix(legOf(b), half, seat) - 1);
     const sitting: Vec3 = [side * (thighX + 0.8), floor, mix(0, half + 0.5, seat)];
     const lying: Vec3 = [side * (thighX + 0.6), ANKLE + 0.4, legOf(b) - 0.35];
     const at = between(sitting, lying, up);
@@ -570,18 +633,28 @@ export function solve(clip: Clip, t: number, personality: Personality, figure: F
   const hips = mul(root, turned(pose.pelvis ?? [0, 0, 0]));
   const chest = mul(root, turned(pose.chest ?? [0, 0, 0]));
   const head = mul(root, turned(pose.head ?? [0, 0, 0]));
-  // A coluna se curva: a cintura vai com a bacia, e as costas, com o peito.
-  const waist = add(pose.hip, apply(hips, [0, SPINE * 0.4, 0]));
-  const chestAt = add(waist, apply(chest, [0, SPINE * 0.6, 0]));
+  // A coluna se curva em três partes: a bacia, a cintura, que fica no meio do caminho, e as costas.
+  const spine = mul(root, turned(between(pose.pelvis ?? [0, 0, 0], pose.chest ?? [0, 0, 0], 0.5)));
+  const [low, high] = SPINE_BENDS;
+  const spineAt = add(pose.hip, apply(hips, [0, SPINE * low, 0]));
+  const chestAt = add(add(spineAt, apply(spine, [0, SPINE * (high - low), 0])), apply(chest, [0, SPINE * (1 - high), 0]));
   const neckAt = add(chestAt, apply(chest, [0, NECK, 0]));
   const neckTurn = mul(root, turned(between(pose.chest ?? [0, 0, 0], pose.head ?? [0, 0, 0], 0.5)));
   const headAt = add(neckAt, add(apply(neckTurn, [0, HEAD * 0.45, 0.35]), apply(head, [0, HEAD * 0.55, 0.25])));
   const joints: Vec3[] = [pose.hip, chestAt, neckAt];
+  const collars: Mat3[] = [];
 
   SIDES.forEach((side, i) => {
-    const [sx, sy, sz] = shoulderOf(b);
-    const shoulder = add(chestAt, apply(chest, [side * sx, sy, sz]));
     const { swing, out, bend: fold, turn = 0, to, reach = 0, elbow: [outward, up, front] = ELBOW } = pose.arms[i]!;
+    const [collar, rest] = [collarOf(b), shoulderOf(b)].map(([x, y, z]): Vec3 => [side * x, y, z]) as [Vec3, Vec3];
+    // O ombro não é fixo: a clavícula sobe quando o braço passa da horizontal, e avança com ele.
+    const hanging = apply(mul(rotX(-swing), rotZ(side * out)), [0, -1, 0]);
+    const toward = to ? unit(undo(chest, sub(to, add(chestAt, apply(chest, rest))))) : hanging;
+    const [, along, ahead] = between(hanging, toward, reach);
+    const raise = 0.45 * smooth(along, -0.75, 1) ** 1.4;
+    const girdle = mul(rotY(-side * 0.26 * ahead), rotZ(side * raise));
+    collars.push(mul(chest, girdle));
+    const shoulder = add(chestAt, apply(chest, add(collar, apply(girdle, sub(rest, collar)))));
     // O braço pende do ombro: gira para a frente e se abre. O antebraço continua, dobrado.
     const upper = mul(chest, mul(rotX(-swing), rotZ(side * out)));
     const elbow = add(shoulder, apply(upper, [0, -ARM, 0]));
@@ -606,16 +679,19 @@ export function solve(clip: Clip, t: number, personality: Personality, figure: F
 
   const turn = rotY(yaw);
   const footing = mul(turn, pose.footing ?? rotY(0));
-  const footTurn = (i: 0 | 1) => {
+  /** `extra`: o quanto os dedos dobram além do pé. */
+  const footTurn = (i: 0 | 1, extra = 0) => {
     const { pitch, out = 0 } = pose.feet[i];
-    return mul(footing, mul(rotY(SIDES[i] * out), rotX(-pitch)));
+    return mul(footing, mul(rotY(SIDES[i] * out), rotX(-pitch - extra)));
   };
   return {
     food: !!pose.food,
     joints: joints.map((point) => apply(turn, point)),
-    body: turn, hips: mul(turn, hips), chest: mul(turn, chest), neck: mul(turn, neckTurn), head: mul(turn, head),
-    headAt: apply(turn, headAt),
+    body: turn, hips: mul(turn, hips), spine: mul(turn, spine), chest: mul(turn, chest), neck: mul(turn, neckTurn), head: mul(turn, head),
+    headAt: apply(turn, headAt), spineAt: apply(turn, spineAt),
+    collars: [mul(turn, collars[0]!), mul(turn, collars[1]!)],
     feet: [footTurn(0), footTurn(1)],
+    toes: [footTurn(0, pose.feet[0].toes), footTurn(1, pose.feet[1].toes)],
     wrists: [pose.arms[0].wrist ?? [0, 0], pose.arms[1].wrist ?? [0, 0]],
     breath: pose.breath ?? 0,
     eyeOpen: pose.eyeOpen ?? b.eye, smile: pose.smile ?? b.smile, mouthOpen: pose.mouthOpen ?? 0, gaze: pose.gaze ?? [0.05, 0],

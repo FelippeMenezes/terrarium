@@ -23,9 +23,9 @@ export const PHONE_BOX = { length: 16 * CM, width: 8.7 * CM, height: 2.6 * CM };
  * os outros com um vão entre eles, por onde um Red passa. No meio da parede do fundo, o closet.
  */
 export const DORMITORY: BySize<{ bunks: number[]; stamps?: number; photo?: number }> = {
-  1: { bunks: [-116, 116] },
-  2: { bunks: [-296, -131, 131, 296], stamps: -210, photo: 210 },
-  3: { bunks: [-476, -316, -156, 156, 316, 476], stamps: -392, photo: 392 },
+  1: { bunks: [-126, 126] },
+  2: { bunks: [-324, -145, 145, 324], stamps: -232, photo: 232 },
+  3: { bunks: [-522, -346, -172, 172, 346, 522], stamps: -434, photo: 434 },
 };
 
 /**
