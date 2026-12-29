@@ -4,9 +4,11 @@ import type { Doors } from './Doors';
 import {
   createBuffer, createProgram, PROJECT, useAttributes, useProgram, type Program, type View,
 } from './gl';
+import { PipePrints } from './PipePrints';
 import { DOOR_DEPTH, DOOR_HEIGHT, FLOOR_HEIGHT, floorY, PIPE_RADIUS, ROOM_INNER, SHAFT_WIDTH, STRIP_HALF } from './rooms';
 
 // Elevadores: canos de PVC com portas automáticas nas laterais, em 3D e sem imagem.
+// Só a marca impressa neles usa uma textura (PipePrints.ts).
 // O trecho de um andar é um molde só, desenhado uma vez para cada andar visível.
 //
 // Os pontos são cilíndricos: ângulo em volta do cano (0 = de frente para o vidro, positivo =
@@ -38,6 +40,9 @@ const DOOR_TO = 2.2;
 /** Onde as duas folhas se encontram. */
 const DOOR_MIDDLE = 1.42;
 const CORNER = 12;
+
+/** Com mais andares que isto na tela, a marca teria poucos pixels: nem é desenhada. */
+const PRINT_FLOORS = 14;
 
 const PVC = hex('#f0eee6');
 const TRIM = hex('#9aa6ab');
@@ -139,13 +144,6 @@ function addPipe(mold: Mold): void {
     mold.strip(outer, front, TRIM, TRIM, 0.95, 1.2);
     mold.strip(front, doorway(side, 0, PIPE_RADIUS - 3), TRIM, TRIM, 0.7, 0.45);
   }
-
-  // Marca do fabricante: tracinhos que lembram letras miúdas
-  for (let i = 0; i < 9; i++) {
-    const height = 128 - i * 4;
-    const width = [0.05, 0.03, 0.06, 0.045][i % 4]!;
-    if (i % 5 !== 3) mold.wall(0.36, 0.36 + width, PIPE_RADIUS + 0.4, [height, height + 2.5], hex('#56698f'));
-  }
 }
 
 /** Luva que emenda um cano no outro, acima da porta, com um anel de borracha. */
@@ -183,6 +181,7 @@ export class Elevators3D {
   private readonly indices: WebGLBuffer;
   /** Um andar do cano, com as portas. */
   private readonly storey: Part;
+  private readonly prints: PipePrints;
 
   constructor(
     private readonly gl: WebGLRenderingContext, private readonly layout: Layout, private readonly doors: Doors,
@@ -203,6 +202,7 @@ export class Elevators3D {
       floats.set(mold.points.slice(i * 5, i * 5 + 5), i * 6);
       bytes.set(mold.colors.slice(i * 4, i * 4 + 4), i * STRIDE + 20);
     }
+    this.prints = new PipePrints(gl, layout.elevators);
     this.program = createProgram(gl, VERTEX, COLOR_FRAGMENT, ['aPoint', 'aSlide', 'aColor']);
     this.vertices = createBuffer(gl, gl.ARRAY_BUFFER, bytes);
     this.indices = createBuffer(gl, gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(mold.indices));
@@ -217,11 +217,13 @@ export class Elevators3D {
       [3, gl.FLOAT, false, 0], [2, gl.FLOAT, false, 12], [4, gl.UNSIGNED_BYTE, true, 20],
     ]);
     gl.uniform1f(this.program.uniforms.uDepth!, DOOR_DEPTH);
-    for (const { x, floor, doors: [left, right] } of this.layout.elevators) {
-      if (Math.abs(x - view.x) > view.width / 2 + SHAFT_WIDTH) continue;
-      if (Math.abs((floor + 0.5) * FLOOR_HEIGHT - view.y) > (view.height + FLOOR_HEIGHT) / 2) continue;
+    const visible = this.layout.elevators.filter(({ x, floor }) =>
+      Math.abs(x - view.x) <= view.width / 2 + SHAFT_WIDTH
+      && Math.abs((floor + 0.5) * FLOOR_HEIGHT - view.y) <= (view.height + FLOOR_HEIGHT) / 2);
+    for (const { x, floor, doors: [left, right] } of visible) {
       this.place(this.storey, x, floorY(floor), doors.openness(left), doors.openness(right));
     }
+    if (view.height < FLOOR_HEIGHT * PRINT_FLOORS) this.prints.draw(view, visible);
   }
 
   private place({ first, count }: Part, x: number, y: number, left = 0, right = 0): void {
