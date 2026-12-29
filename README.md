@@ -49,6 +49,8 @@ Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `C
 3. Em `src/labels.ts`, escreva o nome que aparece no painel.
 4. Rode `npm run bake:skins -- nome-da-peca` (calçado: `bake:models`).
 
+A manga, a barra e a perna só terminam nas alturas listadas em `HEMS` (`src/game/skinLayout.ts`), onde o modelo consegue formar a dobra. Para uma altura nova, acrescente o valor lá e rode também `npm run bake:models`.
+
 Uma estampa ou um detalhe novo é pintado em `tools/bake/paint-skins.js`. Uma peça que não acompanha o corpo, como um vestido ou um chapéu, precisaria de um modelo próprio, como os calçados.
 
 ## Comandos
@@ -58,7 +60,7 @@ Uma estampa ou um detalhe novo é pintado em `tools/bake/paint-skins.js`. Uma pe
 - `npm run build`: confere os tipos e gera a versão final em `dist/`
 - `npm run preview`: serve a versão final para teste
 
-Os comandos abaixo refazem a arte. Só são necessários se você mudar os modelos, e precisam do Chrome e de uma placa de vídeo:
+Os comandos abaixo refazem a arte. Só são necessários se você mudar os modelos. Com exceção do primeiro, precisam do Chrome; os dois últimos, também de uma placa de vídeo:
 
 - `npm run bake:models`: corpos, cabeças, cabelos e calçados em 3D (aceita nomes, como `-- sneakers`)
 - `npm run bake:skins`: imagens das roupas (aceita nomes, como `-- pants shorts`)
