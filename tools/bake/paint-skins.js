@@ -174,9 +174,11 @@ export async function paintSkin(garment, { number }) {
     const { x, width, top: high, bottom: low } = CHARTS.torso;
     context.textAlign = 'center';
     context.fillStyle = 'rgba(245,245,245,0.95)';
-    for (const [middle, size, y] of [[x + width / 2, 46, 7.4], [x + width * 1.5, 64, 6.4]]) {
+    // Nas costas, o molde corre ao contrário de quem olha: o número é pintado espelhado.
+    for (const [middle, size, y, flip] of [[x + width / 2, 46, 7.4, 1], [x + width * 1.5, 64, 6.4, -1]]) {
       context.font = `900 ${size}px "Liberation Sans", Arial, sans-serif`;
-      context.fillText(number, middle, ((high - y) / (high - low)) * SKIN_HEIGHT, width * 0.42);
+      context.setTransform(flip, 0, 0, 1, middle, ((high - y) / (high - low)) * SKIN_HEIGHT);
+      context.fillText(number, 0, 0, width * 0.42);
     }
   }
   const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.92 });
