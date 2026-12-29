@@ -71,7 +71,7 @@ export class Doors {
       const left = (door.x - x) * direction;
       // Quem vai pegar o elevador para no meio dele e não usa a porta do outro lado.
       const boards = stop !== undefined && (door.x - stop.x) * direction > 0;
-      if (door.leadsTo && left < AHEAD && left > -BEHIND && !boards) this.wanted[this.indices.get(door)!] = 1;
+      if (!door.locked && left < AHEAD && left > -BEHIND && !boards) this.wanted[this.indices.get(door)!] = 1;
     }
   }
 }

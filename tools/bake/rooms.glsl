@@ -8,7 +8,7 @@ precision highp float;
 uniform vec2 uSize;      // tamanho da imagem, em unidades do jogo
 uniform float uScale;    // pixels por unidade
 uniform vec2 uOffset;    // canto do ladrilho, em pixels
-uniform int uPiece;      // ambiente (0 = dormitório, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
+uniform int uPiece;      // ambiente (0 = dormitório e 1 = sala vazia, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
 uniform float uHalf;     // salas: do meio até o lado de dentro da parede
 uniform float uAt[12];   // onde fica cada móvel: ver furnitureOf, em bake-rooms.mjs
 uniform vec3 uAmbient;   // luz da sala: ver roomLights.ts
@@ -23,6 +23,8 @@ uniform float uRungs;    // degraus até ela
 uniform vec2 uMarks;     // meio das marcas da caixa: altura, na ponta; e z, embaixo da tampa
 uniform vec3 uCloset;    // closet no meio da parede do fundo: meia largura, altura e fundura
 uniform float uAir[4];   // canudos de ar: raio, raio dos furos, distância da quina e z da saída do teto
+uniform float uPower[6]; // fios e LED: raio do fio e do cobre, distância do teto; raio, altura e z da LED
+uniform float uLeds[3];  // x de cada LED
 uniform vec2 uSleeper;   // profundidade do quadril de quem dorme; e o lado da escada
 uniform float uAisle;    // piso livre na frente dos móveis (0 nas peças avulsas)
 uniform vec2 uEye;       // posição da câmera: lado e altura
@@ -45,7 +47,7 @@ const vec3 DOOR_AT = vec3(64., 34., 98.);
 
 const float WALL = 1., FLOOR = 2., SLABM = 3., WOOD = 4., CARD = 5., PENCIL = 6., COTTON = 7.,
   CLOTH = 8., PAPER = 12., METAL = 13., BLACK = 14., MATCH = 15.,
-  MAT = 27., GRAVEL = 30., STRIPE = 34., DOOR = 35., GLASS = 36., STRAW = 40.;
+  MAT = 27., GRAVEL = 30., STRIPE = 34., DOOR = 35., GLASS = 36., STRAW = 40., WIRE = 41., COPPER = 42., LED = 43.;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float hash3(vec3 p) { return hash(p.xy + p.z * 17.17); }
@@ -234,8 +236,47 @@ vec4 straws(vec3 p) {
   return one.x < best.x ? one : best;
 }
 
-void dormitory(inout vec2 m, vec3 p) {
+/** Dois fios por cima dos canudos, com um ramal até cada LED. Medidas em POWER (sim/furniture.ts). */
+void power(inout vec2 m, vec3 p) {
+  float r = uPower[0], y = H - uPower[2], z = uPower[5];
+  // Tudo a partir da lâmpada mais próxima
+  float near = uLeds[0];
+  for (int i = 1; i < 3; i++) if (abs(p.x - uLeds[i]) < abs(p.x - near)) near = uLeds[i];
+  float wall = abs(p.x) - W - 1.;
+  p.x -= near;
+  // O cobre é fino demais para a malha: lá, engorda um pouco
+  float bare = uMode == 1 ? max(uPower[1], 1.05) : uPower[1];
+  for (float i = 0.; i < 2.; i++) {
+    float side = i * 2. - 1., back = BACK + 7. + i * 3.6;
+    // Pela parede do fundo, de ponta a ponta. Diante de cada lâmpada, desencapado, sai o ramal dela.
+    float main = length(vec2(p.y - y, p.z - back));
+    add(m, max(max(main - r, wall), 13. - abs(p.x)), WIRE);
+    add(m, max(main - bare, abs(p.x) - 14.), COPPER);
+    // O ramal, enrolado no fio principal, segue pelo teto por cima do outro canudo
+    vec3 q = vec3(p.x - side * 2., p.y - y, p.z);
+    add(m, length(vec2(length(q.yz - vec2(0, back)) - r, q.x - 1.2 * sin(atan(q.y, q.z - back)))) - bare, COPPER);
+    add(m, cap(p, vec3(side * 2., y, back), vec3(side * 2., y, back + 6.), bare), COPPER);
+    // Passada a saída de ar, os dois se abrem em V, um de cada lado da LED, e terminam desencapados
+    vec3 turn = vec3(side * 2., y, z - 34.), end = vec3(side * 11., y, z - 5.);
+    add(m, cap(p, vec3(side * 2., y, back + 5.), turn, r), WIRE);
+    add(m, cap(p, turn, end, r), WIRE);
+    vec3 leg = vec3(side * 1.6, H - 3., z);
+    add(m, cap(p, end, leg, bare), COPPER);
+    add(m, cap(p, leg, leg - vec3(0, 2., 0), bare * .8), METAL);
+  }
+  // LED redonda: a aba, o corpo e a ponta arredondada
+  vec3 l = p - vec3(0, H - 4.6, z);
+  float body = cap(l, vec3(0, 0, 0), vec3(0, uPower[3] - uPower[4], 0), uPower[3]);
+  add(m, max(body, l.y), LED);
+  add(m, cyl(l + vec3(0, .8, 0), .8, uPower[3] + .8, .3), LED);
+}
+void airAndPower(inout vec2 m, vec3 p) {
   add(m, straws(p).x, STRAW);
+  power(m, p);
+}
+
+void dormitory(inout vec2 m, vec3 p) {
+  airAndPower(m, p);
   int bed = BED;
   bunkBed(m, vec3((p.x - uAt[bed]) * INNER(bed), p.y, p.z - BED_Z));
   // Batente do closet. A porta é desenhada pelo jogo (Closets3D.ts), com as caixas de paint-boxes.js
@@ -279,6 +320,7 @@ vec2 map(vec3 p) {
   }
   if (uMode != 1) shell(m, p);
   if (room == 0) dormitory(m, p);
+  if (room == 1) airAndPower(m, p);
   return m;
 }
 
@@ -484,7 +526,7 @@ vec3 strawColor(vec3 p, out float gloss) {
   if (at.z < .7 && at.w < .84) { gloss = 0.; return mix(vec3(.05, .012, .016), vec3(.3, .1, .12), smoothstep(.35, .84, at.w)); }
   float stripe = abs(fract(at.y / 6.28318 * 5. + .25) - .5);
   vec3 c = mix(vec3(.62, .035, .09), vec3(.93, .74, .74), smoothstep(.1, .17, stripe));
-  // Um furo em cima de cada beliche, virado para a frente e um pouco para baixo. É só pintado.
+  // Os furos (airHolesOf, em furniture.ts), virados para a frente e um pouco para baixo. É só pintado.
   vec3 k = vec3(p.x - uAt[BED], p.y - H + uAir[2], p.z - BACK - uAir[2]);
   k.yz = rot(.4) * k.yz;
   if (k.z > 0. && k.z < uAir[0] + 2.) {
@@ -495,6 +537,44 @@ vec3 strawColor(vec3 p, out float gloss) {
     if (hole < 0.) gloss = 0.;
   }
   return c;
+}
+
+/**
+ * Piso: uma tábua de pinus inteira, no tamanho real. Com 30 cm de largura, uma peça só cobre os 28 cm de
+ * fundo da sala, e o comprimento passa do de qualquer sala: por isso não há emenda nenhuma.
+ */
+vec3 board(vec2 u) {
+  u.x += W * 3.7; // cada tamanho de sala mostra um pedaço diferente
+  // Nós de uns 2 cm: os veios desviam deles
+  float knot = 1e3, push = 0.;
+  float cell = floor(u.x / 210.);
+  for (float i = -1.; i <= 1.; i++) {
+    float k = cell + i;
+    vec2 at = vec2((k + .25 + .5 * hash(vec2(k, 4.))) * 210., mix(-120., 60., hash(vec2(k, 9.))));
+    vec2 q = (u - at) * vec2(.62, 1.);
+    float d = length(q);
+    knot = min(knot, d - mix(.7, 1.2, hash(vec2(k, 2.))) * uCm);
+    push += sign(q.y) * 13. * exp(-d * d / 700.);
+  }
+  // A tábua é um corte reto no tronco: os anéis viram linhas compridas, que se fecham em arcos
+  float across = u.y + 30. - push + 9. * (noise(u * vec2(.012, .03)) - .5);
+  float height = 55. + 45. * sin(u.x * .0045) + 26. * noise(vec2(u.x * .011, 3.));
+  float ring = fract(length(vec2(across, height)) / (.95 * uCm));
+  float dark = smoothstep(.25, .85, ring) * smoothstep(1., .9, ring);
+  vec3 c = mix(vec3(.43, .275, .155), vec3(.27, .145, .075), dark * .75);
+  c *= .86 + .2 * fbm(u * vec2(.012, .05)) + .1 * noise(u * vec2(.06, 1.1));
+  c = mix(c, vec3(.13, .065, .035), smoothstep(3., -2., knot) * .85);
+  return c * .85;
+}
+
+/** Parede da sala vazia: papelão cru, sem nada escrito, com as ondas de dentro marcando de leve. */
+vec3 cardboard(vec2 u) {
+  vec3 c = vec3(.47, .36, .25) * (.86 + .2 * fbm(u * .04)) * (.95 + .1 * noise(u * vec2(1.4, .12)));
+  // Uma onda a cada 7 mm
+  c *= .965 + .035 * cos(u.x * 6.28318 / (.7 * uCm));
+  // Emenda entre uma chapa e outra, de 30 cm
+  float seam = abs(mod(u.x + 90., 30. * uCm) - 15. * uCm);
+  return c * mix(.6, 1., smoothstep(.4, 1.6, seam));
 }
 
 /** Cor, brilho, reflexo e luz própria de cada material. */
@@ -511,18 +591,12 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
       if (p.z < BACK - .5) return vec3(.06, .04, .035) * mix(.25, 1., smoothstep(-uCloset.z, 0., p.z - BACK));
       return notebook(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
     }
-    return vec3(.5);
+    return cardboard(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
   }
   if (id == FLOOR) {
     if (n.y < .5 || p.z > FRONT + uAisle - 2. || room == LOOSE) return wood(p.xy, vec3(.34, .19, .1));
-    float row = floor(p.z / 15.);
-    float off = hash(vec2(row, 2.)) * 90.;
-    float cell = floor((p.x + off) / 90.);
-    vec2 f = vec2(fract((p.x + off) / 90.) * 90., fract(p.z / 15.) * 15.);
-    float gap = smoothstep(0., .9, min(min(f.x, 90. - f.x), min(f.y, 15. - f.y)));
-    gloss = .25; mirror = .06;
-    vec3 base = vec3(.3, .18, .12);
-    return wood(p.xz + cell * 37. + row * 11., base * (.8 + .4 * hash(vec2(cell, row)))) * mix(.25, 1., gap);
+    gloss = .22; mirror = .05;
+    return board(p.xz);
   }
   if (id == SLABM) return wood(p.xz, vec3(.3, .17, .1)) * (p.y < H + 1. ? .8 : 1.);
   if (id == WOOD) { gloss = .2; return wood(abs(n.y) > .6 ? p.xz : p.xy, vec3(.42, .26, .16)); }
@@ -581,6 +655,18 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     return mix(mix(vec3(.75, .55, .35), vec3(.4, .55, .65), u.y / frame.y * .5 + .5), fabric(seed) * 1.2, hill);
   }
   if (id == STRAW) return strawColor(p, gloss);
+  if (id == WIRE) { gloss = .45; return vec3(.72, .015, .02); }
+  if (id == COPPER) {
+    // Vários fiozinhos torcidos
+    gloss = .85; mirror = .15;
+    return vec3(.86, .4, .17) * (.7 + .3 * sin((p.x + p.z) * 3.2 + p.y * 4.));
+  }
+  if (id == LED) {
+    // Acesa: brilha por conta própria, mais forte no meio do que na aba
+    float tip = smoothstep(H - 4., H - 9., p.y);
+    glow = mix(vec3(.3, .4, .62), vec3(1.25, 1.4, 1.6), tip) * (.45 + .55 * max(n.z, -n.y));
+    return vec3(.05);
+  }
   if (id == METAL) { gloss = .9; mirror = .35; return vec3(.55, .54, .52); }
   if (id == BLACK) { gloss = .45; mirror = .05; return vec3(.035, .03, .045); }
   if (id == GRAVEL) {
@@ -615,7 +701,9 @@ vec3 shade(vec3 p, vec3 rd, float id, bool full, out float mirror, out vec3 n) {
     d /= len;
     float fall = 1. / (1. + (len * len) / (l.reach * l.reach) * 1.6);
     float nl = max(dot(n, d), 0.);
-    float sh = full && nl > 0. ? shadowTo(p + n * .5, d, len - 16., 9.) : 1.;
+    // As LEDs, junto ao teto, são luzes pequenas: a sombra fica mais nítida quanto mais longe se está
+    float soft = room < LOOSE && l.at.y > H - 30. ? max(9., len / 12.) : 9.;
+    float sh = full && nl > 0. ? shadowTo(p + n * .5, d, len - 16., soft) : 1.;
     sum += base * l.tint * nl * fall * sh * mix(.6, 1., ao) * 1.5;
     vec3 h = normalize(d - rd);
     sum += l.tint * gloss * pow(max(dot(n, h), 0.), mix(12., 90., gloss)) * sh * fall * .7;
@@ -653,7 +741,7 @@ vec4 trace(vec2 at) {
     c = mix(c, env, fresnel);
   }
   // Ar entre a câmera e o fundo: afasta o cenário e destaca os Reds
-  vec3 haze = room == 0 ? vec3(.05, .08, .19) : vec3(.04, .1, .12);
+  vec3 haze = room < LOOSE ? vec3(.05, .08, .19) : vec3(.04, .1, .12);
   c = mix(c, haze, .22 * smoothstep(uAisle, BACK, p.z));
   if (uPiece == PIPE_FRONT && id == FLOOR) c *= .7;
   else if (uPiece == PIPE_FRONT) {

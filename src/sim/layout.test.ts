@@ -15,6 +15,10 @@ describe('Layout: salas', () => {
     expect(sizes(layoutOf('eeee'))).toEqual(['eat 3', 'eat 1']);
   });
 
+  it('sala trancada não se funde com a aberta', () => {
+    expect(layoutOf('iixx').rooms.map(({ modules, locked }) => [modules, locked])).toEqual([[2, false], [2, true]]);
+  });
+
   it('elevador, espaço vazio e andar diferente separam as salas', () => {
     expect(sizes(layoutOf('s|s.s', 's'))).toEqual(['sleep 1', 'sleep 1', 'sleep 1', 'sleep 1']);
   });
@@ -36,6 +40,11 @@ describe('Layout: portas', () => {
   it('cada sala tem uma porta de cada lado, trancada quando não há vizinho', () => {
     const { doors } = layoutOf('ss|pe');
     expect(doors.map(({ leadsTo }) => leadsTo)).toEqual([null, 'elevator', 'elevator', 'room', 'room', null]);
+  });
+
+  it('as portas de uma sala trancada não abrem, nem as das vizinhas que dão para ela', () => {
+    const { doors } = layoutOf('i|xs|i');
+    expect(doors.map(({ locked }) => locked)).toEqual([true, false, true, true, true, false, false, true]);
   });
 
   it('o elevador sabe quais são as suas portas', () => {
@@ -72,6 +81,17 @@ describe('Layout: caminhos', () => {
     expect(layout.route({ x: MIDDLE, floor: 0 }, { x: shaftAt(1, 1), floor: 2 })).toEqual([
       { x: shaftAt(1), floor: 1 }, { x: shaftAt(2, 1), floor: 2 },
     ]);
+  });
+
+  it('uma sala trancada não é destino nem passagem', () => {
+    const at = (modules: number, floor = 0) => ({ x: modules * MODULE_WIDTH + MIDDLE, floor });
+    const layout = layoutOf('sxp');
+    expect(layout.route(at(0), at(1))).toBeNull();
+    expect(layout.route(at(0), at(2))).toBeNull();
+    // Com um elevador de cada lado, a volta é pelo outro andar
+    const around = layoutOf('s|x|p', 's|i|p');
+    const end = { x: 2 * MODULE_WIDTH + 2 * CELL_WIDTH + MIDDLE, floor: 0 };
+    expect(around.route(at(0), end)).toEqual([{ x: shaftAt(1), floor: 1 }, { x: shaftAt(2, 1), floor: 0 }]);
   });
 
   it('não há caminho até uma sala sem ligação', () => {

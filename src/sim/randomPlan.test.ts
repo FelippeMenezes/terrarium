@@ -22,10 +22,12 @@ describe('randomPlan', () => {
     }
   });
 
-  it('sempre há caminho até todas as salas', () => {
+  it('sempre há caminho até os quartos e todas as outras salas abertas', () => {
     for (const layout of layouts) {
-      const start = { x: 0, floor: 0 };
-      expect(layout.rooms.every(({ left, floor }) => layout.reachable(start, { x: left, floor }))).toBe(true);
+      const bedroom = layout.rooms.find(({ activity }) => activity === 'sleep')!;
+      const start = { x: bedroom.left, floor: bedroom.floor };
+      const open = layout.rooms.filter(({ locked }) => !locked);
+      expect(open.every(({ left, floor }) => layout.reachable(start, { x: left, floor }))).toBe(true);
     }
   });
 
@@ -37,6 +39,35 @@ describe('randomPlan', () => {
         expect(doors).not.toContain(null);
       }
       expect(Math.min(...floors.values())).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('só há três quartos, um de cada tamanho; o resto são salas vazias', () => {
+    for (const { rooms } of layouts) {
+      const bedrooms = rooms.filter(({ activity }) => activity === 'sleep');
+      expect(bedrooms.map(({ modules }) => modules).sort()).toEqual([1, 2, 3]);
+      expect(rooms.filter(({ activity }) => activity === 'idle').length).toBe(rooms.length - 3);
+    }
+  });
+
+  it('metade das salas vazias fica trancada, e nenhum quarto', () => {
+    for (const { rooms } of layouts) {
+      const idle = rooms.filter(({ activity }) => activity === 'idle');
+      expect(idle.filter(({ locked }) => locked).length).toBe(Math.floor(idle.length / 2));
+      expect(rooms.some(({ activity, locked }) => activity === 'sleep' && locked)).toBe(false);
+    }
+  });
+
+  it('cada quarto fica perto de um canto diferente do aquário', () => {
+    for (const { rooms } of layouts) {
+      const corners = rooms.filter(({ activity }) => activity === 'sleep').map(({ left, width, floor }) => {
+        const [right, bottom] = [left + width / 2 > (CELLS * CELL_WIDTH) / 2, floor > FLOORS / 2];
+        // Sempre encosta na parede de fora. Quase sempre no andar do canto; se não couber, perto dele
+        expect(right ? left + width : left).toBe(right ? CELLS * CELL_WIDTH : 0);
+        expect(bottom ? FLOORS - 1 - floor : floor).toBeLessThan(8);
+        return `${right} ${bottom}`;
+      });
+      expect(new Set(corners).size).toBe(3);
     }
   });
 

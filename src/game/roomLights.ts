@@ -1,7 +1,8 @@
-import { type Modules, ROOMS } from '../sim/furniture.ts';
+import { ledsOf, type Modules, POWER, ROOMS } from '../sim/furniture.ts';
 import type { Room } from '../sim/layout.ts';
 import { MODULE_WIDTH } from '../sim/map.ts';
 import type { Activity } from '../sim/types.ts';
+import { ROOM_INNER } from './rooms.ts';
 
 // As lâmpadas de cada sala. Servem para gravar a luz nos ambientes (tools/bake) e para
 // iluminar os Reds na hora. Assim os dois recebem a mesma luz.
@@ -18,16 +19,31 @@ interface Lighting { ambient: Color; lamps: [Lamp, Lamp, Lamp] }
 const lamp = (at: Lamp['at'], [r, g, b]: Color, power: number, reach: number): Lamp =>
   ({ at, tint: [r * power, g * power, b * power], reach });
 
+/** A luz de cada LED do teto sai logo abaixo da ponta dela. */
+const leds = (modules: Modules, tint: Color, power: number): Lamp[] => {
+  const height = ROOM_INNER.height - POWER.led.height - 10;
+  // Uma sozinha clareia a sala menor; nas outras, cada uma cuida do seu módulo.
+  return ledsOf(modules).map((x) => lamp([x, height, POWER.led.depth], tint, power, 330));
+};
+/** São sempre três luzes, por causa do shader: onde faltam lâmpadas, `fill` completa com luz refletida. */
+const withFill = (modules: Modules, lamps: Lamp[], fill: (x: number) => Lamp): Lighting['lamps'] => {
+  const [a, b, c] = lamps;
+  if (modules === 3) return [a!, b!, c!];
+  if (modules === 2) return [fill(0), a!, b!];
+  return [fill(-MODULE_WIDTH * 0.225), fill(MODULE_WIDTH * 0.225), a!];
+};
+
 const ROOM_LIGHTS: Partial<Record<Activity, (modules: Modules) => Lighting>> = {
-  sleep: (modules) => {
-    const half = (modules * MODULE_WIDTH) / 2;
-    // Luz quente e baixa, como a de um abajur, dos dois lados do closet
-    const warm = (x: number) => lamp([x, 150, 110], [1, 0.72, 0.45], 0.62, 130 + half * 0.25);
-    return {
-      ambient: [0.2, 0.25, 0.46],
-      lamps: [warm(-half * 0.45), warm(half * 0.45), lamp([0, 172, 34], [0.42, 0.52, 0.95], 0.85, 300 + half * 0.3)],
-    };
-  },
+  // Luz neutra e fraca: ninguém mora aqui, e os quartos precisam se destacar
+  idle: (modules) => ({
+    ambient: [0.27, 0.27, 0.32],
+    lamps: withFill(modules, leds(modules, [0.8, 0.88, 1], 0.95), (x) => lamp([x, 150, 110], [1, 0.9, 0.76], 0.55, 185)),
+  }),
+  // Penumbra azulada, com um pouco de luz quente e baixa, como a de um abajur, perto do closet
+  sleep: (modules) => ({
+    ambient: [0.2, 0.25, 0.46],
+    lamps: withFill(modules, leds(modules, [0.55, 0.66, 1], 0.95), (x) => lamp([x, 150, 110], [1, 0.72, 0.45], 0.62, 175)),
+  }),
 };
 
 /** Luz de uma sala. A ferramenta que gera a arte usa os mesmos valores. */

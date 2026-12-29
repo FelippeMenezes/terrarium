@@ -1,4 +1,4 @@
-import { BACK_WALL, CM } from './map.ts';
+import { BACK_WALL, CM, MODULE_WIDTH } from './map.ts';
 import type { Activity } from './types.ts';
 
 // O tamanho e o lugar de cada móvel, em cada tamanho de sala. A simulação (camas e obstáculos),
@@ -6,7 +6,7 @@ import type { Activity } from './types.ts';
 // Tudo em `x` a partir do meio da sala. Mudou algo? Rode "npm run bake:rooms".
 
 /** Ambientes que já existem. Para criar outro, comece por aqui. */
-export const ROOMS: Activity[] = ['sleep'];
+export const ROOMS: Activity[] = ['sleep', 'idle'];
 
 /** Quantos módulos vizinhos e iguais formam a sala. */
 export type Modules = 1 | 2 | 3;
@@ -27,6 +27,12 @@ export const DORMITORY: BySize<{ bunks: number[]; stamps?: number; photo?: numbe
   2: { bunks: [-296, -131, 131, 296], stamps: -210, photo: 210 },
   3: { bunks: [-476, -316, -156, 156, 316, 476], stamps: -392, photo: 392 },
 };
+
+/**
+ * Onde ficam os furos do canudo de ar (AIR). No quarto, em cima de cada beliche; nas outras salas,
+ * nos mesmos lugares, para o encanamento ser igual no aquário todo.
+ */
+export const airHolesOf = (modules: Modules): number[] => DORMITORY[modules].bunks;
 
 const BED_DEPTH = 173;
 /** Medidas de um beliche. Em profundidade: a ponta da frente, o meio e onde se fica de pé. */
@@ -60,9 +66,9 @@ export const CLOSET = {
 export const hasCloset = (activity: Activity) => activity === 'sleep';
 
 /**
- * Canos de ar do quarto: canudos dobráveis, no tamanho real. O principal segue a quina entre o teto e
+ * Canos de ar, iguais em todas as salas: canudos dobráveis, no tamanho real. O principal segue a quina entre o teto e
  * a parede do fundo, de uma parede lateral à outra; do meio dele sai outro, que termina aberto no meio
- * do teto. Em cima de cada beliche, o principal tem um furo, por onde sai o ar.
+ * do teto. O principal tem furos, por onde sai o ar: ver airHolesOf.
  */
 export const AIR = {
   /** Raio dos canudos, de bubble tea (12 mm de grossura), e dos furos, onde caberia um de milk-shake (8 mm). */
@@ -73,6 +79,23 @@ export const AIR = {
   /** Profundidade da saída do meio do teto. */
   middle: BACK_WALL / 2,
 };
+
+/**
+ * Eletricidade, igual em todas as salas: dois fios vermelhos por cima dos canudos de ar, pelo mesmo
+ * caminho, de onde sai um ramal pelo teto até cada lâmpada de LED. Onde o fio está desencapado, aparece o cobre.
+ */
+export const POWER = {
+  /** Raio do fio de casa, com a capa (3 mm de grossura), e do cobre de dentro. */
+  wire: 0.15 * CM,
+  copper: 0.09 * CM,
+  /** Do meio do fio até o teto. */
+  inset: 1.5,
+  /** LED redonda de 10 mm, com a ponta para baixo: raio, altura e profundidade. Fica entre o vidro e a saída de ar. */
+  led: { radius: 0.5 * CM, height: 1.2 * CM, depth: 70 },
+};
+/** Uma lâmpada no meio de cada módulo: ficam sempre simétricas, e só há uma no centro se o número for ímpar. */
+export const ledsOf = (modules: Modules): number[] =>
+  Array.from({ length: modules }, (_, i) => (i - (modules - 1) / 2) * MODULE_WIDTH);
 
 /** Para que lado do beliche fica a escada: 1 = direita, -1 = esquerda. `x`: a partir do meio da sala. */
 export const ladderSide = (x: number): 1 | -1 => (x < 0 ? 1 : -1);

@@ -34,8 +34,8 @@ const QUEUE = { from: 28, to: 58, near: 30, deep: 74 };
 /** Segundos para trocar de roupa. */
 const CHANGE_SECONDS = { least: 2, extra: 2 };
 
-/** Necessidade que cada atividade recupera. */
-export const NEED_OF: Record<Activity, keyof Needs> = {
+/** Necessidade que cada atividade recupera. Ficar à toa não recupera nenhuma. */
+export const NEED_OF: Partial<Record<Activity, keyof Needs>> = {
   sleep: 'energy',
   party: 'fun',
   eat: 'food',
@@ -46,6 +46,8 @@ const NEARBY_ROOMS = 4;
 
 const DECAY_PER_SECOND: Needs = { food: 0.45, energy: 0.3, fun: 0.4 };
 const RECOVERY_PER_SECOND = 9;
+
+const bedsOf = (room: Room): Spot[] => spotsOf(room.modules).filter(({ kind }) => kind !== 'closet');
 
 const clamp = (value: number) => Math.min(100, Math.max(0, value));
 
@@ -74,7 +76,7 @@ export class World {
     // O painel só oferece o que serve. Chegar aqui é erro de programação, não escolha do jogador.
     if (!isWearable(data.look.outfit, data.look.gender)) throw new Error(`A roupa de ${data.name} não serve`);
 
-    const { rooms } = this.layout;
+    const rooms = this.layout.rooms.filter(({ locked }) => !locked);
     const room = rooms[Math.floor(this.random() * rooms.length)]!;
     const x = this.randomX(room);
     const { floor } = room;
@@ -222,7 +224,7 @@ export class World {
     // No banheiro só se troca de roupa: estar lá não recupera nada.
     if (!resident.changing) {
       const need = NEED_OF[resident.activity];
-      resident.needs[need] = clamp(resident.needs[need] + RECOVERY_PER_SECOND * STEP_SECONDS);
+      if (need) resident.needs[need] = clamp(resident.needs[need] + RECOVERY_PER_SECOND * STEP_SECONDS);
     }
     resident.remaining -= STEP_SECONDS;
     if (resident.remaining > 0) return;
@@ -250,13 +252,13 @@ export class World {
   }
 
   private startNextActivity(resident: Resident): void {
-    const crowd: Record<Activity, number> = { eat: 0, sleep: 0, party: 0 };
+    const crowd: Record<Activity, number> = { eat: 0, sleep: 0, party: 0, idle: 0 };
     for (const other of this.residents) {
       if (other !== resident) crowd[other.activity]++;
     }
     resident.activity = chooseActivity(resident, { crowd, random: this.random });
     const room = this.pickRoom(resident);
-    // Se a planta não tem a sala que ele queria, faz o que uma das mais próximas oferece.
+    // Se não há lugar para o que ele queria, faz o que a sala escolhida oferece.
     resident.activity = room.activity;
     // Ninguém se deita com a roupa do dia: antes da cama, o banheiro do mesmo quarto.
     if (hasCloset(room.activity)) {
@@ -335,8 +337,12 @@ export class World {
     const reachable = layout.rooms
       .filter((room) => layout.reachable({ x, floor }, { x: room.left, floor: room.floor }))
       .sort((a, b) => distance(a) - distance(b));
-    const wanted = reachable.filter((room) => room.activity === activity);
-    const offered = wanted.length ? wanted : reachable;
+    const crowd = this.sleepersByRoom();
+    const wanted = reachable.filter((room) => room.activity === activity
+      && (activity !== 'sleep' || (crowd.get(room) ?? 0) < bedsOf(room).length));
+    // Sem lugar para o que queria, fica à toa em uma sala vazia. Se não houver nenhuma, vai a qualquer uma.
+    const idle = reachable.filter((room) => room.activity === 'idle');
+    const offered = [wanted, idle, reachable].find((rooms) => rooms.length)!;
     // Vai a outra sala, se houver: senão, quem acabou de acordar poderia se deitar ali mesmo de novo.
     const here = layout.roomAt(x, floor);
     const elsewhere = offered.filter((room) => room !== here);
@@ -344,10 +350,23 @@ export class World {
     return nearby[Math.floor(this.random() * nearby.length)]!;
   }
 
+  /**
+   * Quantos Reds estão em cada quarto, ou a caminho. Cada quarto só recebe gente até o número de
+   * camas: senão, com poucos quartos, o aquário inteiro acabaria na fila do banheiro.
+   */
+  private sleepersByRoom(): Map<Room, number> {
+    const count = new Map<Room, number>();
+    for (const { targetX, targetFloor } of this.residents) {
+      const room = this.layout.roomAt(targetX, targetFloor);
+      if (room?.activity === 'sleep') count.set(room, (count.get(room) ?? 0) + 1);
+    }
+    return count;
+  }
+
   /** Uma cama que ninguém ocupa nem reservou, ou null se não houver. O `x` já é o do mapa. */
   private freeBed(room: Room, resident: Resident): Spot | null {
     const middle = room.left + room.width / 2;
-    const free = spotsOf(room.modules).filter(({ kind }) => kind !== 'closet').map(({ kind, x }) => ({ kind, x: middle + x })).filter(({ x }) =>
+    const free = bedsOf(room).map(({ kind, x }) => ({ kind, x: middle + x })).filter(({ x }) =>
       !this.residents.some((other) => other !== resident && other.spot
         && other.targetFloor === room.floor && other.targetX === x));
     return free[Math.floor(this.random() * free.length)] ?? null;
