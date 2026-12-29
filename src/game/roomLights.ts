@@ -41,6 +41,11 @@ const plain = (modules: Modules): Lighting => ({
 
 const ROOM_LIGHTS: Partial<Record<Activity, (modules: Modules) => Lighting>> = {
   idle: plain,
+  // Sem lâmpada nenhuma: a luz da casa atravessa o vidro por todos os lados
+  glass: () => ({
+    ambient: [0.5, 0.54, 0.55],
+    lamps: [lamp([-90, 170, 0], [1, 0.97, 0.9], 0.75, 420), lamp([90, 170, 0], [1, 0.97, 0.9], 0.55, 420), lamp([0, 60, 200], [0.7, 0.9, 0.95], 0.3, 300)],
+  }),
   // A mesma das salas vazias: neutra, para o verde das placas-mãe não mudar de cor
   generate: plain,
   // Penumbra azulada, com um pouco de luz quente e baixa, como a de um abajur, perto do closet
@@ -56,6 +61,9 @@ export function lightingOf(activity: Activity, modules: Modules): Lighting {
   if (!light) throw new Error(`Falta a luz do ambiente ${activity}`);
   return light(modules);
 }
+
+/** Luz apagada: a de toda sala trancada, menos a de vidro, que não tem lâmpada para apagar. */
+export const isUnlit = ({ locked, activity }: Pick<Room, 'locked' | 'activity'>): boolean => locked && activity !== 'glass';
 
 const SHAFT: Lighting = {
   ambient: [0.34, 0.38, 0.42],

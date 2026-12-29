@@ -6,6 +6,7 @@ import type { Doors } from './Doors';
 import {
   createBuffer, createProgram, PROJECT, useAttributes, useProgram, type Program, type View,
 } from './gl';
+import { isUnlit } from './roomLights';
 import {
   BOARD_THICKNESS, DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLOOR_HEIGHT, floorY, GLASS_RECESS, GLASS_THICKNESS, ROOM_INNER, SHAFT_WIDTH, WALL_WIDTH,
 } from './rooms';
@@ -54,6 +55,7 @@ const SLIDE = DOOR_HALF * 2 - 3;
 
 const TINT: Record<Activity, Color> = {
   sleep: [0.7, 0.74, 0.96], party: [0.96, 0.74, 0.86], eat: [1, 0.93, 0.82], idle: [0.9, 0.86, 0.8], generate: [0.9, 0.86, 0.8],
+  glass: [1, 1, 1],
 };
 
 /** Quanto da luz sobra na porta de uma sala trancada, que fica apagada. */
@@ -74,6 +76,8 @@ export class Walls3D {
   private readonly board: Part;
   private readonly hole: Part;
   private readonly door: Part;
+  /** O batente do lado da sala: de madeira, ou de vidro na sala de vidro. */
+  private readonly frames: Record<'board' | 'glass', Part>;
   private readonly lamps: Record<'free' | 'locked', Part>;
   /** O que a malha da sala já desenha, para refazer só a profundidade. */
   private readonly shell: Part;
@@ -87,6 +91,10 @@ export class Walls3D {
     this.board = this.part(() => this.addBoard());
     this.hole = this.part(() => this.addHole());
     this.door = this.part(() => this.addDoor());
+    this.frames = {
+      board: this.part(() => this.addFrame(SEAM, OUTER, hex('#a88a6a'))),
+      glass: this.part(() => this.addFrame(SEAM, OUTER, GLASS)),
+    };
     this.lamps = {
       free: this.part(() => this.addLamp(hex('#7dff8a'))),
       locked: this.part(() => this.addLamp(hex('#ff4a38'))),
@@ -118,8 +126,9 @@ export class Walls3D {
         this.drawPart(this.niche);
         if (!this.layout.elevatorAt(shaft, floor + 1)) this.drawPart(this.board);
       }
-      if (room.locked) gl.uniform3f(uniforms.uTint!, ...UNLIT);
+      if (isUnlit(room)) gl.uniform3f(uniforms.uTint!, ...UNLIT);
       this.drawPart(this.door);
+      this.drawPart(room.activity === 'glass' ? this.frames.glass : this.frames.board);
       this.drawPart(locked ? this.lamps.locked : this.lamps.free);
     });
   }
@@ -238,13 +247,15 @@ export class Walls3D {
     this.quad([[0, CEILING, 0], [INNER, CEILING, 0], [INNER, CEILING, GLASS_RECESS], [0, CEILING, GLASS_RECESS]], [20, 30, 32]);
   }
 
+  /** Batente: a grossura da parede. */
+  private addFrame(from: number, to: number, frame: Color): void {
+    this.quad([[from, 0, NEAR], [to, 0, NEAR], [to, DOOR_HEIGHT, NEAR], [from, DOOR_HEIGHT, NEAR]], frame, 0.5);
+    this.quad([[from, 0, FAR], [to, 0, FAR], [to, DOOR_HEIGHT, FAR], [from, DOOR_HEIGHT, FAR]], frame, 0.8);
+    this.quad([[from, DOOR_HEIGHT, NEAR], [to, DOOR_HEIGHT, NEAR], [to, DOOR_HEIGHT, FAR], [from, DOOR_HEIGHT, FAR]], frame, 0.35);
+  }
+
   private addDoor(): void {
-    // Batente: a grossura da parede
-    for (const [from, to, frame] of [[INNER, SEAM, GLASS], [SEAM, OUTER, hex('#a88a6a')]] as const) {
-      this.quad([[from, 0, NEAR], [to, 0, NEAR], [to, DOOR_HEIGHT, NEAR], [from, DOOR_HEIGHT, NEAR]], frame, 0.5);
-      this.quad([[from, 0, FAR], [to, 0, FAR], [to, DOOR_HEIGHT, FAR], [from, DOOR_HEIGHT, FAR]], frame, 0.8);
-      this.quad([[from, DOOR_HEIGHT, NEAR], [to, DOOR_HEIGHT, NEAR], [to, DOOR_HEIGHT, FAR], [from, DOOR_HEIGHT, FAR]], frame, 0.35);
-    }
+    this.addFrame(INNER, SEAM, GLASS);
 
     const [red, rubber, stripe] = [hex(RED_COLOR), hex('#33383b'), hex('#fff0cf')];
     const seal = NEAR + 4;

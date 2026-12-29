@@ -45,7 +45,7 @@ const FURNISHED: Sizes = { 1: [1024, 512], 2: [1024, 1024], 3: [2048, 1024] };
 /** Sem móveis, metade da memória dá a mesma nitidez. */
 const BARE: Sizes = { 1: [512, 512], 2: [1024, 512], 3: [1024, 1024] };
 /** Tamanho da textura de uma sala. Potência de 2: placas antigas exigem. */
-export const atlasSize = (activity: Activity, modules: Modules) => (activity === 'idle' ? BARE : FURNISHED)[modules];
+export const atlasSize = (activity: Activity, modules: Modules) => (activity === 'idle' || activity === 'glass' ? BARE : FURNISHED)[modules];
 export const MAX_TEXTURE = 2048;
 /** Triângulos por módulo, fora a casca da sala. Na vazia, são só os canudos, os fios, a LED e o encanamento. */
 const TRIANGLES: Partial<Record<Activity, number>> = { idle: 1100, generate: 3500 };

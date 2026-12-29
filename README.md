@@ -1,6 +1,6 @@
 # Terrarium
 
-Simulador dos **Reduzidos**, ou **Reds**: pessoas encolhidas que moram em um aquário na parede de uma casa. Você cria cada Red, escolhe a personalidade e a aparência, e acompanha a vida dele. Os ambientes estão sendo refeitos em tamanho real: por enquanto, o aquário tem três quartos e três salas de gerar energia, onde os Reds correm em rodas de hamster. O resto são salas vazias, boa parte delas trancada e de luz apagada.
+Simulador dos **Reduzidos**, ou **Reds**: pessoas encolhidas que moram em um aquário na parede de uma casa. Você cria cada Red, escolhe a personalidade e a aparência, e acompanha a vida dele. Os ambientes estão sendo refeitos em tamanho real: por enquanto, o aquário tem três quartos e três salas de gerar energia, onde os Reds correm em rodas de hamster. O último andar é todo de salas de vidro, sem nada dentro. O resto são salas vazias, boa parte delas trancada e de luz apagada.
 
 ![Salas do aquário, com os Reds e o elevador](docs/terrarium.webp)
 
@@ -82,6 +82,7 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
 - `src/sim`: regras do jogo
   - `map.ts`: a régua do jogo e as medidas da grade de andares e casas
   - `layout.ts`: a planta do aquário; funde salas iguais e vizinhas (até 3 módulos), liga as portas e calcula os caminhos
+  - `glassFloor.ts`: desce o último andar e põe em cima outro igual, de salas de vidro
   - `randomPlan.ts`: sorteia o aquário de demonstração, com um quarto de cada tamanho nos cantos, uma sala de energia de cada tamanho e salas vazias no resto, e tranca parte delas sem isolar nenhuma sala aberta
   - `wardrobe.ts`: corpos e roupas que existem, quem pode vestir e as cores
   - `furniture.ts`: os ambientes que existem, e o tamanho e o lugar de cada móvel

@@ -2,10 +2,10 @@ import type { Layout } from '../sim/layout';
 import { FLOORS, MODULE_WIDTH } from '../sim/map';
 import { createRandom } from '../sim/random';
 import { type Color, ColorMesh, hex, type Placement } from './ColorMesh';
-import { GLASS, glassJoints, glassWalls, JOINT, type Joint, JOINT_HALF, onRoof } from './glass';
+import { GLASS, type Deck, glassDecks, glassJoints, glassWalls, type GlassWall, JOINT, type Joint, JOINT_HALF, onRoof } from './glass';
 import type { View } from './gl';
 import {
-  BOARD_THICKNESS, FLOOR_HEIGHT, floorY, GLASS_THICKNESS, GLASS_RECESS, GRAVEL_HEIGHT, MAP_HEIGHT, MAP_WIDTH, ROOM_INNER, SIDE_MARGIN, TOP_MARGIN,
+  BOARD_THICKNESS, FLOOR_HEIGHT, floorY, GLASS_THICKNESS, GLASS_RECESS, GRAVEL_HEIGHT, MAP_HEIGHT, MAP_WIDTH, ROOM_INNER, SIDE_MARGIN, TOP_MARGIN, WALL_WIDTH,
 } from './rooms';
 
 // O aquário em si: a moldura de metal, o cascalho do fundo e o vidro entre os andares e em cima do primeiro.
@@ -30,6 +30,9 @@ const PEBBLES = ['#8f857e', '#b3a78f', '#7d726c', '#c4c0b8', '#5fa0a8', '#5fa0a8
 /** Distância média entre as pedrinhas: cascalho de 1,5 a 2 cm. Menor que isso, pesa demais. */
 const PEBBLE = 12;
 
+/** Quanto uma peça de vidro avança para cobrir a frente das tábuas, que ficam 4 à frente do vidro. */
+const OVER_BOARD = GLASS_RECESS + 0.4;
+
 export class Tank3D {
   private readonly frame: ColorMesh;
   private readonly gravel: ColorMesh;
@@ -37,8 +40,9 @@ export class Tank3D {
   private readonly joint: ColorMesh;
   private readonly shine: ColorMesh;
   private readonly joints: Joint[];
-  private readonly walls: Joint[];
-  private readonly pane: ColorMesh;
+  /** Vidros em pé, com o lugar de cada um. São 4 moldes: ao lado de uma sala de vidro, tomam o lugar da tábua. */
+  private readonly panes: { mesh: ColorMesh; walls: GlassWall[] }[];
+  private readonly decks: ColorMesh | null;
 
   constructor(private readonly gl: WebGLRenderingContext, private readonly layout: Layout) {
     this.frame = buildFrame(gl);
@@ -48,8 +52,12 @@ export class Tank3D {
     this.shine = buildShine(gl);
     const joints = glassJoints(layout);
     this.joints = [...onRoof(joints), ...joints];
-    this.walls = glassWalls(layout);
-    this.pane = buildPane(gl);
+    const walls = glassWalls(layout);
+    this.panes = [false, true].flatMap((left) => [false, true].map((right) => ({
+      mesh: buildPane(gl, left, right), walls: walls.filter(({ bare }) => bare[0] === left && bare[1] === right),
+    })));
+    const decks = glassDecks(layout);
+    this.decks = decks.length ? buildDecks(gl, decks) : null;
   }
 
   drawFrame(view: View): void {
@@ -92,9 +100,11 @@ export class Tank3D {
     this.joint.draw(view, joints);
     this.shine.draw(view, shines);
     // Um andar a mais: a emenda de cima fica no teto, que é da laje do andar de cima.
-    const walls = this.walls.filter(({ x, floor }) =>
-      [floor, floor - 1].some((near) => seen(x - SIDE_MARGIN, near, GLASS_THICKNESS)));
-    this.pane.draw(view, walls.map(({ x, floor }) => ({ x, y: floorY(floor) })));
+    this.decks?.draw(view);
+    for (const { mesh, walls } of this.panes) {
+      const near = walls.filter(({ x, floor }) => [floor, floor - 1].some((storey) => seen(x - WALL_WIDTH, storey, WALL_WIDTH * 2)));
+      if (near.length) mesh.draw(view, near.map(({ x, floor }) => ({ x, y: floorY(floor) })));
+    }
     gl.disable(gl.BLEND);
   }
 }
@@ -126,6 +136,15 @@ class GlassPart {
       this.colors.push(...corners[i]!, alpha * 255);
     });
     this.indices.push(at, at + 1, at + 2, at, at + 2, at + 3);
+  }
+
+  /** Risco de luz inclinado, de cima a baixo. */
+  slash(left: number, wide: number, [top, bottom]: [number, number], lift: number, color: Color, alpha: number): void {
+    for (const [y, slant] of [[top, bottom - top], [bottom, 0]] as const) {
+      const at = left + slant;
+      this.row(y, [[at, 0], [at + 3, alpha], [at + wide - 3, alpha * 0.6], [at + wide, 0]], color, lift);
+    }
+    this.join(4);
   }
 
   /** Liga as duas últimas linhas, de `count` pontos cada. */
@@ -166,24 +185,27 @@ function buildJoint(gl: WebGLRenderingContext): ColorMesh {
 
 /**
  * O vidro em pé de uma parede, do vidro de baixo até o de cima, e as duas emendas, que passam na frente
- * das tábuas do piso e do teto. Alturas a partir do piso, para baixo.
+ * das tábuas do piso e do teto. Alturas a partir do piso, para baixo. `bareLeft` e `bareRight`: há uma sala de vidro
+ * daquele lado, e ali o vidro avança até onde estaria a tábua.
  */
-function buildPane(gl: WebGLRenderingContext): ColorMesh {
+function buildPane(gl: WebGLRenderingContext, bareLeft: boolean, bareRight: boolean): ColorMesh {
   const part = new GlassPart();
-  const width = GLASS_THICKNESS;
-  const [left, right] = [-width / 2, width / 2];
+  const [left, right] = [-GLASS_THICKNESS / 2 - (bareLeft ? BOARD_THICKNESS : 0), GLASS_THICKNESS / 2 + (bareRight ? BOARD_THICKNESS : 0)];
+  const width = right - left;
+  // Mais largo, passa na frente da tábua, que ainda está na malha da sala
+  const lift = bareLeft || bareRight ? OVER_BOARD : 0;
   const [top, bottom] = [-ROOM_INNER.height - BOARD_THICKNESS, BOARD_THICKNESS];
   for (let i = 1; i < GLASS.length; i++) {
     const [[from, a], [to, b]] = [GLASS[i - 1]!, GLASS[i]!];
     const [start, end] = [hex(a), hex(b)];
-    part.patch([left + from * width, left + to * width], [top, bottom], 0, [start, end, end, start]);
+    part.patch([left + from * width, left + to * width], [top, bottom], lift, [start, end, end, start]);
   }
   // O mesmo reflexo inclinado do vidro deitado
   const white: Color = [255, 255, 255];
   for (const [from, tall, alpha] of [[30, 36, 0.3], [84, 9, 0.2]] as const) {
     const at = top + from;
     for (const [y, end, a, b] of [[at, at + 3, 0, alpha], [at + 3, at + tall - 3, alpha, alpha * 0.6], [at + tall - 3, at + tall, alpha * 0.6, 0]] as const) {
-      part.patch([left, right], [y, end], 0.2, [white, white, white, white], [a, b], width);
+      part.patch([left, right], [y, end], lift + 0.2, [white, white, white, white], [a, b], width);
     }
   }
   // Emendas: as do vidro deitado, viradas
@@ -196,8 +218,27 @@ function buildPane(gl: WebGLRenderingContext): ColorMesh {
       };
       for (const [y, end] of [[-to, -from], [from, to]] as const) {
         const [a, b] = [shade(y), shade(end)];
-        part.patch([left, right], [middle + y, middle + end], GLASS_RECESS + 0.4, [a, a, b, b]);
+        part.patch([left, right], [middle + y, middle + end], OVER_BOARD + 0.4, [a, a, b, b]);
       }
+    }
+  }
+  return part.build(gl);
+}
+
+/** O piso e o teto das salas de vidro: um vidro só, da grossura do vidro mais a da tábua, com os reflexos. */
+function buildDecks(gl: WebGLRenderingContext, decks: Deck[]): ColorMesh {
+  const part = new GlassPart();
+  const tall = GLASS_THICKNESS + BOARD_THICKNESS;
+  const white: Color = [255, 255, 255];
+  for (const { left, width, floor, at } of decks) {
+    const top = at === 'floor' ? floorY(floor) : floorY(floor - 1) + BOARD_THICKNESS;
+    for (let i = 1; i < GLASS.length; i++) {
+      const [[from, a], [to, b]] = [GLASS[i - 1]!, GLASS[i]!];
+      const [start, end] = [hex(a), hex(b)];
+      part.patch([left, left + width], [top + from * tall, top + to * tall], OVER_BOARD, [start, start, end, end]);
+    }
+    for (let x = left + 40; x + tall + 70 < left + width; x += MODULE_WIDTH * 0.8) {
+      for (const [from, wide, alpha] of [[0, 36, 0.34], [60, 9, 0.24]] as const) part.slash(x + from, wide, [top + 2, top + tall - 2], OVER_BOARD + 0.2, white, alpha);
     }
   }
   return part.build(gl);
@@ -207,13 +248,7 @@ function buildPane(gl: WebGLRenderingContext): ColorMesh {
 function buildShine(gl: WebGLRenderingContext): ColorMesh {
   const part = new GlassPart();
   const white: Color = [255, 255, 255];
-  for (const [from, width, alpha] of [[0, 36, 0.34], [60, 9, 0.24]] as const) {
-    for (const [y, slant] of [[2, GLASS_THICKNESS], [GLASS_THICKNESS - 2, 0]] as const) {
-      const left = from + slant;
-      part.row(y, [[left, 0], [left + 3, alpha], [left + width - 3, alpha * 0.6], [left + width, 0]], white, 0.5);
-    }
-    part.join(4);
-  }
+  for (const [from, wide, alpha] of [[0, 36, 0.34], [60, 9, 0.24]] as const) part.slash(from, wide, [2, GLASS_THICKNESS - 2], 0.5, white, alpha);
   return part.build(gl);
 }
 

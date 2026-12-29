@@ -1,8 +1,8 @@
 import type Phaser from 'phaser';
 import { CLOSET, hasCloset, type Modules } from '../sim/furniture';
-import { FLOORS } from '../sim/map';
+import { FLOORS, MODULE_WIDTH } from '../sim/map';
 import type { Elevator, Layout, Room } from '../sim/layout';
-import { GLASS, glassWalls, JOINT, JOINT_HALF, onRoof, wallJoints } from './glass';
+import { GLASS, glassDecks, glassWalls, JOINT, JOINT_HALF, onRoof, wallJoints } from './glass';
 import { gradientTexture } from './house';
 import {
   BACK_WALL, BOARD_THICKNESS, DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLAT_EYE_DISTANCE, FLAT_EYE_Y, FLOOR_HEIGHT, floorY,
@@ -10,6 +10,7 @@ import {
   innerHalf, MAP_HEIGHT, MAP_WIDTH, ROOM_INNER, SHAFT_WIDTH, SIDE_MARGIN, STRIP_HALF, TOP_MARGIN, VIEW_RESOLUTION, WALL_WIDTH,
 } from './rooms';
 import { CLOSET_BRANDS, type ClosetBrand, CLOSET_SHEET, closetBrands } from './closetBrand';
+import { isUnlit } from './roomLights';
 import { drawPrints, PIPE_SIDES, pipeSide, printOnPhoto } from './pipeBrand';
 import type { SaloonDoors } from './SaloonDoors';
 import type { Actor } from './Actor';
@@ -235,32 +236,62 @@ export class AquariumMap {
     // As emendas de cima e de baixo cobrem a tábua e avançam um pouco sobre o vidro.
     const over = JOINT_HALF - BOARD_THICKNESS / 2;
     const height = ROOM_INNER.height + (BOARD_THICKNESS + over) * 2;
-    const width = GLASS_THICKNESS;
-    paint('glass-wall', width, height, (context) => {
-      fade(context, [width, 0], GLASS);
-      context.fillRect(0, 0, width, height);
-      for (const [from, tall, alpha] of [[42, 36, 0.24], [96, 9, 0.16]] as const) {
-        context.fillStyle = `rgba(255, 255, 255, ${alpha})`;
-        context.beginPath();
-        context.moveTo(0, from + width);
-        context.lineTo(width, from);
-        context.lineTo(width, from + tall);
-        context.lineTo(0, from + tall + width);
-        context.fill();
-      }
-      for (const middle of [JOINT_HALF, height - JOINT_HALF]) {
-        context.save();
-        context.translate(0, middle - JOINT_HALF);
-        for (const [, to, light, dark] of JOINT) {
-          fade(context, [0, JOINT_HALF * 2], [[0, light], [1, dark]]);
-          context.fillRect(0, JOINT_HALF - to, width, to * 2);
+    // Ao lado de uma sala de vidro não há tábua, e o vidro toma o lugar dela.
+    const walls = glassWalls(layout);
+    const extra = (bare: boolean) => (bare ? BOARD_THICKNESS : 0);
+    const wallName = ([left, right]: [boolean, boolean]) => `glass-wall-${Number(left)}${Number(right)}`;
+    for (const bare of new Map(walls.map((wall) => [wallName(wall.bare), wall.bare])).values()) {
+      const width = GLASS_THICKNESS + extra(bare[0]) + extra(bare[1]);
+      paint(wallName(bare), width, height, (context) => {
+        fade(context, [width, 0], GLASS);
+        context.fillRect(0, 0, width, height);
+        for (const [from, tall, alpha] of [[42, 36, 0.24], [96, 9, 0.16]] as const) {
+          context.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+          context.beginPath();
+          context.moveTo(0, from + width);
+          context.lineTo(width, from);
+          context.lineTo(width, from + tall);
+          context.lineTo(0, from + tall + width);
+          context.fill();
         }
-        context.restore();
-      }
-    });
+        for (const middle of [JOINT_HALF, height - JOINT_HALF]) {
+          context.save();
+          context.translate(0, middle - JOINT_HALF);
+          for (const [, to, light, dark] of JOINT) {
+            fade(context, [0, JOINT_HALF * 2], [[0, light], [1, dark]]);
+            context.fillRect(0, JOINT_HALF - to, width, to * 2);
+          }
+          context.restore();
+        }
+      });
+    }
     // Na frente até do elevador (22): metade do vidro fica na casa dele.
-    for (const { x, floor } of glassWalls(layout)) {
-      place('glass-wall', x, floorY(floor) + BOARD_THICKNESS + over - height, width, height, 23);
+    for (const { x, floor, bare } of walls) {
+      const [left, right] = [extra(bare[0]), extra(bare[1])];
+      place(wallName(bare), x + (right - left) / 2, floorY(floor) + BOARD_THICKNESS + over - height, GLASS_THICKNESS + left + right, height, 23);
+    }
+    // O piso e o teto das salas de vidro, na frente das tábuas que estão nas fotos
+    const tall = GLASS_THICKNESS + BOARD_THICKNESS;
+    for (const { left, width, floor, at } of glassDecks(layout)) {
+      const key = `glass-deck-${width}`;
+      if (!scene.textures.exists(key)) {
+        paint(key, width, tall, (context) => {
+          fade(context, [0, tall], GLASS);
+          context.fillRect(0, 0, width, tall);
+          for (let x = 40; x + tall + 70 < width; x += MODULE_WIDTH * 0.8) {
+            for (const [from, wide, alpha] of [[0, 36, 0.26], [60, 9, 0.18]] as const) {
+              context.fillStyle = `rgba(255, 255, 255, ${alpha})`;
+              context.beginPath();
+              context.moveTo(x + from + tall, 0);
+              context.lineTo(x + from + tall + wide, 0);
+              context.lineTo(x + from + wide, tall);
+              context.lineTo(x + from, tall);
+              context.fill();
+            }
+          }
+        });
+      }
+      place(key, left + width / 2, at === 'floor' ? floorY(floor) : floorY(floor - 1) + BOARD_THICKNESS, width, tall, 0.65);
     }
     // Entre a última sala e a moldura, o vidro deitado continua, fora da foto da sala.
     paint('glass-end', SIDE_MARGIN, GLASS_THICKNESS, (context) => {
@@ -340,7 +371,7 @@ export class AquariumMap {
   private addUnlit(): void {
     const { scene, layout } = this;
     for (const room of layout.rooms) {
-      if (!room.locked || scene.textures.exists(photoName(room))) continue;
+      if (!isUnlit(room) || scene.textures.exists(photoName(room))) continue;
       const { canvas: photo } = scene.textures.get(closedName(room)) as Phaser.Textures.CanvasTexture;
       const texture = scene.textures.createCanvas(photoName(room), photo.width, photo.height);
       if (!texture) throw new Error('Não foi possível criar a foto da sala trancada');
@@ -521,8 +552,8 @@ const flatName = ({ activity, modules }: Pick<Room, 'activity' | 'modules'>) => 
 const leafName = (brand: ClosetBrand) => `closet-leaf-${brand}`;
 /** A mesma foto, já com a porta do closet fechada. */
 const closedName = (room: Room) => (hasCloset(room.activity) ? `${flatName(room)}-${closetBrands(room).join('-')}` : flatName(room));
-/** A foto que vai para a tela: apagada, se a sala estiver trancada. */
-const photoName = (room: Room) => (room.locked ? `${closedName(room)}-unlit` : closedName(room));
+/** A foto que vai para a tela: apagada, se for o caso. */
+const photoName = (room: Room) => (isUnlit(room) ? `${closedName(room)}-unlit` : closedName(room));
 /** Quanto da luz sobra em uma sala trancada. No 3D, varia com a profundidade (Scenery3D). */
 const UNLIT = '#3f4458';
 

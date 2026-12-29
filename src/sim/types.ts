@@ -6,9 +6,10 @@ import type { Build, Gender, Outfit } from './wardrobe.ts';
 export type Personality = 'glutton' | 'lazy' | 'social' | 'grumpy';
 /**
  * O que se faz em uma sala, e também o tipo dela. `idle`: a sala vazia, onde se fica à toa. `generate`: correr
- * nas rodas de hamster, para gerar energia elétrica. Não confundir com `Needs.energy`, o descanso do Red.
+ * nas rodas de hamster, para gerar energia elétrica. `glass`: sala vazia só de vidro; é só tipo de sala, e quem
+ * está nela fica à toa (`idle`). Não confundir com `Needs.energy`, o descanso do Red.
  */
-export type Activity = 'eat' | 'sleep' | 'party' | 'idle' | 'generate';
+export type Activity = 'eat' | 'sleep' | 'party' | 'idle' | 'generate' | 'glass';
 
 /** Satisfação de 0 a 100: 100 = ótimo, 0 = situação crítica. */
 export interface Needs {

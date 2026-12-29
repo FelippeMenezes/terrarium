@@ -1,4 +1,5 @@
 import type { Layout } from '../sim/layout';
+import { WALL_WIDTH, WORLD_WIDTH } from '../sim/map';
 
 // O vidro que separa os ambientes e as emendas dele: medidas e lugares, iguais nos dois modos de desenho.
 
@@ -26,11 +27,25 @@ export function wallJoints({ doors }: Layout): Joint[] {
     .map(({ room, floor }) => ({ x: room.left + room.width, floor }));
 }
 
+/** `bare`: de que lados da parede, esquerda e direita, há uma sala de vidro. Ali não há tábua, e o vidro ocupa o lugar dela. */
+export interface GlassWall extends Joint { bare: [left: boolean, right: boolean] }
+
 /** Vidro em pé nas paredes, com o meio na divisa das casas. Entre duas salas, é um só para as duas. */
-export function glassWalls({ doors }: Layout): Joint[] {
-  return doors.filter(({ side, leadsTo }) => side === 1 || leadsTo !== 'room')
-    .map(({ room, side, floor }) => ({ x: room.left + side * room.width, floor }));
+export function glassWalls(layout: Layout): GlassWall[] {
+  const isGlass = (x: number, floor: number) => x > 0 && x < WORLD_WIDTH && layout.roomAt(x, floor)?.activity === 'glass';
+  return layout.doors.filter(({ side, leadsTo }) => side === 1 || leadsTo !== 'room').map(({ room, side, floor }) => {
+    const x = room.left + side * room.width;
+    return { x, floor, bare: [isGlass(x - 1, floor), isGlass(x + 1, floor)] };
+  });
 }
+
+/** Trecho de vidro deitado que ocupa também o lugar da tábua. */
+export interface Deck { left: number; width: number; floor: number; at: 'floor' | 'ceiling' }
+
+/** O piso e o teto de cada sala de vidro, de uma parede à outra. */
+export const glassDecks = ({ rooms }: Layout): Deck[] => rooms.filter(({ activity }) => activity === 'glass')
+  .flatMap(({ left, width, floor }) => (['floor', 'ceiling'] as const)
+    .map((at) => ({ left: left + WALL_WIDTH, width: width - WALL_WIDTH * 2, floor, at })));
 
 /**
  * As do vidro em cima do aquário, iguais às do primeiro andar. O andar -1 não existe: é o que ficaria acima, e só a

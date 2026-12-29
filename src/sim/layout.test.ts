@@ -36,6 +36,15 @@ describe('Layout: salas', () => {
   });
 });
 
+describe('Layout: módulos separados', () => {
+  it('um módulo `apart` começa outra sala, com porta entre as duas', () => {
+    const plan = readPlan(['vvv']).map((piece) => ({ ...piece, apart: piece.cell === 3 }));
+    const layout = new Layout(plan);
+    expect(layout.rooms.map(({ modules }) => modules)).toEqual([1, 2]);
+    expect(layout.doors.filter(({ leadsTo }) => leadsTo === 'room').every(({ locked }) => !locked)).toBe(true);
+  });
+});
+
 describe('Layout: portas', () => {
   it('cada sala tem uma porta de cada lado, trancada quando não há vizinho', () => {
     const { doors } = layoutOf('ss|pe');
