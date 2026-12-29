@@ -2,8 +2,9 @@ import type { Layout } from '../sim/layout';
 import { FLOORS, MODULE_WIDTH } from '../sim/map';
 import { createRandom } from '../sim/random';
 import { type Color, ColorMesh, hex, type Placement } from './ColorMesh';
+import { GLASS_HEIGHT, glassJoints, JOINT, type Joint, JOINT_HALF, LIP } from './glass';
 import type { View } from './gl';
-import { FLOOR_HEIGHT, FLOOR_LIP, floorY, GRAVEL_HEIGHT, MAP_HEIGHT, MAP_WIDTH, SLAB_HEIGHT } from './rooms';
+import { FLOOR_HEIGHT, FLOOR_LIP, floorY, GRAVEL_HEIGHT, MAP_HEIGHT, MAP_WIDTH } from './rooms';
 
 // O aquário em si: a moldura de metal, o cascalho do fundo e o vidro entre os andares.
 
@@ -25,21 +26,10 @@ const PEBBLES = ['#8f857e', '#b3a78f', '#7d726c', '#c4c0b8', '#5fa0a8', '#5fa0a8
 /** Distância média entre as pedrinhas: cascalho de 1,5 a 2 cm. Menor que isso, pesa demais. */
 const PEBBLE = 12;
 
-/** Filete de madeira acima e abaixo do vidro: o piso de uma sala e o teto da outra. */
-const LIP = 3;
-const GLASS_HEIGHT = SLAB_HEIGHT - LIP * 2;
 /** Cores do vidro, de cima para baixo: bordas claras e miolo mais escuro. */
 const GLASS: [at: number, color: string][] = [
   [0, '#e9fffb'], [0.06, '#a5dcd8'], [0.13, '#5fa9ab'], [0.5, '#3d7f86'], [0.85, '#5a9fa3'],
   [0.94, '#93cfcc'], [1, '#2c5a61'],
-];
-
-/** Emenda das placas, no meio de cada elevador: trechos a partir do centro, com a cor em cima e embaixo. */
-const JOINT: [from: number, to: number, top: string, bottom: string][] = [
-  [7, 9, '#f4fffd', '#a5dcd8'], // quina polida do vidro
-  [5.5, 7, '#1f474d', '#1f474d'], // vão entre o vidro e o metal
-  [1, 5.5, '#d3dade', '#7b878d'], // perfil de metal
-  [0, 1, '#23292d', '#23292d'], // risco no meio
 ];
 
 export class Tank3D {
@@ -48,6 +38,7 @@ export class Tank3D {
   private readonly glass: ColorMesh;
   private readonly joint: ColorMesh;
   private readonly shine: ColorMesh;
+  private readonly joints: Joint[];
 
   constructor(private readonly gl: WebGLRenderingContext, private readonly layout: Layout) {
     this.frame = buildFrame(gl);
@@ -55,6 +46,7 @@ export class Tank3D {
     this.glass = buildGlass(gl);
     this.joint = buildJoint(gl);
     this.shine = buildShine(gl);
+    this.joints = glassJoints(layout);
   }
 
   drawFrame(view: View): void {
@@ -66,7 +58,7 @@ export class Tank3D {
     if (view.y + view.height / 2 > MAP_HEIGHT - 40) this.gravel.draw(view);
   }
 
-  /** Placas de vidro entre os andares, com a emenda em cada elevador e os reflexos nas salas. */
+  /** Placas de vidro entre os andares, com as emendas e os reflexos nas salas. */
   drawGlass(view: View): void {
     const { gl, layout } = this;
     const first = Math.max(0, Math.floor((view.y - view.height / 2) / FLOOR_HEIGHT) - 1);
@@ -77,7 +69,8 @@ export class Tank3D {
 
     const plates: Placement[] = [];
     for (let floor = first; floor <= last; floor++) plates.push(at(0, floor));
-    const joints = layout.elevators.filter(({ x, floor }) => seen(x - 9, floor, 18)).map(({ x, floor }) => at(x, floor));
+    const joints = this.joints.filter(({ x, floor }) => seen(x - JOINT_HALF, floor, JOINT_HALF * 2))
+      .map(({ x, floor }) => at(x, floor));
     const shines: Placement[] = [];
     for (const { left, width, modules, floor } of layout.rooms) {
       if (!seen(left, floor, width)) continue;

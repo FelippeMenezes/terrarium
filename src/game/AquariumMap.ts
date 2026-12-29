@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import { CLOSET, hasCloset, type Modules } from '../sim/furniture';
 import type { Elevator, Layout, Room } from '../sim/layout';
+import { GLASS_HEIGHT, JOINT, JOINT_HALF, LIP, wallJoints } from './glass';
 import { gradientTexture } from './house';
 import {
   BACK_WALL, DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLAT_EYE_DISTANCE, FLAT_EYE_Y, FLOOR_HEIGHT, floorY, GRAVEL_HEIGHT,
@@ -50,6 +51,7 @@ export class AquariumMap {
   private readonly gaps: Gap[] = [];
   private readonly pipeDoors: PipeDoor[] = [];
   private readonly slabs: Piece[] = [];
+  private readonly joints: Piece[] = [];
   private readonly saloons: Saloon[] = [];
 
   constructor(
@@ -73,7 +75,7 @@ export class AquariumMap {
     const { centerX: x, centerY: y, width: w, height: h } = visible;
     this.view = { x, y, width: w, height: h, distance };
 
-    for (const pieces of [this.shafts, this.rooms]) {
+    for (const pieces of [this.shafts, this.rooms, this.joints]) {
       for (const piece of pieces) piece.image.setVisible(this.isVisible(piece, visible));
     }
   }
@@ -155,10 +157,35 @@ export class AquariumMap {
         this.pipeDoors.push({ image, elevator, side });
       }
     }
+    this.addJoints();
     const parts = 3;
     for (let i = 0; i < parts; i++) {
       scene.add.image((i * MAP_WIDTH) / parts, MAP_HEIGHT, 'gravel').setOrigin(0).setDepth(1)
         .setDisplaySize(MAP_WIDTH / parts + OVERLAP, GRAVEL_HEIGHT);
+    }
+  }
+
+  /** Emendas do vidro nas paredes entre salas. As dos elevadores já estão na foto deles. */
+  private addJoints(): void {
+    const { scene } = this;
+    const scale = 4;
+    const texture = scene.textures.createCanvas('glass-joint', JOINT_HALF * 2 * scale, GLASS_HEIGHT * scale);
+    if (!texture) throw new Error('Não foi possível criar a textura da emenda');
+    const { context, width, height } = texture;
+    // De fora para dentro: cada trecho cobre o meio do anterior.
+    for (const [, to, top, bottom] of JOINT) {
+      const fade = context.createLinearGradient(0, 0, 0, height);
+      fade.addColorStop(0, top);
+      fade.addColorStop(1, bottom);
+      context.fillStyle = fade;
+      context.fillRect(width / 2 - to * scale, 0, to * 2 * scale, height);
+    }
+    texture.refresh();
+    for (const { x, floor } of wallJoints(this.layout)) {
+      const [left, top] = [x - JOINT_HALF, floorY(floor) + LIP];
+      const image = scene.add.image(left, top, 'glass-joint').setOrigin(0).setDepth(0.6)
+        .setDisplaySize(JOINT_HALF * 2, GLASS_HEIGHT).setVisible(false);
+      this.joints.push({ image, left, top, width: JOINT_HALF * 2 });
     }
   }
 
