@@ -59,6 +59,21 @@ export const CLOSET = {
 };
 export const hasCloset = (activity: Activity) => activity === 'sleep';
 
+/**
+ * Canos de ar do quarto: canudos dobráveis, no tamanho real. O principal segue a quina entre o teto e
+ * a parede do fundo, de uma parede lateral à outra; do meio dele sai outro, que termina aberto no meio
+ * do teto. Em cima de cada beliche, o principal tem um furo, por onde sai o ar.
+ */
+export const AIR = {
+  /** Raio dos canudos, de bubble tea (12 mm de grossura), e dos furos, onde caberia um de milk-shake (8 mm). */
+  main: 0.6 * CM,
+  hole: 0.4 * CM,
+  /** Do meio do canudo principal até o teto e até a parede. */
+  inset: 9,
+  /** Profundidade da saída do meio do teto. */
+  middle: BACK_WALL / 2,
+};
+
 /** Para que lado do beliche fica a escada: 1 = direita, -1 = esquerda. `x`: a partir do meio da sala. */
 export const ladderSide = (x: number): 1 | -1 => (x < 0 ? 1 : -1);
 
