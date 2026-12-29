@@ -40,6 +40,11 @@ fieldset { margin: 0 0 8px; padding: 0; border: 0; }
 }
 .secondary { width: 100%; margin-top: 6px; }
 #game canvas { position: relative; display: block; cursor: grab; }
+/* A sala em que o Red carregado vai cair. */
+.drop-target {
+  position: absolute; top: 0; left: 0; pointer-events: none;
+  border: 3px solid #ff2a2a; border-radius: 4px; background: rgba(255, 42, 42, .1);
+}
 #game .scenery { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 :focus-visible { outline: 2px solid #ffe27a; outline-offset: 2px; }
 .need { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }

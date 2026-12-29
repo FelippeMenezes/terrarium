@@ -13,7 +13,7 @@ export const SHEET_COLUMNS = 6;
 export const TILT = 0.13;
 
 export type Clip = 'walk' | 'ride' | 'eat' | 'dance' | 'sleep' | 'away' | 'toward' | 'lie' | 'climb' | 'lieSide' | 'sleepSide'
-  | 'run' | 'runAway' | 'runToward';
+  | 'run' | 'runAway' | 'runToward' | 'dangle';
 const LENGTHS: Record<Clip, number> = {
   walk: 14,
   /** Parado. Os instantes de cada foto estão em RIDE_TIMES. */
@@ -36,6 +36,8 @@ const LENGTHS: Record<Clip, number> = {
   run: 10,
   runAway: 6,
   runToward: 6,
+  /** Pendurado pelo cursor. Uma foto só: o balanço é a imagem inteira que gira. */
+  dangle: 1,
 };
 
 /** Primeiro quadro e quantidade de quadros de cada animação, em sequência na folha. */
@@ -136,3 +138,5 @@ export const ORIGIN_Y = GROUND / FRAME_HEIGHT;
 export const RED_COLOR = '#ff2a2a';
 /** Contorno do Red selecionado, nos dois modos de desenho. */
 export const SELECTION_COLOR = RED_COLOR;
+/** Opacidade da imagem que o cursor carrega: sobre uma sala aberta, e onde não se pode soltar. */
+export const CARRIED_ALPHA = { welcome: 0.88, refused: 0.4 };

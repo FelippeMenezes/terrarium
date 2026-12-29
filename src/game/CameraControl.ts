@@ -11,12 +11,17 @@ const DISTANCE = 1.4;
 const START_FLOORS = 2.82;
 /** Movimento, em pixels, a partir do qual um clique vira arraste. */
 const DRAG_THRESHOLD = 6;
+/** Faixa junto às bordas que empurra a câmera, em pixels, e a velocidade na beirada, em pixels por milissegundo. */
+const EDGE = 70;
+const EDGE_SPEED = 0.9;
 
 const clamp = Phaser.Math.Clamp;
 
 /** Câmera do mapa: arrastar, roda do mouse, seguir um Red e botões do painel. */
 export class CameraControl {
   followedId: number | null = null;
+  /** O cursor segura um Red: arrastar não move o mapa, a não ser perto das bordas da tela. */
+  holding = false;
   /** O último toque foi um arraste, e não um clique. */
   dragged = false;
 
@@ -40,6 +45,7 @@ export class CameraControl {
       if (!pointer.isDown) return;
       if (!this.dragged && pointer.getDistance() < DRAG_THRESHOLD) return;
       this.dragged = true;
+      if (this.holding) return;
       this.followedId = null;
       this.center.x -= (pointer.x - pointer.prevPosition.x) / this.zoom;
       this.center.y -= (pointer.y - pointer.prevPosition.y) / this.zoom;
@@ -47,6 +53,26 @@ export class CameraControl {
     input.on('wheel', (pointer: Phaser.Input.Pointer, _over: unknown, _dx: number, dy: number) => {
       this.zoomBy(Math.exp(-dy * 0.0014), { x: pointer.x, y: pointer.y });
     });
+  }
+
+  /** Com um Red no cursor, encostar na borda da tela leva a câmera para lá: é como se chega a outro andar. */
+  pushFrom({ x, y }: { x: number; y: number }, delta: number): void {
+    const { camera, center, zoom } = this;
+    const push = (at: number, size: number) => clamp((EDGE - at) / EDGE, 0, 1) - clamp((at - size + EDGE) / EDGE, 0, 1);
+    center.x -= (push(x, camera.width) * EDGE_SPEED * delta) / zoom;
+    center.y -= (push(y, camera.height) * EDGE_SPEED * delta) / zoom;
+  }
+
+  /** Ponto do mapa, junto ao vidro, sob um ponto da tela. */
+  mapPoint({ x, y }: { x: number; y: number }): { x: number; y: number } {
+    const { camera, center, zoom } = this;
+    return { x: center.x + (x - camera.width / 2) / zoom, y: center.y + (y - camera.height / 2) / zoom };
+  }
+
+  /** O contrário de `mapPoint`. */
+  screenPoint({ x, y }: { x: number; y: number }): { x: number; y: number } {
+    const { camera, center, zoom } = this;
+    return { x: camera.width / 2 + (x - center.x) * zoom, y: camera.height / 2 + (y - center.y) * zoom };
   }
 
   update(delta: number, followed: { x: number; y: number } | undefined): void {

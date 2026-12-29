@@ -5,11 +5,12 @@ import { STEP_SECONDS } from '../sim/World';
 import { Actor } from './Actor';
 import { AquariumMap } from './AquariumMap';
 import { CameraControl } from './CameraControl';
+import { Carry } from './Carry';
 import { CHARACTER_SCALE } from './characters';
 import { Doors } from './Doors';
 import { type Project, ResidentMotion } from './ResidentMotion';
 import { ResidentSprites } from './ResidentSprites';
-import { floorY } from './rooms';
+import { FLOOR_HEIGHT, floorY } from './rooms';
 import { SaloonDoors } from './SaloonDoors';
 import { isAsleep } from './snore';
 
@@ -30,6 +31,11 @@ export class AquariumScene extends Phaser.Scene {
   private map!: AquariumMap;
   private control!: CameraControl;
   private accumulator = 0;
+  /** Red sob o cursor quando o botão desceu: pode virar um clique ou um arraste. */
+  private pressed: Resident | null = null;
+  private carry: Carry | null = null;
+  /** Moldura da sala em que o Red vai cair. É um elemento da página: serve nos dois modos, sem desenho novo. */
+  private readonly target = document.createElement('div');
 
   constructor() {
     super('aquarium');
@@ -43,12 +49,64 @@ export class AquariumScene extends Phaser.Scene {
     // No 3D, este canvas só recebe o mouse. Transparente, o navegador nem precisa compô-lo.
     else this.game.canvas.style.opacity = '0';
     session.renderer = canvasMode ? 'Canvas' : 'WebGL';
-    // Ao soltar, e só se não foi um arraste do mapa.
-    this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
-      const target = this.control.dragged ? null : this.residentAt(pointer);
-      if (target) session.selectedId = target.id;
-    });
+    this.listen();
     this.measureFrameCost();
+  }
+
+  private listen(): void {
+    const { input, control } = this;
+    this.target.className = 'drop-target';
+    this.game.canvas.after(this.target);
+    input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      this.pressed = pointer.leftButtonDown() ? this.residentAt(pointer) : null;
+      control.holding = this.pressed !== null;
+    });
+    input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+      const { carry } = this;
+      if (carry) {
+        const { x, y } = control.mapPoint(pointer);
+        world.send(carry.resident.id, x, Math.floor(y / FLOOR_HEIGHT));
+      } else {
+        // Só se não foi um arraste do mapa.
+        const target = control.dragged ? null : this.residentAt(pointer);
+        if (target) session.selectedId = target.id;
+      }
+      this.letGo();
+    });
+    // Soltar no painel, fora da janela, ou apertar Esc: desiste, e nada muda.
+    input.on('pointerupoutside', () => this.letGo());
+    this.game.events.on(Phaser.Core.Events.BLUR, () => this.letGo());
+    window.addEventListener('keydown', ({ key }) => { if (key === 'Escape') this.letGo(); });
+  }
+
+  /** `control.holding` só muda no próximo clique: depois do Esc, o mapa não sai andando com o botão ainda apertado. */
+  private letGo(): void {
+    this.pressed = null;
+    this.carry = null;
+    this.target.hidden = true;
+  }
+
+  /** O cursor puxou um Red além de um clique: carrega a imagem dele, e destaca a sala que está embaixo. */
+  private updateCarry(delta: number): void {
+    const { control, pressed, target } = this;
+    const pointer = this.input.activePointer;
+    if (pressed && !this.carry && control.dragged) {
+      this.carry = new Carry(pressed);
+      session.selectedId = pressed.id;
+      control.followedId = null;
+    }
+    const { carry } = this;
+    if (!carry) return;
+    const { x, y } = control.mapPoint(pointer);
+    const room = world.openRoomAt(carry.resident.id, x, Math.floor(y / FLOOR_HEIGHT));
+    carry.welcome = room !== null;
+    carry.update(delta, x, y, pointer.x, control.zoom);
+    target.hidden = !room;
+    if (!room) return;
+    const corner = control.screenPoint({ x: room.left, y: room.floor * FLOOR_HEIGHT });
+    target.style.transform = `translate(${corner.x}px, ${corner.y}px)`;
+    target.style.width = `${room.width * control.zoom}px`;
+    target.style.height = `${(floorY(room.floor) - room.floor * FLOOR_HEIGHT) * control.zoom}px`;
   }
 
   override update(_time: number, delta: number): void {
@@ -62,10 +120,13 @@ export class AquariumScene extends Phaser.Scene {
     const progress = this.accumulator / STEP_MS;
     const followed = this.control.followedId;
     const target = followed === null ? undefined : world.find(followed);
+    if (this.carry) this.control.pushFrom(this.input.activePointer, delta);
     this.control.update(delta, target && {
       x: lerp(target.previousX, target.x, progress),
       y: floorY(lerp(target.previousFloor, target.floor, progress)) - 50,
     });
+    // Depois da câmera, para a imagem não ficar um quadro atrás do cursor.
+    this.updateCarry(delta);
     const visible = this.control.visibleArea();
     this.map.update(visible, this.control.distance);
     for (const resident of world.residents) {
@@ -77,11 +138,14 @@ export class AquariumScene extends Phaser.Scene {
     this.saloon.update(delta, this.motions.values());
     for (const motion of this.motions.values()) if (this.saloon.hides(motion)) motion.visible = false;
     this.map.drawOpenings(visible);
-    if (this.sprites) this.sprites.draw(this.motions.values(), session.selectedId);
-    else this.map.drawScene(this.updateActors(delta));
+    if (this.sprites) {
+      this.sprites.draw(this.motions.values(), session.selectedId);
+      this.sprites.drawCarried(this.carry);
+    } else this.map.drawScene(this.updateActors(delta), this.carry);
 
     const hovered = !this.input.activePointer.isDown && this.residentAt(this.input.activePointer);
-    this.game.canvas.style.cursor = hovered ? 'pointer' : '';
+    const holding = this.carry && (this.carry.welcome ? 'grabbing' : 'not-allowed');
+    this.game.canvas.style.cursor = holding ?? (hovered ? 'pointer' : '');
     session.fps = this.game.loop.actualFps;
   }
 

@@ -13,6 +13,7 @@ import { CLOSET_BRANDS, type ClosetBrand, CLOSET_SHEET, closetBrands } from './c
 import { drawPrints, PIPE_SIDES, pipeSide, printOnPhoto } from './pipeBrand';
 import type { SaloonDoors } from './SaloonDoors';
 import type { Actor } from './Actor';
+import type { Carry } from './Carry';
 import type { Doors } from './Doors';
 import type { Place } from './ResidentMotion';
 import type { View } from './gl';
@@ -90,9 +91,9 @@ export class AquariumMap {
   }
 
   /** Só com placa de vídeo. */
-  drawScene(actors: Actor[]): void {
+  drawScene(actors: Actor[], carry: Carry | null): void {
     const { width, height } = this.scene.scale;
-    this.scenery?.draw(this.view, width, height, this.scene.game.loop.actualFps, actors);
+    this.scenery?.draw(this.view, width, height, this.scene.game.loop.actualFps, actors, carry);
   }
 
   /**
