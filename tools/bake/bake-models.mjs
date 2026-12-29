@@ -7,7 +7,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { GARMENTS } from '../../src/game/garments.ts';
 import { MATERIALS as M, POSITION_SCALE, VERTEX_BYTES } from '../../src/game/modelFormat.ts';
-import { FACES, FIGURES, HAIRS, HEAD_SCALE, SPINE, unit } from '../../src/game/poses.ts';
+import { CAP_LINE, FACES, FIGURES, HAIRS, HEAD_SCALE, SPINE, unit } from '../../src/game/poses.ts';
 import { ARM_REST, boneIndex, restJoints } from '../../src/game/skeleton.ts';
 import { CUFF, HEMS, LIMB, LOOSE_MAX, REGIONS, skinPoint } from '../../src/game/skinLayout.ts';
 import { CLOTHES_IDS, GENDERS, WARDROBE } from '../../src/sim/wardrobe.ts';
@@ -465,6 +465,19 @@ function hairShape(name) {
   };
 }
 
+/** Touca de dormir: justa na cabeça, com a beirada enrolada e a ponta caída para o lado. */
+function capShape(p) {
+  const over = (p[1] - CAP_LINE.height - CAP_LINE.slope * p[2]) / Math.hypot(1, CAP_LINE.slope);
+  const dome = ball(p, [0, 2, -0.7], [11, 11.4, 11]);
+  let d = dome;
+  [[[0, 11, -1.5], [2.2, 14.4, -2.6], 4.6, 3], [[2.2, 14.4, -2.6], [6.2, 16, -3.4], 3, 1.9], [[6.2, 16, -3.4], [10, 13.4, -3.6], 1.9, 1.2]]
+    .forEach(([from, to, ra, rb]) => { d = blend(d, stick(p, from, to, ra, rb), 2); });
+  d = blend(Math.max(d, -over), Math.hypot(Math.max(Math.abs(over) - 0.6, 0), dome) - 1.15, 0.3);
+  // Oca por dentro, onde fica a cabeça
+  return Math.max(d, -ball(p, [0, 1.8, -0.6], [9.6, 9.6, 9.6]));
+}
+const pompom = (p) => ball(p, [10.6, 12.2, -3.6], [2.3, 2.3, 2.3]) + 0.22 * Math.sin(p[0] * 3) * Math.sin(p[1] * 3) * Math.sin(p[2] * 3);
+
 const scaled = (mesh) => dressed(mesh, {}, (p) => p.map((v) => v * HEAD_SCALE));
 
 // ---------- Hambúrguer ----------
@@ -505,6 +518,11 @@ function residents() {
     const meshes = sculpt(hairShape(name), { min: [-16, name === 'long' ? -24 : -12, -16], max: [16, 19, 15], cell: 0.42 }, both(name === 'curly' ? 1700 : 1400));
     push(`hair-${name}`, (level) => [dressed(scaled(meshes[level]), solid('head', M.HAIR))]);
   }
+  const capBox = { min: [-14, -4, -14], max: [14, 20, 14], cell: 0.42 };
+  const [cap, tip] = [sculpt(capShape, capBox, both(700)), sculpt(pompom, capBox, both(120))];
+  push('cap', (level) => [
+    dressed(scaled(cap[level]), solid('head', M.CLOTH)), dressed(scaled(tip[level]), solid('head', M.SOLE)),
+  ]);
   push('food', burger);
   return parts;
 }

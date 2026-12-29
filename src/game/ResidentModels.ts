@@ -7,7 +7,7 @@ import {
 } from './gl';
 import { GARMENTS, underwear, WAISTBAND } from './garments';
 import { MATERIALS as M, POSITION_SCALE, VERTEX_BYTES } from './modelFormat';
-import { figureOf, HEAD_SCALE } from './poses';
+import { CAP_LINE, figureOf, HEAD_SCALE } from './poses';
 import { PIPE_RADIUS } from './rooms';
 import { boneIndex, BONES, bonesOf, faceOf, type Bone } from './skeleton';
 import { CHARTS, CUFF, LIMB, LOOSE_MAX, REGIONS } from './skinLayout';
@@ -28,6 +28,7 @@ const VERTEX = `
   uniform float uInflate;   // engorda, para o contorno
   uniform vec4 uTop;        // camisa: folga, fim da manga e barra; 0 = sem camisa
   uniform vec2 uBottom;     // calça: folga e fim da perna
+  uniform float uCap;       // 1 = de touca
   varying vec3 vLocal;
   varying vec3 vNormal;
   varying vec3 vSurface;    // luz nas dobras, material, x no mapa
@@ -67,6 +68,14 @@ const VERTEX = `
     vLocal = aPoint / ${POSITION_SCALE}.;
     vSkin = aSkin;
     float weight = aSurface.x / 255.;
+    if (uCap > .5 && abs(aSurface.z - ${M.HAIR}.) < .5) {
+      // A touca amassa o cabelo: qualquer penteado, até o coque, cabe embaixo dela.
+      vec3 q = vLocal / ${float(HEAD_SCALE)} - vec3(0., 2., -.7);
+      float over = q.y + 2. - ${float(CAP_LINE.height)} - ${float(CAP_LINE.slope)} * (q.z - .7);
+      float size = length(q);
+      q *= mix(1., min(1., 9.9 / size), smoothstep(-4.5, -.5, over));
+      vLocal = (q + vec3(0., 2., -.7)) * ${float(HEAD_SCALE)};
+    }
     vec4 rest = vec4(vLocal + aNormal * cloth(), 1.), normal = vec4(aNormal, 0.);
     vec3 p = mix(follow(aBones.y, rest), follow(aBones.x, rest), weight);
     vNormal = turn(mix(follow(aBones.y, normal), follow(aBones.x, normal), weight));
@@ -284,7 +293,7 @@ export class ResidentModels {
 
   /** Espera tudo o que é preciso para desenhar alguém com esta roupa. */
   async ready({ top, bottom, shoes }: Outfit): Promise<void> {
-    await Promise.all(['residents', `skins/${top.item}`, `skins/${bottom.item}`, `shoes/${shoes.item}`].map((name) => this.load(name)));
+    await Promise.all(['residents', `skins/${top.item}`, `skins/${bottom.item}`, ...(shoes ? [`shoes/${shoes.item}`] : [])].map((name) => this.load(name)));
   }
 
   /** Prepara a placa para uma sequência de `draw`. Falso enquanto os modelos não chegam. */
@@ -321,21 +330,28 @@ export class ResidentModels {
     if (isShown(pose, 'food')) this.drawPart(residents, `food${level}`);
     this.drawPart(residents, `hair-${look.hairStyle}${level}`);
 
-    const shoes = this.shoes.get(look.outfit.shoes.item);
-    if (shoes) this.drawPart(shoes, `${figure}${level}`);
-    else {
-      this.want(`shoes/${look.outfit.shoes.item}`);
+    const { cap, shoes } = look.outfit;
+    if (cap) {
+      gl.uniform3f(uniforms.uCloth!, ...rgb(cap));
+      this.drawPart(residents, `cap${level}`);
+    }
+    const pair = shoes && this.shoes.get(shoes.item);
+    if (shoes && pair) {
+      gl.uniform3f(uniforms.uCloth!, ...rgb(shoes.color));
+      this.drawPart(pair, `${figure}${level}`);
+    } else {
+      if (shoes) this.want(`shoes/${shoes.item}`);
       this.drawPart(residents, `feet-${figure}${level}`);
     }
   }
 
   private dress({ pose, light }: Posed, look: Look): void {
     const { gl, program: { uniforms } } = this;
-    const { top, bottom, shoes } = look.outfit;
+    const { top, bottom, cap } = look.outfit;
     const [shirt, trousers] = [GARMENTS[top.item], GARMENTS[bottom.item]];
     gl.uniform3f(uniforms.uSkin!, ...rgb(look.skin));
     gl.uniform3f(uniforms.uHair!, ...rgb(look.hair));
-    gl.uniform3f(uniforms.uCloth!, ...rgb(shoes.color));
+    gl.uniform1f(uniforms.uCap!, cap ? 1 : 0);
     gl.uniform1f(uniforms.uFemale!, look.gender === 'female' ? 1 : 0);
     gl.uniform1fv(uniforms.uFace!, faceOf(pose));
     gl.uniform3fv(uniforms.uLight!, light);

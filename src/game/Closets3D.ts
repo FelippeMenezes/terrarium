@@ -153,7 +153,8 @@ export class Closets3D {
    */
   private addLeaf(side: -1 | 1): void {
     const [length, bottom, top] = [CLOSET.halfWidth - 0.3, 1, CLOSET.height - 0.5];
-    const front = -PHONE_BOX.height / 8;
+    // Bem achatada: uns 3 mm no total, um oitavo da altura da caixa das camas.
+    const front = -PHONE_BOX.height / 16;
     const back = -front;
     // Longe da emenda com a caixa vizinha, senão a cor dela vaza para esta quando vista de longe.
     const [start, end] = [0.02, 0.98];

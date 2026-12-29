@@ -6,7 +6,7 @@ import {
 import { HAIRS, session, SKINS, world } from '../session';
 import type { HairStyle, Personality, Resident } from '../sim/types';
 import {
-  type Build, type ClothesId, clothesFor, type Gender, type Outfit, type Slot, SLOTS, WARDROBE, type Worn,
+  type Build, type ClothesId, clothesFor, type DayOutfit, type Gender, type Slot, SLOTS, WARDROBE, type Worn,
 } from '../sim/wardrobe';
 
 /**
@@ -70,10 +70,11 @@ function ResidentPanel({ resident }: { resident: Resident | undefined }) {
     return <section><h2>Red</h2><p>Clique em um Red para ver como ele está.</p></section>;
   }
   const doing = resident.state === 'doing';
-  const [toCloset, toRoom] = resident.running ? ['Correndo ao', 'Correndo para'] : ['Indo ao', 'Indo'];
-  const inCloset = resident.spot === 'closet';
-  const status = inCloset
-    ? (doing ? 'No closet' : `${toCloset} closet`)
+  const [toBathroom, toRoom] = resident.running ? ['Correndo ao', 'Correndo para'] : ['Indo ao', 'Indo'];
+  const clothes = resident.changing === 'nightwear' ? 'pôr o pijama' : 'se vestir';
+  const status = resident.changing
+    ? (doing ? `No banheiro, para ${clothes}` : resident.state === 'waiting'
+      ? `Na fila do banheiro, para ${clothes}` : `${toBathroom} banheiro, para ${clothes}`)
     : `${doing ? 'Agora:' : toRoom} ${ACTIVITY_LABELS[resident.activity]}`;
   return (
     <section>
@@ -158,7 +159,7 @@ function CreateForm() {
   const [skin, setSkin] = useState(SKINS[0]!);
   const [hair, setHair] = useState(HAIRS[0]!);
   const [hairStyle, setHairStyle] = useState<HairStyle>('short');
-  const [outfit, setOutfit] = useState<Outfit>({
+  const [outfit, setOutfit] = useState<DayOutfit>({
     top: firstColor('tee-basic'), bottom: firstColor('pants'), shoes: firstColor('flats'),
   });
   const [full, setFull] = useState(false);

@@ -1,9 +1,10 @@
 import type Phaser from 'phaser';
 import type { Elevator, Layout } from '../sim/layout';
-import type { Resident } from '../sim/types';
+import type { Look, Resident } from '../sim/types';
+import type { Outfit } from '../sim/wardrobe';
 import { CHARACTER_SCALE, CLIPS, FRAME_WIDTH, ORIGIN_Y } from './characters';
 import type { Place, ResidentMotion } from './ResidentMotion';
-import { loadOutline, loadResidentSheet, outlineKey, shadowKey } from './residentSheet';
+import { affordable, loadOutline, loadResidentSheet, outlineKey, shadowKey } from './residentSheet';
 import { cropToPlace, ResidentSprite } from './ResidentSprite';
 import type { Doors } from './Doors';
 import { PIPE_RADIUS, STRIP_HALF, WALL_WIDTH } from './rooms';
@@ -12,6 +13,8 @@ import { PIPE_RADIUS, STRIP_HALF, WALL_WIDTH } from './rooms';
 export class ResidentSprites {
   /** null = a imagem do Red ainda está carregando. */
   private readonly sprites = new Map<number, ResidentSprite | null>();
+  /** O último visual da simulação que já foi pedido, e a última roupa do dia mostrada. */
+  private readonly asked = new Map<number, { look: Look; day: Outfit | null }>();
   /** Contorno do Red selecionado. Existe um só, refeito quando a seleção muda. */
   private outline: Phaser.GameObjects.Image | null = null;
   private outlineScale = 1;
@@ -35,6 +38,7 @@ export class ResidentSprites {
     const { resident, clip } = motion;
     const sprite = this.sprites.get(resident.id);
     if (sprite === undefined) void this.create(motion);
+    else if (sprite && this.asked.get(resident.id)!.look !== resident.look) void this.change(resident, sprite);
     if (!sprite?.update(selected)) return;
 
     const { image } = sprite;
@@ -42,7 +46,7 @@ export class ResidentSprites {
     if (shaft) {
       // Quem só atravessa o cano usa a silhueta parada.
       const pose = clip === 'ride' ? image.frame.name : String(CLIPS.ride.start);
-      this.drawShadow(resident, pose, motion.screen, shaft);
+      this.drawShadow(resident, sprite.look, pose, motion.screen, shaft);
     }
     if (selected) this.drawOutline(resident, sprite, motion.screen, shaft);
   }
@@ -51,7 +55,7 @@ export class ResidentSprites {
    * Sombra na parte fechada do cano. Pelas portas abertas se vê o próprio Red,
    * então a sombra é recortada para não cair sobre elas.
    */
-  private drawShadow(resident: Resident, frame: string, { x, y, scale }: Place, shaft: Elevator): void {
+  private drawShadow({ personality }: Resident, look: Look, frame: string, { x, y, scale }: Place, shaft: Elevator): void {
     let shadow = this.shadows[this.usedShadows];
     if (!shadow) {
       // Na frente do cano (20) e atrás da moldura do aquário (30).
@@ -59,7 +63,7 @@ export class ResidentSprites {
       this.shadows.push(shadow);
     }
     this.usedShadows++;
-    shadow.setTexture(shadowKey(resident.look, resident.personality), frame);
+    shadow.setTexture(shadowKey(look, personality), frame);
     shadow.setOrigin(0.5, ORIGIN_Y).setPosition(x, y).setVisible(true);
     shadow.setScale((FRAME_WIDTH * CHARACTER_SCALE * scale) / shadow.width);
     this.cropToStrip(shadow, shaft);
@@ -80,12 +84,12 @@ export class ResidentSprites {
   }
 
   private drawOutline(
-    resident: Resident, { image, scale, edge }: ResidentSprite, place: Place, shaft: Elevator | null,
+    resident: Resident, { image, scale, edge, look }: ResidentSprite, place: Place, shaft: Elevator | null,
   ): void {
-    const key = outlineKey(resident.look, resident.personality);
+    const key = outlineKey(look, resident.personality);
     if (this.wantedOutline !== key) {
       this.wantedOutline = key;
-      void this.createOutline(resident, key);
+      void this.createOutline(resident, look, key);
     }
     if (this.outline?.texture.key !== key) return;
     this.outline.setFrame(image.frame.name).setPosition(image.x, image.y);
@@ -96,10 +100,10 @@ export class ResidentSprites {
     else cropToPlace(this.outline, place, edge);
   }
 
-  private async createOutline(resident: Resident, key: string): Promise<void> {
+  private async createOutline(resident: Resident, look: Look, key: string): Promise<void> {
     try {
       const { scale, originY } = await loadOutline(
-        this.scene, resident.look, resident.personality,
+        this.scene, look, resident.personality,
       );
       // Se a seleção mudou durante a espera, este contorno não serve mais.
       if (this.wantedOutline !== key) {
@@ -125,10 +129,31 @@ export class ResidentSprites {
     const { resident } = motion;
     this.sprites.set(resident.id, null);
     try {
-      const sheet = await loadResidentSheet(this.scene, resident.look, resident.personality);
-      this.sprites.set(resident.id, new ResidentSprite(this.scene, motion, sheet));
+      const look = this.ask(resident);
+      const sheet = await loadResidentSheet(this.scene, look, resident.personality);
+      this.sprites.set(resident.id, new ResidentSprite(this.scene, motion, look, sheet));
     } catch (error) {
       console.error(`Não foi possível carregar a imagem de ${resident.name}`, error);
     }
+  }
+
+  /** Trocou de roupa. Até as fotos novas ficarem prontas, segue com as antigas. */
+  private async change(resident: Resident, sprite: ResidentSprite): Promise<void> {
+    const wanted = resident.look;
+    try {
+      const look = this.ask(resident);
+      const sheet = await loadResidentSheet(this.scene, look, resident.personality);
+      // Em um PC lento, ele pode já ter trocado outra vez.
+      if (this.asked.get(resident.id)!.look === wanted) sprite.wear(look, sheet);
+    } catch (error) {
+      console.error(`Não foi possível trocar a roupa de ${resident.name}`, error);
+    }
+  }
+
+  private ask({ id, look, personality }: Resident): Look {
+    const day = this.asked.get(id)?.day ?? null;
+    const shown = affordable(look, personality, day);
+    this.asked.set(id, { look, day: shown.outfit.cap ? day : shown.outfit });
+    return shown;
   }
 }

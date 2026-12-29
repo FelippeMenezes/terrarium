@@ -258,7 +258,7 @@ export class AquariumMap {
       for (const leaf of leaves) {
         leaf.setVisible(shown);
         // De lado, sobra só a grossura da caixa.
-        if (shown) leaf.displayWidth = CLOSET.halfWidth * scale * Math.max(0.06, Math.cos(angle));
+        if (shown) leaf.displayWidth = CLOSET.halfWidth * scale * Math.max(0.03, Math.cos(angle));
       }
     }
   }

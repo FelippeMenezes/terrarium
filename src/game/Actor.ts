@@ -47,7 +47,7 @@ export class Actor {
   }
 
   get riding(): boolean {
-    return this.clip === 'ride';
+    return this.clip === 'ride' && this.resident.state !== 'waiting';
   }
 
   /** Altura do que está embaixo dele, o piso ou o colchão: é onde a sombra cai. */

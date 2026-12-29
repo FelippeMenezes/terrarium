@@ -356,7 +356,7 @@ vec3 boxColor(int bed, vec2 u, inout float gloss, inout float mirror) {
 }
 
 /**
- * Desgaste das caixas, que são reaproveitadas: quinas gastas até o papelão, encardido e riscos.
+ * Desgaste das caixas, que são reaproveitadas, mas limpas: quinas gastas até o papelão e riscos.
  * `p`: a partir do meio da caixa. `seed`: um número por caixa, para não saírem iguais.
  */
 vec3 worn(vec3 c, vec3 p, vec3 n, float seed, bool dark) {
@@ -365,9 +365,6 @@ vec3 worn(vec3 c, vec3 p, vec3 n, float seed, bool dark) {
   float edge = max(min(d.x, d.y), min(max(d.x, d.y), d.z));
   vec2 u = abs(n.z) > .7 ? p.xy : abs(n.y) > .7 ? p.xz : p.zy;
   u += seed * 41.;
-  // Encardido: manchas largas, mais fortes perto do chão da caixa
-  float grime = smoothstep(.36, .7, fbm(u * .09) + .16 * smoothstep(2., -b.y, p.y));
-  c = mix(c, dark ? c * .6 + vec3(.075, .058, .038) : c * vec3(.6, .47, .3), grime * .75);
   // Riscos: um por quadrado de 13 unidades, em metade deles
   vec2 cell = floor(u / 13.), f = u - (cell + .5) * 13.;
   if (hash(cell + 3.) < .5) {

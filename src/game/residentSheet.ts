@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import type { Look, Personality } from '../sim/types';
-import { SLOTS } from '../sim/wardrobe';
+import { type Outfit, SLOTS } from '../sim/wardrobe';
 import {
   CHARACTER_SCALE, CLIPS, FRAME_COUNT, FRAME_HEIGHT, FRAME_WIDTH, GROUND,
   SELECTION_COLOR, SHEET_COLUMNS,
@@ -36,7 +36,7 @@ async function photograph(look: Look, personality: Personality, shot: Shot): Pro
 
 /** Tudo o que muda a forma do Red, sem as cores. */
 const shapeKey = ({ gender, build, hairStyle, outfit }: Look, personality: Personality) =>
-  [personality, gender, build, hairStyle, ...SLOTS.map((slot) => outfit[slot].item)].join('-');
+  [personality, gender, build, hairStyle, ...SLOTS.map((slot) => outfit[slot]?.item ?? 'none'), outfit.cap ? 'cap' : ''].filter(Boolean).join('-');
 
 interface Box { x: number; y: number; width: number; height: number }
 
@@ -158,7 +158,7 @@ async function build(
 export function loadResidentSheet(
   scene: Phaser.Scene, look: Look, personality: Personality,
 ): Promise<string> {
-  const colors = [look.skin, look.hair, ...SLOTS.map((slot) => look.outfit[slot].color)];
+  const colors = [look.skin, look.hair, ...SLOTS.map((slot) => look.outfit[slot]?.color ?? ''), look.outfit.cap ?? ''];
   const key = ['resident', shapeKey(look, personality), ...colors].join('-');
   const existing = loading.get(key);
   if (existing) return existing;
@@ -166,6 +166,30 @@ export function loadResidentSheet(
   queue = result.catch(() => undefined);
   loading.set(key, result);
   return result;
+}
+
+/** Roupas do dia fotografadas por corpo, contando a primeira. Ver `affordable`. */
+const DAY_OUTFITS = 2;
+const albums = new Map<string, Outfit[]>();
+
+/**
+ * A roupa que este modo mostra. Cada visual custa uns 2 MB e alguns segundos de um processador fraco,
+ * e o sorteio do dia tem centenas de combinações por corpo. Por isso, Reds do mesmo corpo se
+ * revezam entre poucas roupas: `current` é a que ele usava antes, para a próxima ser outra. O
+ * pijama é um só. No 3D, em que roupa não custa nada, vale sempre a sorteada.
+ */
+export function affordable(look: Look, personality: Personality, current: Outfit | null): Look {
+  const { gender, build, hairStyle, skin, hair, outfit } = look;
+  if (outfit.cap) return look;
+  const body = [personality, gender, build, hairStyle, skin, hair].join('-');
+  const album = albums.get(body) ?? [];
+  albums.set(body, album);
+  const same = album.find((other) => SLOTS.every((slot) => (
+    other[slot]?.item === outfit[slot]?.item && other[slot]?.color === outfit[slot]?.color)));
+  // A roupa com que o jogador criou o Red aparece sempre.
+  if (!same && (!current || album.length < DAY_OUTFITS)) album.push(outfit);
+  else if (!same) return { ...look, outfit: album[(album.indexOf(current!) + 1) % album.length]! };
+  return same ? { ...look, outfit: same } : look;
 }
 
 /** Espessura do contorno, em unidades do Red. */
