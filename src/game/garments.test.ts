@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CLOTHES_IDS, WARDROBE } from '../sim/wardrobe.ts';
 import { GARMENTS, underwear } from './garments.ts';
+import { HEMS } from './skinLayout.ts';
 
 // Só os nomes dos arquivos: nada é carregado.
 const files = Object.keys({
@@ -14,6 +15,16 @@ describe('corte das roupas', () => {
       expect(GARMENTS[id].kind, id).toBe(WARDROBE[id].slot);
       // Faltou? Rode "npm run bake:skins -- <roupa>", ou "bake:models" para um calçado.
       expect(files, id).toContain(WARDROBE[id].slot === 'shoes' ? `/public/models/shoes/${id}.bin` : `/public/skins/${id}.webp`);
+    }
+  });
+
+  it('toda barra fica onde a malha tem anéis para formar a dobra', () => {
+    for (const [id, cut] of Object.entries(GARMENTS)) {
+      if (cut.kind === 'top') {
+        expect(HEMS.torso, id).toContain(-cut.hem);
+        if (cut.sleeve) expect(HEMS.arm, id).toContain(cut.sleeve);
+      }
+      if (cut.kind === 'bottom') expect(HEMS.leg, id).toContain(cut.leg);
     }
   });
 

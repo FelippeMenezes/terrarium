@@ -7,22 +7,24 @@ import {
 } from './gl';
 import { GARMENTS, underwear, WAISTBAND } from './garments';
 import { MATERIALS as M, POSITION_SCALE, VERTEX_BYTES } from './modelFormat';
-import { FACES, figureOf, FIGURES, footOf } from './poses';
+import { figureOf, HEAD_SCALE } from './poses';
 import { PIPE_RADIUS } from './rooms';
 import { boneIndex, BONES, bonesOf, faceOf, type Bone } from './skeleton';
-import { CHARTS, CLOTH_LIFT, LOOSE_MAX, REGIONS } from './skinLayout';
+import { CHARTS, CUFF, LIMB, LOOSE_MAX, REGIONS } from './skinLayout';
+
+/** Número com ponto, como o shader exige. */
+const float = (value: number) => value.toFixed(3);
 
 const VERTEX = `
   attribute vec3 aPoint;
   attribute vec2 aBones;
   attribute vec3 aNormal;
-  attribute vec4 aSurface;  // peso do 1º osso, luz nas dobras, material + 16 x parte do corpo, altura nela
+  attribute vec4 aSurface;  // peso do 1º osso, luz nas dobras, material e parte do corpo
   attribute float aLoose;   // quanto um pano largo se afasta deste ponto
   attribute vec2 aSkin;     // lugar na skin
   uniform vec4 uBones[${BONES.length * 3}];
   uniform vec4 uPlace;      // x, y e profundidade dos pés; escala
   uniform vec2 uTurn;       // cosseno e seno do giro
-  uniform vec3 uPartScale;
   uniform float uInflate;   // engorda, para o contorno
   uniform vec4 uTop;        // camisa: folga, fim da manga e barra; 0 = sem camisa
   uniform vec2 uBottom;     // calça: folga e fim da perna
@@ -36,49 +38,53 @@ const VERTEX = `
   }
   vec3 turn(vec3 p) { return vec3(uTurn.x * p.x + uTurn.y * p.z, p.y, uTurn.x * p.z - uTurn.y * p.x); }
   varying vec2 vSkin;
+  /** Barra dobrada: um rolinho de pano, dada a distância até o fim da roupa. */
+  float cuff(float d) {
+    float k = (d - ${float(CUFF.height / 2)}) / ${float(CUFF.height / 2 + 0.05)};
+    return sqrt(max(0., 1. - k * k * k * k));
+  }
   /** Quanto a roupa engorda o corpo neste ponto: é o que dá volume a uma skin. */
   float cloth() {
-    float part = floor(aSurface.z / 16.), height = aSurface.w / 255.;
+    float part = aSurface.w;
     if (part < .5) return 0.;
-    float loose = aLoose * ${LOOSE_MAX}.;
+    float loose = aLoose * ${float(LOOSE_MAX)};
     if (part < ${REGIONS.torso}.5) {
-      float y = mix(${CHARTS.torso.top.toFixed(1)}, ${CHARTS.torso.bottom.toFixed(1)}, height);
+      float y = mix(${float(CHARTS.torso.top)}, ${float(CHARTS.torso.bottom)}, aSkin.y);
       // Perto da gola, o pano encosta.
-      if (y > -uTop.z && uTop.w > .5) return loose * uTop.x * smoothstep(17., 11., y);
-      return y < ${WAISTBAND.toFixed(1)} ? .45 * uBottom.x : 0.;
+      if (y > -uTop.z && uTop.w > .5) return (.18 + loose * uTop.x) * smoothstep(18., 13., y) + .22 * cuff(y + uTop.z);
+      return y < ${float(WAISTBAND)} && uBottom.y > 0. ? .3 : 0.;
     }
     if (part < ${REGIONS.arm}.5) {
-      float t = mix(${CHARTS.arm.top}, ${CHARTS.arm.bottom}, height);
-      // A manga abre em direção à barra.
-      return t < uTop.y ? loose * uTop.x * (.7 + t) : 0.;
+      float t = mix(${float(CHARTS.arm.top)}, ${float(CHARTS.arm.bottom)}, aSkin.y);
+      if (t > uTop.y) return 0.;
+      return .12 + loose * uTop.x + ${float(CUFF.thick)} * cuff((uTop.y - t) * ${float(LIMB.arm)});
     }
-    float t = mix(${CHARTS.leg.top}, ${CHARTS.leg.bottom}, height);
-    return t < uBottom.y ? loose * uBottom.x : 0.;
+    float t = mix(${float(CHARTS.leg.top)}, ${float(CHARTS.leg.bottom)}, aSkin.y);
+    if (t > uBottom.y) return 0.;
+    return .12 + loose * uBottom.x * smoothstep(-.02, .15, t) + ${float(CUFF.thick)} * cuff((uBottom.y - t) * ${float(LIMB.leg)});
   }
   void main() {
-    vLocal = aPoint * uPartScale / ${POSITION_SCALE}.;
+    vLocal = aPoint / ${POSITION_SCALE}.;
     vSkin = aSkin;
     float weight = aSurface.x / 255.;
-    vec4 rest = vec4(vLocal + aNormal * vec3(1., ${CLOTH_LIFT}, 1.) * cloth(), 1.), normal = vec4(aNormal, 0.);
+    vec4 rest = vec4(vLocal + aNormal * cloth(), 1.), normal = vec4(aNormal, 0.);
     vec3 p = mix(follow(aBones.y, rest), follow(aBones.x, rest), weight);
     vNormal = turn(mix(follow(aBones.y, normal), follow(aBones.x, normal), weight));
     p = turn(p) + normalize(vNormal + 1e-4) * uInflate;
     vec3 at = uPlace.xyz + vec3(p.x, -p.y, -p.z) * uPlace.w;
-    vSurface = vec3(aSurface.y / 255., mod(aSurface.z, 16.), at.x);
+    vSurface = vec3(aSurface.y / 255., aSurface.z, at.x);
     gl_Position = project(at, at.z);
   }`;
 
-// O rosto é pintado aqui: olhos e boca se mexem sem precisar de malha nem de textura. O lugar dos
-// olhos (EYE_AT, EYE_R e lidEdge) é o mesmo de tools/bake/shader.glsl, que modela as pálpebras.
+// O rosto é pintado aqui: olhos e boca se mexem sem precisar de malha nem de textura. As medidas são
+// as da régua do rosto (HEAD_SCALE), em que a cabeça tem uns 10 de raio.
 const FRAGMENT = `
   precision mediump float;
   uniform vec3 uSkin, uHair, uCloth;
   uniform sampler2D uTopSkin, uBottomSkin;
   uniform vec3 uTopColor, uBottomColor;
-  uniform float uFemale, uBrowTilt, uBrowY;
-  uniform float uLaces;        // tênis: distância do pé ao meio do corpo; 0 = sem cadarço
+  uniform float uFemale;
   uniform float uFace[5];      // olho aberto, sorriso, boca aberta, olhar x e y
-  uniform vec3 uHeadScale;
   uniform vec3 uLight[7];      // ver roomLights.ts
   uniform vec4 uPlain;         // cor única (contorno e silhueta) quando a opacidade é > 0
   uniform vec2 uStrip;         // meio e meia largura da faixa em que aparece
@@ -87,82 +93,74 @@ const FRAGMENT = `
   varying vec3 vSurface;
   varying vec2 vSkin;
 
-  const vec3 EYE_AT = vec3(3.75, .2, 6.1);
-  const float EYE_R = 2.55;
   bool is(float id) { return abs(vSurface.y - id) < .5; }
-  float lidEdge(float x) {
-    return mix(-EYE_R, EYE_R * .62, uFace[0]) + uBrowTilt * x * .16 * step(.2, uFace[0]) - .11 * x * x * uFace[0];
-  }
-  /**
-   * Cílios. Com o olho aberto, a pálpebra é da malha do rosto; fechando, passa a ser da malha do
-   * olho. Por isso as duas pintam esta linha.
-   */
-  bool isLash(vec3 e) {
-    float width = .2 + .16 * uFemale;
-    if (uFace[0] < .1) return abs(e.y + 1.05 - e.x * e.x * .1) < width && abs(e.x) < 2.2;
-    float above = e.y - lidEdge(e.x);
-    return above > -.1 && above < width;
-  }
+  /** 1 dentro da forma e 0 fora, com a borda macia. */
+  float inside(float d) { return smoothstep(.09, -.09, d); }
 
-  /** Cor do rosto: 'dye' diz se ela multiplica a cor da pele. */
-  vec3 face(vec3 q, out bool dye, inout float gloss) {
-    dye = false;
-    if (q.z > 2.) {
-      vec3 e = vec3(abs(q.x), q.yz) - EYE_AT;
-      if (e.z > 0. && length(e) < EYE_R + .7 && isLash(e)) return vec3(.1, .06, .05);
-      float curve = q.y + 6.3 - uFace[1] * (q.x * q.x * .09 - .3);
-      if (uFace[2] > .05) {
-        vec2 o = vec2(q.x / 2.5, (q.y + 6.4 - uFace[1] * q.x * q.x * .05) / (.35 + uFace[2] * 1.7));
-        if (dot(o, o) < 1.) {
-          gloss = .1;
-          if (o.y > .4 && uFace[1] > .3) return vec3(.95, .93, .9);
-          return o.y < -.35 ? vec3(.7, .25, .25) : vec3(.22, .05, .06);
-        }
-        if (dot(o, o) < 1.5) { dye = true; return vec3(.86, .6, .57); }
-      } else if (abs(q.x) < 2.7) {
-        // Dois lábios, com a linha da boca entre eles
-        float taper = 1. - q.x * q.x / 7.3;
-        dye = true;
-        if (abs(curve) < .07 + .12 * taper) return vec3(.45, .26, .25);
-        float full = mix(.8, 1.05, uFemale);
-        if (curve > -1.15 * taper * full && curve < .8 * taper * full) {
-          return mix(vec3(.88, .66, .62), vec3(.86, .52, .52), uFemale);
-        }
-      }
+  /** Cor do rosto. "skin" diz quanto ainda é pele. */
+  vec3 face(vec3 q, out float skin, inout float gloss) {
+    skin = 1.;
+    float front = smoothstep(3., 6.5, q.z);
+    // Bochechas, nariz e orelhas coradas
+    vec2 cheek = vec2(abs(q.x) - 5.6, (q.y + 3.) * 1.15);
+    float blush = front * .34 * exp(-dot(cheek, cheek) * .16)
+      + .42 * smoothstep(2.3, .5, length(q - vec3(0, -2.2, 10.6))) + .3 * smoothstep(9.2, 10.6, abs(q.x));
+    vec3 color = uSkin * mix(vec3(1), vec3(1.02, .7, .64), blush);
+    if (front < .5) return color;
+
+    // Olho: um oval alto, quase todo tomado pela íris
+    vec2 e = vec2(abs(q.x) - 3.55, q.y - .35);
+    float open = uFace[0];
+    float top = mix(-1.4, 1.95, open) - .13 * e.x * e.x;
+    float low = -1.68 + .1 * e.x * e.x;
+    float oval = (length(e / vec2(1.42, 1.88)) - 1.) * 1.6;
+    float ball = max(oval, max(e.y - top, low - e.y));
+    // Vinco da pálpebra e sombra em volta
+    color *= 1. - .16 * smoothstep(1., 0., abs(oval - .3)) * step(0., e.y) * open;
+    if (open > .15) {
+      vec2 g = vec2(e.x * sign(q.x) - uFace[3] * .4, e.y - .02 - uFace[4] * .5);
+      // O olhar converge um pouco: os dois olham para o mesmo lugar.
+      g.x += sign(q.x) * .16;
+      float iris = length(g / vec2(1.2, 1.55));
+      vec3 inner = mix(vec3(.035, .018, .012), vec3(.34, .17, .07), smoothstep(-.2, -1.1, g.y) * smoothstep(1., .75, iris));
+      inner = mix(vec3(.93, .91, .89), inner, inside((iris - 1.) * 1.2));
+      inner = mix(inner, vec3(.012), inside((length(g) - .58)));
+      inner *= mix(.55, 1., smoothstep(0., .8, top - e.y));
+      inner = mix(inner, vec3(1), inside(length(g - vec2(-.4, .66)) - .27));
+      inner = mix(inner, vec3(.75), .7 * inside(length(g - vec2(.45, -.68)) - .16));
+      float eye = inside(ball);
+      color = mix(color, inner, eye);
+      skin -= eye;
     }
-    dye = true;
-    vec2 cheek = vec2(abs(q.x) - 5.4, q.y + 3.);
-    float front = smoothstep(4., 8., q.z);
-    vec3 tint = mix(vec3(1), vec3(1., .8, .76), front * .3 * exp(-dot(cheek, cheek) * .14));
-    return mix(tint, vec3(1., .88, .85), .4 * smoothstep(2.2, .6, length(q - vec3(0, -2.8, 10.8))));
-  }
+    // Cílios: a linha da pálpebra, que engrossa para fora
+    float rim = max(abs(e.y - min(top, 1.88 * sqrt(max(0., 1. - e.x * e.x / 2.1)))) - .16 - .1 * uFemale - .05 * e.x, abs(e.x) - 1.42 - .2 * uFemale);
+    float lash = inside(rim);
+    if (uFemale > .5) {
+      // Duas pontas viradas para fora
+      vec2 c = e - vec2(1.25, mix(-1.6, .85, open));
+      lash = max(lash, inside(max(abs(c.y - c.x * .55) - .2 + c.x * .16, abs(c.x - .45) - .55)));
+    }
+    color = mix(color, vec3(.09, .05, .04), lash);
+    skin *= 1. - lash;
 
-  /** Sobrancelha: um arco que afina para fora. */
-  float brow(vec3 q) {
-    float t = (abs(q.x) - 1.6) / 4.8;
-    if (q.z < 2. || t < 0. || t > 1.) return 0.;
-    float middle = uBrowY + uBrowTilt * (t - .55) * .9 + .9 * sin(t * 2.4) - .5;
-    float thick = mix(.62, .4, uFemale) * (1. - .7 * t * t);
-    return .85 * smoothstep(thick + .18, thick - .18, abs(q.y - middle)) * smoothstep(0., .08, t);
-  }
-
-  vec3 eye(vec3 q, out bool dye, inout float gloss) {
-    vec3 e = vec3(abs(q.x), q.yz) - EYE_AT;
-    float edge = lidEdge(e.x);
-    dye = false;
-    if (isLash(e)) return vec3(.1, .06, .05);
-    if (e.y > edge) { dye = true; return vec3(1); }
-    gloss = .9;
-    vec3 n = normalize(e);
-    n.x *= sign(q.x);
-    vec3 look = normalize(vec3(uFace[3], uFace[4], 1.));
-    float a = dot(n, look);
-    if (dot(n, normalize(look + vec3(-.16, .24, 0))) > .99) return vec3(1.8);
-    // A pálpebra faz sombra no alto do olho.
-    float shade = mix(.5, 1., smoothstep(0., 1.3, edge - e.y));
-    if (a > .955) return vec3(.012);
-    if (a > .81) return mix(vec3(.08, .045, .025), vec3(.3, .17, .07), smoothstep(.81, .9, a)) * shade;
-    return vec3(.74, .72, .71) * shade;
+    // Boca: um traço, que se abre
+    float smile = uFace[1], wide = 2.1 + .5 * max(smile, 0.);
+    float curve = q.y + 5.35 - smile * (q.x * q.x * .1 - .28);
+    float mouth = inside(max(abs(curve) - .14 * (1.3 - abs(q.x) / wide), abs(q.x) - wide));
+    if (uFace[2] > .05) {
+      vec2 o = vec2(q.x / (1.5 + .5 * max(smile, 0.)), (curve + uFace[2] * .7) / (.25 + uFace[2] * 1.15));
+      float hole = inside(length(o) - 1.);
+      vec3 inner = o.y < -.3 ? vec3(.78, .3, .28) : vec3(.25, .05, .05);
+      if (o.y > .45 && smile > .3) inner = vec3(.96, .94, .9);
+      color = mix(color, inner, hole);
+      skin *= 1. - hole;
+    } else {
+      // Lábio de baixo, mais rosado, e a sombra dele
+      color *= mix(vec3(1), mix(vec3(.96, .82, .78), vec3(.95, .66, .64), uFemale), inside(max(abs(curve + .55) - .4 + q.x * q.x * .1, -curve - 1.1)));
+      color = mix(color, uSkin * vec3(.42, .26, .24), mouth);
+    }
+    gloss = mix(gloss, .12, 1. - skin);
+    return color;
   }
 
   /** Tinge o cinza da skin: 0,5 é a cor pura; abaixo, sombra; acima, a caminho do branco. */
@@ -175,50 +173,32 @@ const FRAGMENT = `
     if (abs(vSurface.z - uStrip.x) > uStrip.y) discard;
     if (uPlain.a > 0.) { gl_FragColor = uPlain; return; }
 
-    vec3 base = vec3(1), color = vec3(1);
-    float gloss = .05;
-    bool dye = true, skin = false;
-    if (is(${M.FACE}.) || is(${M.EYE}.)) {
-      vec3 q = vLocal / uHeadScale;
-      gloss = .12;
-      base = is(${M.EYE}.) ? eye(q, dye, gloss) : face(q, dye, gloss);
-      skin = dye;
-      color = mix(uSkin, uHair * .6, is(${M.FACE}.) ? brow(q) : 0.);
+    vec3 color = vec3(1);
+    float gloss = .05, skin = 0.;
+    if (is(${M.FACE}.)) {
+      gloss = .1;
+      color = face(vLocal / ${float(HEAD_SCALE)}, skin, gloss);
     } else if (is(${M.SKIN}.)) {
-      color = uSkin;
       vec4 lower = texture2D(uBottomSkin, vSkin), upper = texture2D(uTopSkin, vSkin);
-      color = mix(color, dyed(lower, uBottomColor), lower.a);
+      color = mix(uSkin, dyed(lower, uBottomColor), lower.a);
       color = mix(color, dyed(upper, uTopColor), upper.a);
-      skin = lower.a + upper.a < .5;
-      gloss = skin ? .1 : .02;
+      skin = 1. - max(lower.a, upper.a);
+      gloss = mix(.025, .1, skin);
     } else if (is(${M.HAIR}.)) {
-      gloss = .22; color = uHair;
-      // Fios: listras finas que acompanham a cabeça
-      base = vec3(.92 + .08 * sin(atan(vLocal.x, vLocal.z + 1.) * 40. + vLocal.y * .5));
-    } else if (is(${M.CLOTH}.)) {
-      color = uCloth; gloss = .16;
-      if (uLaces > 0.) {
-        // Cadarço, biqueira clara e uma faixa do lado
-        vec3 s = vec3(abs(vLocal.x) - uLaces - vLocal.z * .12, vLocal.yz);
-        float lace = step(abs(s.x), .95) * step(.9, s.z) * step(s.z, 4.3) * step(.35, fract(s.z * 1.15 + abs(s.x) * .25)) * step(2.2, s.y);
-        float toe = smoothstep(4.9, 5.1, s.z - s.x * s.x * .15);
-        float stripe = step(1.2, abs(s.x)) * step(abs(s.z - .4 - s.y * .45), .5);
-        color = mix(color, vec3(.95), max(max(lace, toe), stripe) * .9);
-        base = vec3(1. - .22 * step(abs(s.x), 1.15) * step(.7, s.z) * step(s.z, 4.5) * step(2., s.y) * (1. - lace));
-      }
-    } else {
-      dye = false;
-      if (is(${M.SOLE}.)) base = vec3(.8, .77, .7);
-      else if (is(${M.BREAD}.)) { gloss = .3; base = vec3(.78, .42, .13); }
-      else if (is(${M.LEAF}.)) base = vec3(.2, .55, .08);
-      else base = vec3(.22, .08, .04);
-    }
+      gloss = .2;
+      // As dobras entre as mechas escurecem, e as pontas pegam mais luz.
+      color = uHair * mix(vec3(.72, .56, .5), vec3(1.1), smoothstep(.45, .95, vSurface.x));
+    } else if (is(${M.CLOTH}.)) { color = uCloth; gloss = .14; }
+    else if (is(${M.SOLE}.)) color = vec3(.93, .91, .87);
+    else if (is(${M.BREAD}.)) { gloss = .3; color = vec3(.89, .68, .4); }
+    else if (is(${M.LEAF}.)) color = vec3(.48, .77, .31);
+    else color = vec3(.5, .31, .22);
 
     // A luz da sala, mais uma luz suave de quem olha pelo vidro, para o rosto se ler bem.
     vec3 n = normalize(vNormal);
     float ao = vSurface.x;
     // Na pele a passagem para a sombra é avermelhada, como em pele de verdade.
-    vec3 wrap = skin ? vec3(.5, .24, .18) : vec3(.12);
+    vec3 wrap = mix(vec3(.2), vec3(.55, .27, .2), skin);
     vec3 light = uLight[0] * (.75 + .25 * n.y) * ao * 1.15;
     vec3 shine = vec3(0);
     for (int i = 0; i < 3; i++) {
@@ -237,13 +217,10 @@ const FRAGMENT = `
     float rim = pow(1. - max(n.z, 0.), 3.) * max(n.y + .4, 0.) * ao;
     shine += (uLight[0] + uLight[6]) * rim * .5;
 
-    if (dye) {
-      vec3 tone = pow(min(light * min(base, 1.), 1.), vec3(1. / 2.2));
-      vec3 white = clamp(shine * .8 + max(base.r - 1., 0.) * 1.6 * light, 0., 1.);
-      gl_FragColor = vec4(mix(color * tone, vec3(1), white), 1.);
-    } else {
-      gl_FragColor = vec4(pow(clamp(base * light + shine * .6, 0., 1.), vec3(1. / 2.2)), 1.);
-    }
+    vec3 tone = pow(min(light, 1.), vec3(1. / 2.2));
+    // Pele na sombra fica mais quente, e não cinza.
+    color *= mix(vec3(1), mix(vec3(1., .82, .74), vec3(1), smoothstep(.45, .95, tone.g)), skin);
+    gl_FragColor = vec4(mix(color * tone, vec3(1), clamp(shine * .8, 0., 1.)), 1.);
   }`;
 
 interface Part { first: number; count: number }
@@ -339,37 +316,27 @@ export class ResidentModels {
     this.dress(actor, look);
 
     const level = far ? '-low' : '';
-    gl.uniform3f(uniforms.uPartScale!, 1, 1, 1);
     this.drawPart(residents, `head-${personality}-${look.gender}${level}`);
     this.drawPart(residents, `body-${figure}${level}`);
     if (isShown(pose, 'food')) this.drawPart(residents, `food${level}`);
-    gl.uniform3f(uniforms.uPartScale!, ...FACES[personality].head);
     this.drawPart(residents, `hair-${look.hairStyle}${level}`);
 
-    gl.uniform3f(uniforms.uPartScale!, 1, 1, 1);
     const shoes = this.shoes.get(look.outfit.shoes.item);
-    if (shoes) {
-      const cut = GARMENTS[look.outfit.shoes.item];
-      gl.uniform1f(uniforms.uLaces!, cut.kind === 'shoes' && cut.model === 'sneaker' ? footOf(FIGURES[figure]) : 0);
-      this.drawPart(shoes, `${figure}${level}`);
-    } else {
+    if (shoes) this.drawPart(shoes, `${figure}${level}`);
+    else {
       this.want(`shoes/${look.outfit.shoes.item}`);
       this.drawPart(residents, `feet-${figure}${level}`);
     }
   }
 
-  private dress({ resident: { personality }, pose, light }: Posed, look: Look): void {
+  private dress({ pose, light }: Posed, look: Look): void {
     const { gl, program: { uniforms } } = this;
-    const face = FACES[personality];
     const { top, bottom, shoes } = look.outfit;
     const [shirt, trousers] = [GARMENTS[top.item], GARMENTS[bottom.item]];
     gl.uniform3f(uniforms.uSkin!, ...rgb(look.skin));
     gl.uniform3f(uniforms.uHair!, ...rgb(look.hair));
     gl.uniform3f(uniforms.uCloth!, ...rgb(shoes.color));
     gl.uniform1f(uniforms.uFemale!, look.gender === 'female' ? 1 : 0);
-    gl.uniform1f(uniforms.uBrowTilt!, face.browTilt);
-    gl.uniform1f(uniforms.uBrowY!, face.browY);
-    gl.uniform3f(uniforms.uHeadScale!, ...face.head);
     gl.uniform1fv(uniforms.uFace!, faceOf(pose));
     gl.uniform3fv(uniforms.uLight!, light);
 
