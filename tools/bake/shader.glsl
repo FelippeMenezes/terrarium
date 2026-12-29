@@ -7,7 +7,7 @@ uniform vec2 uSize;        // tamanho do quadro, em unidades
 uniform float uScale;      // pixels por unidade
 uniform float uGround;     // altura do chão dentro do quadro
 uniform int uPass;         // 0 = luz, 1 = máscara de cores
-uniform bool uSleep, uFood, uShadow;
+uniform bool uFood, uShadow;
 uniform vec3 J[17];        // juntas do esqueleto, já no mundo
 uniform mat3 uBody, uHead; // mundo -> corpo, mundo -> cabeça
 uniform vec3 uHeadPos;
@@ -25,7 +25,7 @@ uniform float uCell, uSlice;
 out vec4 color;
 
 const float SKIN = 1., HAIR = 2., SHIRT = 3., PANTS = 4., SHOE = 5., EYE = 6., BELT = 7.,
-  BREAD = 8., LEAF = 9., MEAT = 10., PILLOW = 11., SOLE = 12., BROW = 13.;
+  BREAD = 8., LEAF = 9., MEAT = 10., SOLE = 12., BROW = 13.;
 
 float smin(float a, float b, float k) {
   float h = max(k - abs(a - b), 0.) / k;
@@ -113,23 +113,10 @@ vec2 map(vec3 p) {
   vec2 m = vec2(1e3, 0.);
   if (uPart != 2) addHead(m, p);
   if (uPart == 1) return m;
-  if (uSleep) {
-    add(m, ell(p - vec3(-18.5, 4., 0), vec3(12.5, 4.6, 12.)), PILLOW);
-    float b = cap(p, vec3(-3., 6., 0), vec3(26., 4.5, 0), 7. + uBreath, 4.5);
-    b = smin(b, ell(p - vec3(4., 7., 0), vec3(9., 6. + uBelly * .55 + uBreath, 9.)), 5.);
-    b = smin(b, ell(p - vec3(26., 6., 1.), vec3(3.6, 6., 6.)), 3.);
-    b = smin(b, ell(p - vec3(10., 1., 0), vec3(20., 3.5, 11.)), 4.);
-    b += .22 * sin(p.x * .9 + p.z * .5) * smoothstep(-2., 8., p.x);
-    add(m, max(b, -p.y) * .85, SHIRT);
-    // Mãozinha para fora do cobertor
-    add(m, ell(p - vec3(1., 13.5 + uBelly * .4 + uBreath, 7.), vec3(3.2, 2.2, 2.6)), SKIN);
-    return m;
-  }
-
   // Tronco
   vec3 c = uBody * (p - J[1]), h = uBody * (p - J[0]);
   float t = cap(p, J[1], J[0], uChest * .86, uHip * .9);
-  t = smin(t, ell(c, vec3(uChest * 1.12, uChest * .8, uChest * .82)), 4.);
+  t = smin(t, ell(c, vec3(uChest * 1.12, uChest * .8, uChest * .82 + uBreath * .4)), 4.);
   t = smin(t, ell(h - vec3(0, 5., uBelly * .34), vec3(uHip + uBelly * .32, 7.5, uHip * .85 + uBelly * .32)), 4.);
   // Mangas
   for (int i = 0; i < 2; i++) {
@@ -246,7 +233,6 @@ vec3 albedo(inout float id, vec3 p, out float gloss) {
   if (id == BROW) { gloss = .1; return vec3(.72); }
   if (id == SHIRT) {
     gloss = .04;
-    if (uSleep) return p.x < 0. ? vec3(1.32) : vec3(1);
     vec3 c = uBody * (p - J[1]);
     if (uKind == 0 && c.y < 1. && abs(fract(c.y / 6.) - .5) < .17) return vec3(1.38);
     if (uKind == 2 && c.z > 0. && abs(c.y + 5.) < 1.6) return vec3(1.38);
@@ -276,7 +262,6 @@ vec3 albedo(inout float id, vec3 p, out float gloss) {
   if (id == BREAD) { gloss = .3; return vec3(.78, .42, .13); }
   if (id == LEAF) return vec3(.2, .55, .08);
   if (id == MEAT) return vec3(.22, .08, .04);
-  if (id == PILLOW) return vec3(.88, .9, .96);
   return vec3(.2);
 }
 
@@ -295,8 +280,7 @@ vec4 trace(vec2 at) {
   }
   if (t > 170. || m.x > .2) {
     if (uPass == 1 || !uShadow) return vec4(0);
-    float w = uSleep ? 30. : 15.;
-    float s = length(vec2(at.x / w, (at.y + .2) / 3.4));
+    float s = length(vec2(at.x / 15., (at.y + .2) / 3.4));
     return vec4(0, 0, 0, .42 * smoothstep(1., .1, s));
   }
 

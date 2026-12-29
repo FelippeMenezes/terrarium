@@ -14,7 +14,7 @@ const shader = await readFile(new URL('./shader.glsl', import.meta.url), 'utf8')
 const LOW = 0.18;
 /** Números dos materiais em shader.glsl. */
 const SHADER_ID = {
-  SKIN: 1, HAIR: 2, SHIRT: 3, PANTS: 4, SHOE: 5, EYE: 6, BREAD: 8, LEAF: 9, MEAT: 10, PILLOW: 11,
+  SKIN: 1, HAIR: 2, SHIRT: 3, PANTS: 4, SHOE: 5, EYE: 6, BREAD: 8, LEAF: 9, MEAT: 10,
   SOLE: 12, BROW: 13,
 };
 const ZERO = [0, 0, 0];
@@ -68,13 +68,6 @@ try {
     { id: 'LEAF', triangles: 60, bones: ['food'] },
     { id: 'MEAT', triangles: 60, bones: ['food'] },
   ], {}, 2));
-  const bed = { ...bodyUniforms(BODIES.lazy), uBelly: 5, uSleep: true, J: Array(51).fill(0) };
-  const bedBox = { min: [-33, -1.5, -14], max: [33, 20, 14], cell: 0.6 };
-  parts.push(await buildPart('bed', bed, bedBox, await sample(bed, { part: 2 }, bedBox), [
-    { id: 'SHIRT', as: 'BLANKET', triangles: 420, bones: ['blanket'] },
-    { id: 'SKIN', triangles: 60, bones: ['blanket'] },
-    { id: 'PILLOW', triangles: 160, bones: ['pillow'] },
-  ], {}, 2));
 
   await mkdir(output, { recursive: true });
   const file = pack(parts);
@@ -91,7 +84,7 @@ function bodyUniforms(b) {
     uKind: b.kind, uChest: b.chest, uHip: b.hip, uBelly: b.belly, uArm: b.arm, uLeg: b.leg,
     uJaw: b.jaw, uHeadScale: b.head, uBrowY: b.browY, uBrowTilt: b.browTilt, uHair: 0,
     uEyeOpen: 1, uBreath: 0, uHeadPos: ZERO, uBody: IDENTITY, uHead: IDENTITY,
-    uSleep: false, uFood: false,
+    uFood: false,
   };
 }
 

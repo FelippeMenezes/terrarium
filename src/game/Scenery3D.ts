@@ -1,8 +1,9 @@
-import type { Modules } from '../sim/furniture';
+import { type Modules, ROOMS } from '../sim/furniture';
 import type { Layout, Room } from '../sim/layout';
-import type { Activity } from '../sim/types';
 import type { Actor } from './Actor';
 import { CHARACTER_SCALE } from './characters';
+import { Closets3D } from './Closets3D';
+import type { Curtains } from './Curtains';
 import type { Doors } from './Doors';
 import { Elevators3D } from './Elevators3D';
 import {
@@ -23,10 +24,9 @@ interface Mesh {
   texture: WebGLTexture;
 }
 
-const ACTIVITIES: Activity[] = ['sleep', 'party', 'eat'];
 const SIZES: Modules[] = [1, 2, 3];
-/** Uma malha para cada atividade e tamanho de sala. */
-const SCENES = ACTIVITIES.flatMap((activity) =>
+/** Uma malha para cada ambiente e tamanho de sala. */
+const SCENES = ROOMS.flatMap((activity) =>
   SIZES.map((modules) => ({ activity, modules, name: `${activity}-${modules}` })));
 /** Bytes por vértice: x, y, profundidade (Int16) e u, v (Uint16). Ver bake-rooms.mjs. */
 const STRIDE = 10;
@@ -72,6 +72,7 @@ export class Scenery3D {
   private corners!: WebGLBuffer;
   private tank!: Tank3D;
   private walls!: Walls3D;
+  private closets!: Closets3D;
   private elevators!: Elevators3D;
   private shadows!: Shadows;
   private models!: ResidentModels;
@@ -85,6 +86,7 @@ export class Scenery3D {
 
   constructor(
     front: HTMLCanvasElement, private readonly layout: Layout, private readonly doors: Doors,
+    private readonly curtains: Curtains,
   ) {
     const { canvas } = this;
     // Sem o antialias da placa: no OpenGL da NVIDIA (Linux) ele faz as salas sumirem em
@@ -109,7 +111,7 @@ export class Scenery3D {
     const height = screenHeight * this.oversize;
     const state = `${view.x},${view.y},${view.width},${view.distance},${width},${height}`;
     const still = state === this.lastState;
-    const quiet = still && !actors.length && !this.hadActors && !this.doors.moving;
+    const quiet = still && !actors.length && !this.hadActors && !this.doors.moving && !this.curtains.moving;
     if (quiet || gl.isContextLost()) return;
     this.lastState = state;
     this.hadActors = actors.length > 0;
@@ -124,8 +126,9 @@ export class Scenery3D {
     const far = screenWidth / view.width < FAR_ZOOM;
     if (still && modules > MANY_MODULES) {
       this.pastePhoto(view, visible, state);
+      this.closets.draw(view, visible, 'overPhoto');
       this.walls.drawDepth(view);
-    } else this.drawRooms(view, visible);
+    } else this.drawRooms(view, visible, 'all');
     this.tank.drawFrame(view);
     this.walls.draw(view);
     this.drawElevators(view);
@@ -134,7 +137,7 @@ export class Scenery3D {
     this.drawActors(view, actors, far);
   }
 
-  private drawRooms(view: View, visible: Room[]): void {
+  private drawRooms(view: View, visible: Room[], curtains: 'all' | 'closed'): void {
     const { gl, rooms: { uniforms } } = this;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0.06, 0.14, 0.16, 1);
@@ -152,6 +155,7 @@ export class Scenery3D {
         gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
       }
     }
+    this.closets.draw(view, visible, curtains);
     this.tank.drawGlass(view);
   }
 
@@ -180,7 +184,7 @@ export class Scenery3D {
       gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, width, height);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-      this.drawRooms(view, visible);
+      this.drawRooms(view, visible, 'closed');
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.deleteRenderbuffer(depth);
       this.photo = { target, texture, state: key };
@@ -221,7 +225,7 @@ export class Scenery3D {
       // Quanto mais longe da superfície, menor a sombra.
       const size = CHARACTER_SCALE * Math.max(0.3, 1 - (ground - y) / 40);
       // Um pouco acima do piso, para os dois não disputarem o mesmo lugar.
-      shadows.add(x, ground - 0.8, depth, (asleep ? 34 : 21) * size, 17 * size);
+      shadows.add(x, ground - 0.8, depth, 21 * size, (asleep ? 32 : 17) * size);
     }
     gl.depthMask(false);
     gl.enable(gl.BLEND);
@@ -300,6 +304,7 @@ export class Scenery3D {
     this.house = new House3D(gl);
     this.tank = new Tank3D(gl, this.layout);
     this.walls = new Walls3D(gl, this.layout, this.doors);
+    this.closets = new Closets3D(gl, this.curtains);
     this.elevators = new Elevators3D(gl, this.layout, this.doors);
     this.shadows = new Shadows(gl);
     this.models = new ResidentModels(gl, refresh);

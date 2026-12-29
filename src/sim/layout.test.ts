@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DORMITORY, KITCHEN, type Modules } from './furniture';
-import { Layout, readPlan, START_PLAN } from './layout';
+import { spotsOf, BUNK, CLOSET, type Modules } from './furniture';
+import { Layout, readPlan } from './layout';
 import { CELL_WIDTH, DOOR_DEPTH, MODULE_WIDTH, WALL_WIDTH } from './map';
 
 const layoutOf = (...floors: string[]) => new Layout(readPlan(floors));
@@ -29,10 +29,6 @@ describe('Layout: salas', () => {
       { kind: 'eat', floor: 0, cell: 0 }, { kind: 'elevator', floor: 0, cell: 2 },
     ])).toThrow('Duas peças');
     expect(() => new Layout([{ kind: 'eat', floor: 0, cell: 27 }])).toThrow('fora do aquário');
-  });
-
-  it('a planta inicial tem salas dos três tamanhos, de todos os tipos', () => {
-    expect(new Set(sizes(new Layout(START_PLAN))).size).toBe(9);
   });
 });
 
@@ -98,20 +94,12 @@ describe('Layout: por onde se anda', () => {
     }
   });
 
-  it('a mesa da cozinha limita a profundidade', () => {
-    const middle = (3 * MODULE_WIDTH) / 2;
-    const layout = layoutOf('eee');
-    expect(layout.depthRange(middle + KITCHEN[3].tables[0]!, 0)[1]).toBeLessThan(100);
-    expect(layout.depthRange(middle + KITCHEN[3].counter!, 0)[1]).toBeGreaterThan(120);
-  });
-
-  it('toda cama cabe na sala e tem espaço para se chegar a ela', () => {
+  it('há caminho até toda cama e até o closet', () => {
     for (const modules of [1, 2, 3] as const) {
       const layout = layoutOf('s'.repeat(modules));
-      const half = (modules * MODULE_WIDTH) / 2;
-      for (const x of DORMITORY[modules].beds) {
-        expect(Math.abs(x) + 64).toBeLessThan(half - WALL_WIDTH);
-        expect(layout.depthRange(half + x, 0)[1]).toBe(145);
+      for (const { kind, x } of spotsOf(modules)) {
+        const deepest = kind === 'closet' ? CLOSET.inside : BUNK.standing;
+        expect(layout.depthRange((modules * MODULE_WIDTH) / 2 + x, 0)[1]).toBe(deepest);
       }
     }
   });

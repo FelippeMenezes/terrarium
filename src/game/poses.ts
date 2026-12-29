@@ -3,9 +3,9 @@
 // Cada pose diz onde ficam quadril, pés e mãos; joelhos e cotovelos são calculados.
 
 import type { HairStyle, Personality } from '../sim/types.ts';
-import { BEDS } from '../sim/furniture.ts';
+import { BUNK } from '../sim/furniture.ts';
 import {
-  CHARACTER_SCALE, CLIPS, LIE_ROLL, LIE_SHIFT, lieFall, lieSeat, lieSwing, smooth, STANCE, STEP_REACH,
+  CHARACTER_SCALE, CLIPS, lieFall, lieRoll, lieSeat, lieSwing, RUNG, smooth, STANCE, STEP_REACH,
   type Clip,
 } from './characters.ts';
 
@@ -17,11 +17,16 @@ export interface Body {
   arm: number; leg: number; head: Vec3; jaw: number; browY: number; browTilt: number;
   smile: number; eye: number;
 }
-interface Foot { y: number; z: number; pitch: number }
+/** `x`: desvio para o lado, a partir de onde a perna nasce. */
+interface Foot { x?: number; y: number; z: number; pitch: number }
 interface Pose {
   yaw: number; hip: Vec3; lean: [number, number]; feet: [Foot, Foot]; hands: [Vec3, Vec3];
   head: Vec3; gaze?: [number, number]; food?: boolean; mouthOpen?: number; eyeOpen?: number;
-  smile?: number; roll?: number;
+  smile?: number; breath?: number;
+  /** Quanto o corpo tomba de costas, em radianos, em volta do quadril. */
+  recline?: number;
+  /** Dobra os joelhos para cima, e não para a frente. */
+  kneeUp?: number;
 }
 export interface Solved {
   sleep: boolean; food: boolean; shadow: boolean;
@@ -171,48 +176,130 @@ function dance(t: number, b: Body, name: Personality): Pose {
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Altura do colchão, em unidades do Red. */
-const MATTRESS = BEDS.height / CHARACTER_SCALE;
+const MATTRESS = BUNK.height / CHARACTER_SCALE;
 
-/** De costas para a cama, apoia as mãos, senta na beirada, boceja, puxa as pernas e deita. */
+/** Quanto se tomba: um pouco menos que um quarto de volta, porque o travesseiro ergue a cabeça. */
+const RECLINE = 1.36;
+
+/**
+ * De costas para a cama, apoia as mãos, senta na ponta, boceja, estica as pernas sobre o
+ * colchão e deita de costas, com as solas dos pés viradas para o vidro.
+ */
 function lie(t: number, b: Body): Pose {
   // O último quadro da folha já é deitado por completo.
   const k = Math.min(1, (t * CLIPS.lie.length) / (CLIPS.lie.length - 1));
   const [seat, swing, fall] = [lieSeat(k), lieSwing(k), lieFall(k)];
-  const hip = mix(b.hipY, b.hip + 1, seat);
+  const hip = mix(b.hipY, b.hip + 0.5, seat);
   const brace = smooth(k, 0.04, 0.18) * (1 - smooth(k, 0.42, 0.5));
   const yawn = Math.sin(Math.min(1, Math.max(0, (k - 0.42) / 0.26)) * Math.PI);
   // Inclina para a frente enquanto os braços empurram o corpo para cima.
   const push = Math.sin(smooth(k, 0.06, 0.42) * Math.PI);
-  // Os pés ficam no chão até onde a perna alcança; depois balançam na beirada; por fim,
-  // sobem na cama.
+  // Os pés ficam no chão até onde a perna alcança; depois balançam na ponta da cama.
   const planted = Math.max(-MATTRESS * seat, hip - b.hipY - 3);
   const dangle = smooth(k, 0.33, 0.47);
+  // Por fim, vão para cima do colchão e não saem mais do lugar. Como a pose gira inteira com o
+  // tombo, aqui se desfaz esse giro.
+  const recline = fall * RECLINE;
+  const [cos, sin] = [Math.cos(recline), Math.sin(recline)];
+  const [down, out] = [3.4 - hip, b.hipY - 3.2];
   const foot = {
-    y: mix(mix(planted, -4.5, dangle), mix(2, b.hip - 16, fall), swing),
-    z: mix(mix(0, 11, seat), mix(14, 7, fall), swing),
-    pitch: mix(mix(0, -0.25, seat), mix(-0.1, 0.2, fall), swing),
+    y: mix(mix(planted, -4.5, dangle), hip + cos * down - sin * out - 3.6, swing),
+    z: mix(mix(0, 11, seat), sin * down + cos * out, swing),
+    pitch: mix(mix(0, -0.25, seat), 1.42 - recline, swing),
   };
   // Mãos no colchão, atrás do quadril: a cama "desce" em relação ao corpo que sobe.
   const palm = MATTRESS * (1 - seat) + 2 - (hip + b.torso - 1);
   const hand = (rest: Vec3): Vec3 => [
     mix(rest[0], 4.5, brace), mix(rest[1], palm, brace), mix(rest[2], -8, brace),
   ];
+  const calm: Vec3 = [4, -12.5, 6 - fall * 3];
   return {
-    yaw: 0.22,
-    hip: [fall * LIE_SHIFT, hip, 0],
-    roll: fall * LIE_ROLL,
+    yaw: 0,
+    hip: [0, hip, 0],
+    recline,
+    kneeUp: swing * (1 - fall),
     lean: [0, 1 + push * 3.5],
-    feet: [foot, { ...foot, z: foot.z + 1.5 * seat }],
+    feet: [foot, { ...foot, z: foot.z + 1.5 * seat * (1 - swing) }],
     // Uma das mãos vai à boca no bocejo.
-    hands: [hand([4, -11, 6]), hand([mix(4, -5, yawn), mix(-11, 5, yawn), mix(6, 10, yawn)])],
+    hands: [hand(calm), hand([mix(calm[0], -5, yawn), mix(calm[1], 5, yawn), mix(calm[2], 10, yawn)])],
     head: [mix(0.05, -0.1, yawn) + push * 0.12, 0, 0],
     mouthOpen: yawn * 0.9,
     eyeOpen: mix(b.eye, 0, smooth(k, 0.3, 0.85)),
   };
 }
 
-const POSES: Record<Exclude<Clip, 'sleep'>, PoseFunction> = {
-  walk, away, toward, ride, eat, dance, lie,
+/**
+ * O mesmo começo, mas termina de ladinho, como em uma conchinha sozinho: joelhos dobrados, uma
+ * mão embaixo do rosto e a outra junto ao peito.
+ */
+function lieSide(t: number, b: Body): Pose {
+  const back = lie(t, b);
+  const k = Math.min(1, (t * CLIPS.lie.length) / (CLIPS.lie.length - 1));
+  const roll = lieRoll(k);
+  const hip = back.hip[1] + roll * 2.4;
+  const leg = b.hipY - 1.5;
+  // A perna de cima dobra um pouco mais que a de baixo.
+  const curl = (foot: Foot, bent: number): Foot => ({
+    y: mix(foot.y, hip - 4.6 - leg * bent, roll),
+    z: mix(foot.z, 1, roll),
+    pitch: mix(foot.pitch, -0.35, roll),
+  });
+  const hand = (from: Vec3, to: Vec3): Vec3 => [0, 1, 2].map((i) => mix(from[i]!, to[i]!, roll)) as Vec3;
+  return {
+    ...back,
+    yaw: roll * 1.45,
+    // Os joelhos avançam para um lado: recua o quadril para o corpo ficar no meio da cama.
+    hip: [-3 * roll, hip, 0],
+    kneeUp: back.kneeUp! * (1 - roll),
+    lean: [0, back.lean[1] + roll * 1.5],
+    // O pé de baixo sobe um pouco, senão afundaria no colchão.
+    feet: [{ ...curl(back.feet[0], 0.66), x: -4 * roll }, curl(back.feet[1], 0.56)],
+    hands: [hand(back.hands[0], [-5, 5, 10]), hand(back.hands[1], [-5, -4, 11])],
+    head: [back.head[0] + roll * 0.16, 0, 0],
+  };
+}
+
+const asleep = (pose: Pose, t: number, name: Personality): Pose => {
+  const breath = Math.sin(t * TAU);
+  return {
+    ...pose, breath, eyeOpen: 0, smile: name === 'grumpy' ? -0.8 : 0.5, mouthOpen: Math.max(0, breath) * 0.55,
+  };
+};
+
+/** Deitado, de olhos fechados e boca que abre e fecha com a respiração. */
+const sleep: PoseFunction = (t, b, name) => asleep(lie(1, b), t, name);
+const sleepSide: PoseFunction = (t, b, name) => asleep(lieSide(1, b), t, name);
+
+/**
+ * Escada do beliche. Enquanto o corpo sobe, o pé de apoio desce em relação a ele na mesma medida:
+ * assim fica parado no degrau. Pés e mãos se alternam, em cruz.
+ */
+function climb(t: number, b: Body): Pose {
+  const step = RUNG / CHARACTER_SCALE;
+  /** Altura em relação ao corpo: um degrau acima no começo do apoio, e zero no fim. */
+  const grip = (phase: number) => {
+    const p = ((phase % 1) + 1) % 1;
+    return p < 0.5 ? step * (1 - p * 2) : step * smooth(p, 0.5, 1);
+  };
+  /** Fora do apoio, afasta-se da escada para passar pelo degrau. */
+  const clear = (phase: number) => {
+    const p = ((phase % 1) + 1) % 1;
+    return p < 0.5 ? 0 : Math.sin((p - 0.5) * TAU);
+  };
+  const foot = (phase: number): Foot => ({ y: grip(phase), z: 3 - clear(phase) * 3, pitch: 0 });
+  const hand = (phase: number): Vec3 => [1.5, grip(phase), 9.5 - clear(phase) * 2];
+  return {
+    yaw: Math.PI - 0.16,
+    hip: [Math.sin(t * TAU) * 1.2, b.hipY + 0.5, -1.5],
+    lean: [0, 1.5],
+    feet: [foot(t), foot(t + 0.5)],
+    hands: [hand(t + 0.5), hand(t)],
+    head: [-0.2, 0, 0],
+  };
+}
+
+const POSES: Record<Clip, PoseFunction> = {
+  walk, away, toward, ride, eat, dance, lie, sleep, climb, lieSide, sleepSide,
 };
 
 /** Os dois lados do corpo: +1 é o esquerdo do Red. */
@@ -231,23 +318,8 @@ export function solve(
     uArm: b.arm, uLeg: b.leg, uJaw: b.jaw, uHeadScale: b.head, uBrowY: b.browY, uBrowTilt: b.browTilt,
   };
 
-  if (clip === 'sleep') {
-    const breath = Math.sin(t * TAU);
-    return {
-      ...common,
-      sleep: true, food: false, shadow: true,
-      joints: Array.from({ length: 17 }, (): Vec3 => [0, 0, 0]),
-      body: rotZ(0),
-      // Deitado: o topo da cabeça aponta para a esquerda e o rosto vira para a câmera.
-      head: mul(rotX(-0.55), rotZ(Math.PI / 2)),
-      uHeadPos: [-15.5, 14.5, 1],
-      uBreath: breath * 0.8, uEyeOpen: 0, uSmile: personality === 'grumpy' ? -0.8 : 0.5,
-      uMouthOpen: Math.max(0, breath) * 0.55, uGaze: [0, 0],
-    };
-  }
-
   const pose = POSES[clip](t, b, personality);
-  const turn = mul(rotZ(pose.roll ?? 0), rotY(yaw ?? pose.yaw));
+  const turn = mul(rotX(-(pose.recline ?? 0)), rotY(yaw ?? pose.yaw));
   const { hip } = pose;
   const chest: Vec3 = [hip[0] + pose.lean[0], hip[1] + b.torso - 3, hip[2] + pose.lean[1]];
   const neck: Vec3 = [chest[0] + pose.lean[0] * 0.3, chest[1] + 6.5, chest[2] + pose.lean[1] * 0.4 + 0.6];
@@ -275,28 +347,28 @@ export function solve(
     const wide = b.hip * 0.52;
     const top: Vec3 = [hip[0] + side * wide, hip[1] - 1, hip[2]];
     const ankle: Vec3 = [
-      side * (wide + (clip === 'dance' ? 1.6 : 0.3)) + (pose.roll === undefined ? 0 : hip[0]),
+      side * (wide + (clip === 'dance' ? 1.6 : 0.3)) + (foot.x ?? 0),
       foot.y + 3.6 + Math.max(0, -foot.pitch) * 2, foot.z,
     ];
-    joints.push(top, bend(top, ankle, (b.hipY - 1.5) / 2, [side * 0.25, 0, 1]), ankle);
+    joints.push(top, bend(top, ankle, (b.hipY - 1.5) / 2, [side * 0.25, (pose.kneeUp ?? 0) * 4, 1]), ankle);
     toes.push(add(ankle, [side * 0.9, -1.2 + Math.sin(foot.pitch) * 4.6, Math.cos(foot.pitch) * 4.6]));
   });
   joints.push(...toes);
 
   // Tombar gira em volta do quadril; o resto gira em volta do centro.
-  const place = (point: Vec3): Vec3 => (pose.roll === undefined
+  const place = (point: Vec3): Vec3 => (pose.recline === undefined
     ? apply(turn, point) : add(apply(turn, sub(point, hip)), hip));
 
   const [nod, look, tilt] = pose.head;
   return {
     ...common,
-    sleep: false, food: !!pose.food, shadow: true,
+    sleep: clip === 'sleep' || clip === 'sleepSide', food: !!pose.food, shadow: true,
     joints: joints.map(place),
     body: turn,
     // Com o giro dado pelo jogo, o olhar segue o corpo.
     head: mul(turn, mul(rotY(yaw === undefined ? look : 0), mul(rotX(nod), rotZ(-tilt)))),
     uHeadPos: place(head),
-    uBreath: 0,
+    uBreath: pose.breath ?? 0,
     uEyeOpen: pose.eyeOpen ?? b.eye,
     uSmile: pose.smile ?? b.smile,
     uMouthOpen: pose.mouthOpen ?? 0,

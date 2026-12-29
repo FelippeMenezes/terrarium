@@ -6,6 +6,7 @@ import { Actor } from './Actor';
 import { AquariumMap } from './AquariumMap';
 import { CameraControl } from './CameraControl';
 import { CHARACTER_SCALE } from './characters';
+import { Curtains } from './Curtains';
 import { Doors } from './Doors';
 import { type Project, ResidentMotion } from './ResidentMotion';
 import { ResidentSprites } from './ResidentSprites';
@@ -24,6 +25,7 @@ export class AquariumScene extends Phaser.Scene {
   /** Só sem placa de vídeo. */
   private sprites: ResidentSprites | null = null;
   private readonly doors = new Doors(world.layout);
+  private readonly curtains = new Curtains(world.layout);
   private map!: AquariumMap;
   private control!: CameraControl;
   private accumulator = 0;
@@ -34,7 +36,7 @@ export class AquariumScene extends Phaser.Scene {
 
   create(): void {
     const canvasMode = this.game.renderer.type === Phaser.CANVAS;
-    this.map = new AquariumMap(this, canvasMode, world.layout, this.doors);
+    this.map = new AquariumMap(this, canvasMode, world.layout, this.doors, this.curtains);
     this.control = new CameraControl(this);
     if (canvasMode) this.sprites = new ResidentSprites(this, world.layout, this.doors);
     // No 3D, este canvas só recebe o mouse. Transparente, o navegador nem precisa compô-lo.
@@ -71,6 +73,9 @@ export class AquariumScene extends Phaser.Scene {
       motion.update(progress, delta, this.time.now, visible, this.project);
     }
     this.doors.update(delta, this.motions.values());
+    this.curtains.update(delta, this.motions.values());
+    for (const motion of this.motions.values()) if (this.curtains.hides(motion)) motion.visible = false;
+    this.map.drawOpenings(visible);
     if (this.sprites) this.sprites.draw(this.motions.values(), session.selectedId);
     else this.map.drawScene(this.updateActors(delta));
 
@@ -100,9 +105,9 @@ export class AquariumScene extends Phaser.Scene {
     let nearest: ResidentMotion | null = null;
     for (const motion of this.motions.values()) {
       if (!motion.visible) continue;
-      const lying = motion.clip === 'sleep';
+      const lying = motion.clip === 'sleep' || motion.clip === 'sleepSide';
       const size = CHARACTER_SCALE * motion.screen.scale;
-      const [halfWidth, height] = lying ? [32 * size, 28 * size] : [19 * size, 66 * size];
+      const [halfWidth, height] = lying ? [20 * size, 32 * size] : [19 * size, 66 * size];
       const inside = Math.abs(at.x - motion.screen.x) < halfWidth
         && at.y < motion.screen.y && at.y > motion.screen.y - height;
       if (inside && (!nearest || motion.depth < nearest.depth)) nearest = motion;

@@ -1,5 +1,7 @@
 // Tipos da simulação. Nada aqui (nem em src/sim) conhece Phaser ou React.
 
+import type { SpotKind } from './furniture.ts';
+
 export type Personality = 'glutton' | 'lazy' | 'social' | 'grumpy';
 export type Activity = 'eat' | 'sleep' | 'party';
 
@@ -32,9 +34,15 @@ export interface Resident {
   floor: number;
   /** Distância da frente da sala: 0 é junto ao vidro; cresce para o fundo. */
   depth: number;
-  /** Reservou uma cama nesta viagem. Falso = dorme no tapete. */
-  hasBed: boolean;
+  /** Lugar reservado nesta viagem. null = dorme no tapete. */
+  spot: SpotKind | null;
   leavingBed: boolean;
+  /** De que lado do beliche está a escada: 1 = direita, -1 = esquerda. Vale até sair da cama. */
+  bedSide: 1 | -1;
+  /** Dorme de ladinho, encolhido, ou de costas. Sorteado a cada vez que se deita. */
+  onSide: boolean;
+  /** Escada do beliche: 0 = no chão; 1 = na altura da cama de cima. */
+  climbed: number;
   /** 0 = em pé, junto à cama; 1 = deitado. */
   inBed: number;
   /** Total já caminhado. Move as pernas na animação. */
@@ -44,6 +52,7 @@ export interface Resident {
   previousFloor: number;
   previousDepth: number;
   previousWalked: number;
+  previousClimbed: number;
   previousInBed: number;
   activity: Activity;
   targetX: number;

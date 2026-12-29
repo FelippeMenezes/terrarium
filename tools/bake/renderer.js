@@ -33,7 +33,6 @@ export function createRenderer(source, layout) {
       else gl.uniform1f(at(name), value);
     }
     gl.uniform1i(at('uPass'), pass);
-    gl.uniform1i(at('uSleep'), s.sleep ? 1 : 0);
     gl.uniform1i(at('uFood'), s.food ? 1 : 0);
     gl.uniform1i(at('uShadow'), s.shadow ? 1 : 0);
     gl.uniform3fv(at('J'), s.joints.flat());
@@ -59,7 +58,7 @@ export function createRenderer(source, layout) {
       if (pose.sleep && pass === 0) {
         context.fillStyle = `rgba(255,255,255,${0.95 - t * 0.7})`;
         context.font = `bold ${(8 + t * 5) * pixels}px sans-serif`;
-        context.fillText('z', x + (24 + t * 12) * pixels, y + (42 - t * 24) * pixels);
+        context.fillText('z', x + (44 + t * 8) * pixels, y + (46 - t * 24) * pixels);
       }
     });
     const blob = await target.convertToBlob({ type: 'image/webp', quality });

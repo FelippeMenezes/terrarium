@@ -1,8 +1,9 @@
-import { BEDS } from '../sim/furniture';
+import { BUNK } from '../sim/furniture';
 import type { Layout } from '../sim/layout';
 import { DOOR_DEPTH, WALL_WIDTH } from '../sim/map';
 import { lightAt, LIGHT_SIZE } from './roomLights';
 import { floorY } from './rooms';
+import { isLying } from './characters';
 import type { ResidentMotion } from './ResidentMotion';
 import { blendPose, faceOf, POSE_SIZE, samplePose, type ModelClip } from './skeleton';
 
@@ -10,7 +11,7 @@ import { blendPose, faceOf, POSE_SIZE, samplePose, type ModelClip } from './skel
 const FADE = 260;
 /** Rapidez do giro do corpo e da mudança de luz entre uma sala e outra. */
 const TURN = 110;
-/** Para dar as costas à cama, sem pressa. */
+/** Para dar as costas à cama ou à escada, sem pressa. */
 const TURN_TO_LIE = 190;
 const LIGHT = 220;
 const TAU = Math.PI * 2;
@@ -41,7 +42,7 @@ export class Actor {
   }
 
   get asleep(): boolean {
-    return this.clip === 'sleep';
+    return this.clip === 'sleep' || this.clip === 'sleepSide';
   }
 
   get riding(): boolean {
@@ -50,8 +51,9 @@ export class Actor {
 
   /** Altura do que está embaixo dele, o piso ou o colchão: é onde a sombra cai. */
   get ground(): number {
-    const { height, depth, floor } = this.motion;
-    return floorY(floor) - (height > 0 && depth > BEDS.front ? BEDS.height : 0);
+    const { height, depth, floor, resident } = this.motion;
+    const onBed = height > 0 && depth > BUNK.front;
+    return floorY(floor) - (onBed ? BUNK.height + (resident.climbed > 0 ? BUNK.rise : 0) : 0);
   }
 
   update(delta: number, now: number): void {
@@ -74,7 +76,8 @@ export class Actor {
   /** Vira aos poucos para onde anda. Nas outras ações fica de frente. */
   private turn(delta: number): void {
     const { clip, resident } = this.motion;
-    let goal = 0;
+    // Na escada, fica de costas para o vidro.
+    let goal = clip === 'climb' ? Math.PI : 0;
     if (clip === 'walk' || clip === 'away' || clip === 'toward') {
       const dx = resident.x - resident.previousX;
       const inward = resident.depth - resident.previousDepth;
@@ -84,7 +87,7 @@ export class Actor {
     }
     // Pelo lado mais curto.
     const away = ((goal - this.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI;
-    this.yaw += away * (1 - Math.exp(-delta / (clip === 'lie' ? TURN_TO_LIE : TURN)));
+    this.yaw += away * (1 - Math.exp(-delta / (isLying(clip) || clip === 'climb' ? TURN_TO_LIE : TURN)));
   }
 
   private animate(now: number, fresh: boolean): void {

@@ -38,7 +38,19 @@ try {
     const name = `${personality}-${hair}`;
     if (only && only !== name) continue;
     const poses = Object.entries(layout.CLIPS).flatMap(([clip, { length }]) => (
-      Array.from({ length }, (_, i) => ({ t: i / length, ...solve(clip, i / length, personality, hair) }))
+      Array.from({ length }, (_, i) => {
+        // Deitar de ladinho só tem os quadros que diferem de deitar de costas.
+        const lie = layout.CLIPS.lie.length;
+        const index = clip === 'lieSide' ? layout.SIDE_FROM + i : i;
+        const pose = solve(clip, index / (clip === 'lieSide' ? lie : length), personality, hair);
+        const lift = layout.isLying(clip) ? layout.lieLift(index / (lie - 1)) : 0;
+        const raise = ([x, y, z]) => [x, y + lift, z];
+        return {
+          t: i / length, ...pose, joints: pose.joints.map(raise), uHeadPos: raise(pose.uHeadPos),
+          // A sombra fica no chão do quadro, que ali já não é o colchão.
+          shadow: pose.shadow && lift === 0,
+        };
+      })
     ));
     // Luz com leve compressão; máscara sem perda (qualidade 1), para as cores não vazarem.
     for (const [pass, suffix, quality] of [[0, 'shade', 0.9], [1, 'mask', 1]]) {
