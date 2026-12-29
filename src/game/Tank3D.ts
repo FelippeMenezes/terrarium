@@ -22,8 +22,8 @@ const PROFILE: [out: number, depth: number, color: string][] = [
 const SIDES = [1.08, 0.86, 0.8, 1];
 
 const PEBBLES = ['#8f857e', '#b3a78f', '#7d726c', '#c4c0b8', '#5fa0a8', '#5fa0a8'].map(hex);
-/** Distância média entre as pedrinhas. */
-const PEBBLE = 17;
+/** Distância média entre as pedrinhas: cascalho de 1,5 a 2 cm. Menor que isso, pesa demais. */
+const PEBBLE = 12;
 
 /** Filete de madeira acima e abaixo do vidro: o piso de uma sala e o teto da outra. */
 const LIP = 3;
@@ -201,9 +201,9 @@ function buildGravel(gl: WebGLRenderingContext): ColorMesh {
   const rows = Math.ceil(GRAVEL_HEIGHT / PEBBLE) + 1;
   for (let row = 0; row < rows; row++) {
     for (let x = row % 2 ? PEBBLE / 2 : 0; x <= MAP_WIDTH; x += PEBBLE) {
-      const cx = x + (random() - 0.5) * 7;
-      const cy = MAP_HEIGHT + row * PEBBLE + (random() - 0.5) * 7;
-      const [wide, tall] = [9 + random() * 4, 7 + random() * 4];
+      const cx = x + (random() - 0.5) * 5;
+      const cy = MAP_HEIGHT + row * PEBBLE + (random() - 0.5) * 5;
+      const [wide, tall] = [6.4 + random() * 2.8, 5 + random() * 2.8];
       const tilt = random() * Math.PI;
       // Mais fundo, chega menos luz.
       const shade = (0.8 + random() * 0.35) * (1 - (0.3 * (cy - MAP_HEIGHT)) / GRAVEL_HEIGHT);
@@ -215,12 +215,12 @@ function buildGravel(gl: WebGLRenderingContext): ColorMesh {
           const [px, py] = [Math.cos(angle) * wide * size, Math.sin(angle) * tall * size];
           const [rx, ry] = [px * Math.cos(tilt) - py * Math.sin(tilt), px * Math.sin(tilt) + py * Math.cos(tilt)];
           // Luz de cima e da esquerda
-          const facing = (-rx * 0.4 - ry * 0.9) / 10;
+          const facing = (-rx * 0.4 - ry * 0.9) / 7;
           return vertex(cx + rx, cy + ry, depth - forward, color, shade * (lit + facing * 0.35));
         });
       const outer = ring(1, 0, 0.55);
-      const inner = ring(0.6, 5, 1);
-      const top = vertex(cx, cy, depth - 6.5, color, shade * 1.12);
+      const inner = ring(0.6, 3.5, 1);
+      const top = vertex(cx, cy, depth - 4.6, color, shade * 1.12);
       for (let i = 0; i < SIDES_OF_PEBBLE; i++) {
         const j = (i + 1) % SIDES_OF_PEBBLE;
         indices.push(outer[i]!, outer[j]!, inner[j]!, outer[i]!, inner[j]!, inner[i]!);
