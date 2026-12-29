@@ -6,7 +6,7 @@ import type { Activity } from './types.ts';
 // Tudo em `x` a partir do meio da sala. Mudou algo? Rode "npm run bake:rooms".
 
 /** Ambientes que já existem. Para criar outro, comece por aqui. */
-export const ROOMS: Activity[] = ['sleep', 'idle', 'generate'];
+export const ROOMS: Activity[] = ['sleep', 'idle', 'generate', 'glass'];
 
 /** Quantos módulos vizinhos e iguais formam a sala. */
 export type Modules = 1 | 2 | 3;

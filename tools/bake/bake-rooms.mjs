@@ -347,6 +347,8 @@ function furnitureOf(activity, modules) {
     }
     // Só os furos do canudo de ar, na mesma posição da lista dos beliches. As rodas e o carregador ficam em volta de cada LED.
     if (activity === 'idle' || activity === 'generate') return airHolesOf(modules);
+    // Só o vidro
+    if (activity === 'glass') return [];
     throw new Error(`Faltam os móveis do ambiente ${activity}`);
   };
   return list(places(), 12);
@@ -434,7 +436,8 @@ async function buildMesh(page, scene) {
       return y > 0 && y < H && z > back;
     }) && !(n[1] < -0.9 && surface.positions[t[0]][1] < 3);
   });
-  const light = simplify({ positions: surface.positions, triangles: seen }, layout.furnitureTriangles(scene.activity) * scene.modules);
+  // A sala de vidro não tem móvel nenhum para simplificar
+  const light = !seen.length ? { positions: [], triangles: [] } : simplify({ positions: surface.positions, triangles: seen }, layout.furnitureTriangles(scene.activity) * scene.modules);
   // Os canudos de ar e os fios são finos: ganham o dobro de pontos na textura. Cada trecho reto é
   // recortado à parte, senão formariam um "T", com muita textura vazia em volta. O do fundo vai em duas
   // metades: inteiro, o da sala de 3 módulos não caberia na largura da textura. O carregador ganha o triplo, por causa

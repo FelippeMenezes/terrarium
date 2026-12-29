@@ -8,8 +8,8 @@ import type { Activity, Stop } from './types.ts';
 // A planta é só uma lista de peças, do jeito que o jogador vai construir: "um módulo de
 // cozinha no andar 2, casa 9". Salas, portas e caminhos são sempre calculados a partir dela.
 
-/** Uma peça da planta. `cell`: a primeira casa que ela ocupa. `locked`: módulo de uma sala trancada. */
-export interface Placement { kind: Activity | 'elevator'; floor: number; cell: number; locked?: boolean }
+/** Uma peça da planta. `cell`: a primeira casa que ela ocupa. `locked`: módulo de uma sala trancada. `apart`: não se funde com o da esquerda. */
+export interface Placement { kind: Activity | 'elevator'; floor: number; cell: number; locked?: boolean; apart?: boolean }
 
 /** Um ou mais módulos iguais e vizinhos, já fundidos. */
 export interface Room {
@@ -188,9 +188,9 @@ export class Layout {
   private arrange(pieces: Placement[]): void {
     let end = -1;
     let room = null as Room | null;
-    for (const { kind, floor, cell, locked = false } of pieces) {
+    for (const { kind, floor, cell, locked = false, apart = false } of pieces) {
       const touches = cell === end;
-      const merges = touches && room?.activity === kind && room.locked === locked && room.modules < MAX_MODULES;
+      const merges = touches && !apart && room?.activity === kind && room.locked === locked && room.modules < MAX_MODULES;
       // Sala trancada é um corredor à parte: o que vem depois dela já é outro.
       if (!touches || (!merges && (locked || room?.locked))) this.areas.push(this.areas.length);
       const corridor = this.areas.length - 1;
@@ -245,8 +245,8 @@ export class Layout {
   }
 }
 
-/** Uma letra por módulo, da esquerda para a direita; | é um elevador, x é uma sala vazia trancada e . é uma casa vazia. */
-const LETTERS: Record<string, Placement['kind']> = { s: 'sleep', p: 'party', e: 'eat', i: 'idle', g: 'generate', x: 'idle', '|': 'elevator' };
+/** Uma letra por módulo, da esquerda para a direita; | é um elevador, x é uma sala vazia trancada, v é uma sala de vidro e . é uma casa vazia. */
+const LETTERS: Record<string, Placement['kind']> = { s: 'sleep', p: 'party', e: 'eat', i: 'idle', g: 'generate', x: 'idle', v: 'glass', '|': 'elevator' };
 
 /** Lê uma planta escrita com LETTERS, um texto por andar. */
 export function readPlan(floors: string[]): Placement[] {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Layout, readPlan } from '../sim/layout';
 import { CELL_WIDTH, GLASS_THICKNESS } from '../sim/map';
-import { glassJoints, glassWalls, onRoof } from './glass';
+import { glassDecks, glassJoints, glassWalls, onRoof } from './glass';
 import { PIPE_RADIUS } from './rooms';
 
 /** Casas em que há emenda no primeiro andar. */
@@ -35,6 +35,18 @@ describe('vidro das paredes', () => {
   it('há um em cada parede, e um só entre duas salas', () => {
     const walls = glassWalls(new Layout(readPlan(['sp|s'])));
     expect(walls.map(({ x }) => x / CELL_WIDTH)).toEqual([0, 3, 6, 7, 10]);
+  });
+
+  it('toma o lugar da tábua só do lado das salas de vidro', () => {
+    const walls = glassWalls(new Layout(readPlan(['vs|v'])));
+    expect(walls.map(({ bare }) => bare)).toEqual([[false, true], [true, false], [false, false], [false, true], [true, false]]);
+    // A última sala encosta na ponta do aquário, e além dela não há nada
+    const edge = glassWalls(new Layout(readPlan(['iiii|iiii|v'])));
+    expect(edge.at(-1)!.bare).toEqual([true, false]);
+  });
+
+  it('só as salas de vidro têm piso e teto de vidro', () => {
+    expect(glassDecks(new Layout(readPlan(['sv', 'ii']))).map(({ floor, at }) => [floor, at])).toEqual([[0, 'floor'], [0, 'ceiling']]);
   });
 
   it('cabe ao lado do cano do elevador, com a luva dele', () => {

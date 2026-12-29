@@ -1,3 +1,4 @@
+import { addGlassFloor } from './sim/glassFloor';
 import { Layout } from './sim/layout';
 import { createRandom } from './sim/random';
 import { randomPlan } from './sim/randomPlan';
@@ -17,7 +18,7 @@ export const forceCanvas = params.get('renderer') === 'canvas';
  * enquanto não mudar, as salas e os elevadores são sempre os mesmos.
  */
 const DEMO_AQUARIUM = 2;
-const layout = new Layout(randomPlan(createRandom(DEMO_AQUARIUM)));
+const layout = new Layout(addGlassFloor(randomPlan(createRandom(DEMO_AQUARIUM))));
 
 export const world = new World(Date.now(), layout);
 

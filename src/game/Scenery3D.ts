@@ -13,7 +13,7 @@ import {
 import { House3D } from './House3D';
 import { figureOf } from './poses';
 import { ResidentModels } from './ResidentModels';
-import { LIGHT_SIZE } from './roomLights';
+import { isUnlit, LIGHT_SIZE } from './roomLights';
 import { BOARD_THICKNESS, FLOOR_HEIGHT, floorY, MAX_TEXTURE } from './rooms';
 import type { SaloonDoors } from './SaloonDoors';
 import { Shadows } from './Shadows';
@@ -185,10 +185,11 @@ export class Scenery3D {
       this.bind(mesh);
       for (const room of visible) {
         if (room.activity !== scene.activity || room.modules !== scene.modules) continue;
-        gl.uniform1f(uniforms.uUnlit!, room.locked ? 1 : 0);
+        gl.uniform1f(uniforms.uUnlit!, isUnlit(room) ? 1 : 0);
         gl.uniform3f(uniforms.uRoom!, room.left + room.width / 2, floorY(room.floor), 1 / 16);
         gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
-        if (room.floor === 0) this.drawCeilingBoard(view, mesh, room);
+        // A de vidro não tem tábua: o Tank3D desenha o teto dela
+        if (room.floor === 0 && room.activity !== 'glass') this.drawCeilingBoard(view, mesh, room);
       }
     }
     this.closets.draw(view, visible, closets);

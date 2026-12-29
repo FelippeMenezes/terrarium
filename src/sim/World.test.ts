@@ -528,3 +528,13 @@ describe('World', () => {
     expect(world.add(someone)).toBeNull();
   });
 });
+
+describe('World: salas de vidro', () => {
+  it('quem vai a uma fica à toa, em pé, sem recuperar nada', () => {
+    const world = new World(1, new Layout(readPlan(['v'])));
+    const resident = world.add(someone)!;
+    for (let i = 0; i < 400 && resident.state !== 'doing'; i++) world.step();
+    expect(resident).toMatchObject({ state: 'doing', activity: 'idle', spot: null });
+    expect(NEED_OF[resident.activity]).toBeUndefined();
+  });
+});

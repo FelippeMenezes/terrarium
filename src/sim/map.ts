@@ -39,6 +39,6 @@ export const BACK_WALL = 244;
 /** Corredor livre entre o vidro e os móveis. */
 export const AISLE = 80;
 /** Até onde se caminha para o fundo, em cada tipo de sala. */
-export const FREE_DEPTH: Partial<Record<Activity, number>> = { sleep: 118, idle: 200, generate: 100 };
+export const FREE_DEPTH: Partial<Record<Activity, number>> = { sleep: 118, idle: 200, generate: 100, glass: 200 };
 /** O mesmo, para uma sala que ainda não tem móveis. */
 export const UNFURNISHED_DEPTH = 140;

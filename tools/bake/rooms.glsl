@@ -8,7 +8,7 @@ precision highp float;
 uniform vec2 uSize;      // tamanho da imagem, em unidades do jogo
 uniform float uScale;    // pixels por unidade
 uniform vec2 uOffset;    // canto do ladrilho, em pixels
-uniform int uPiece;      // ambiente (0 = dormitório, 1 = sala vazia e 2 = sala das rodas, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
+uniform int uPiece;      // ambiente (0 = dormitório, 1 = sala vazia, 2 = sala das rodas e 3 = sala de vidro, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
 uniform float uHalf;     // salas: do meio até o lado de dentro da parede
 uniform float uAt[12];   // onde fica cada móvel: ver furnitureOf, em bake-rooms.mjs
 uniform vec3 uAmbient;   // luz da sala: ver roomLights.ts
@@ -142,7 +142,7 @@ void shell(inout vec2 m, vec3 p) {
   float back = -230., middle = (back + FRONT + uAisle) * .5, deep = FRONT + uAisle - middle;
   slab(m, p, back, front);
   add(m, box(p - vec3(0, H + SLAB * .5, middle), vec3(900., SLAB * .5, deep), 1.6), SLABM);
-  add(m, box(p - vec3(0, H - 3., BACK), vec3(700., 4., 3.5), 1.2), WOOD);
+  if (room != 3) add(m, box(p - vec3(0, H - 3., BACK), vec3(700., 4., 3.5), 1.2), WOOD);
 }
 
 // ---------- Elevador de cano de PVC ----------
@@ -460,7 +460,7 @@ vec2 map(vec3 p) {
   }
   if (uMode != 1) shell(m, p);
   if (room == 0) dormitory(m, p);
-  if (room > 0) airAndPower(m, p);
+  if (room == 1 || room == 2) airAndPower(m, p);
   if (room == 2) generator(m, p);
   return m;
 }
@@ -780,10 +780,41 @@ vec3 penColor(vec3 p, vec3 n, out float gloss) {
   float bubble = length(vec2(along - (cell + .2 + seed * .6) * 23., (v - .25) * uWater[0])) - .5 - seed * .6;
   return mix(c, vec3(.8, .9, .95), smoothstep(.3, -.1, bubble) * step(.35, seed) * .8);
 }
+/**
+ * Sala de vidro, sem mais nada. Atrás dela aparece a parede da casa, já pintada aqui: transparência de verdade
+ * custaria caro em um computador antigo. A cor quase não depende de lâmpada (`glow`), porque não há nenhuma.
+ */
+vec3 clearGlass(vec3 p, vec3 n, out float gloss, out vec3 glow) {
+  gloss = .5;
+  vec3 c;
+  // Distância até a quina mais próxima, onde duas placas se encontram
+  float corner;
+  if (abs(n.z) > .5) {
+    // A parede da casa (#7d9d92, em House3D.ts), esverdeada pelo vidro e mais clara em cima
+    c = vec3(.19, .36, .32) * mix(.82, 1.12, p.y / H);
+    float along = mod(p.x + p.y * .7 + W, 396.);
+    c += .075 * smoothstep(120., 126., along) * smoothstep(196., 180., along) + .05 * smoothstep(214., 217., along) * smoothstep(232., 229., along);
+    corner = min(W - abs(p.x), min(p.y, H - p.y));
+  } else if (abs(n.y) > .5) {
+    c = n.y > 0. ? vec3(.2, .37, .36) : vec3(.13, .27, .27);
+    corner = min(p.z - BACK, W - abs(p.x));
+  } else {
+    c = vec3(.15, .31, .305);
+    corner = min(p.z - BACK, min(p.y, H - p.y));
+  }
+  if (abs(n.z) < .5) c *= mix(.72, 1.1, smoothstep(BACK, FRONT + uAisle, p.z));
+  // A quina é polida: um fio claro, com uma sombra ao lado
+  c *= 1. - .3 * smoothstep(9., 2.5, corner);
+  c = mix(c, vec3(.5, .8, .78), smoothstep(2.6, 1.2, corner) * .75);
+  glow = c * .72;
+  return c * .3;
+}
 vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out vec3 glow) {
   gloss = .08; mirror = 0.; glow = vec3(0);
   if (id == STRIPE + 200.) { gloss = .55; return pipeColor(p) * .8; }
   id = mod(id, 100.);
+  // Da sala de vidro, só não são de vidro a porta e a tábua do teto da sala de baixo
+  if (room == 3 && id != DOOR && !(id == FLOOR && p.y < -SLAB * .5)) return clearGlass(p, n, gloss, glow);
   if (id == WALL) {
     if (room == LOOSE) return vec3(.1, .2, .22) * (.8 + .3 * noise(p.xy * .05));
     float side = abs(p.x) - W;

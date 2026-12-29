@@ -312,7 +312,7 @@ export class World {
     resident.sentTo = null;
     const room = ordered ?? (sentTo && this.layout.roomAt(sentTo.x, sentTo.floor)) ?? this.chooseRoom(resident);
     // Se não há lugar para o que ele queria, faz o que a sala escolhida oferece.
-    resident.activity = room.activity;
+    resident.activity = room.activity === 'glass' ? 'idle' : room.activity;
     // Ninguém se deita com a roupa do dia: antes da cama, o banheiro do mesmo quarto.
     if (hasCloset(room.activity)) {
       this.goToCloset(resident, room, 'nightwear');
@@ -335,7 +335,7 @@ export class World {
   }
 
   private chooseRoom(resident: Resident): Room {
-    const crowd: Record<Activity, number> = { eat: 0, sleep: 0, party: 0, idle: 0, generate: 0 };
+    const crowd: Record<Activity, number> = { eat: 0, sleep: 0, party: 0, idle: 0, generate: 0, glass: 0 };
     for (const other of this.residents) {
       if (other !== resident) crowd[other.activity]++;
     }
@@ -419,14 +419,14 @@ export class World {
       .filter((room) => layout.reachable({ x, floor }, { x: room.left, floor: room.floor }))
       .sort((a, b) => distance(a) - distance(b));
     const crowd = this.guestsByRoom();
-    const withSpace = (wanted: Activity) => reachable.filter((room) =>
-      room.activity === wanted && (crowd.get(room) ?? 0) < capacityOf(room));
-    // Sem lugar para o que queria, corre em uma roda livre ou fica à toa em uma sala vazia. Se não houver
+    const withSpace = (...wanted: Activity[]) => reachable.filter((room) =>
+      wanted.includes(room.activity) && (crowd.get(room) ?? 0) < capacityOf(room));
+    // Sem lugar para o que queria, corre em uma roda livre ou fica à toa em uma sala vazia, de vidro ou não. Se não houver
     // nada disso, vai a qualquer sala.
     const wanted = withSpace(activity);
     const wheels = wanted.length ? [] : withSpace('generate');
     const spin = wheels.length > 0 && this.random() < WHEEL_CHANCE;
-    const offered = [wanted, spin ? wheels : [], withSpace('idle'), reachable].find((rooms) => rooms.length)!;
+    const offered = [wanted, spin ? wheels : [], withSpace('idle', 'glass'), reachable].find((rooms) => rooms.length)!;
     // Vai a outra sala, se houver: senão, quem acabou de acordar poderia se deitar ali mesmo de novo.
     const here = layout.roomAt(x, floor);
     const elsewhere = offered.filter((room) => room !== here);
