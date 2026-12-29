@@ -216,6 +216,10 @@ export class Walls3D {
     for (const height of [0, SLAB]) {
       this.quad([[0, height, edge], [OUTER, height, edge], [OUTER, height, BACK], [0, height, BACK]], none);
     }
-    this.quad([[0, SLAB, edge], [OUTER, SLAB, edge], [OUTER, 0, edge], [0, 0, edge]], none);
+    // E o vidro de cima: onde o elevador termina, nenhuma parede do outro andar o protege.
+    for (const bottom of [SLAB, TOP]) {
+      const top = bottom - SLAB;
+      this.quad([[0, bottom, edge], [OUTER, bottom, edge], [OUTER, top, edge], [0, top, edge]], none);
+    }
   }
 }
