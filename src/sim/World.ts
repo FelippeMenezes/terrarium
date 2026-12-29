@@ -5,6 +5,7 @@ import { DOOR_DEPTH } from './map';
 import { createRandom } from './random';
 import { randomPlan } from './randomPlan';
 import type { Activity, Needs, NewResident, Resident } from './types';
+import { isWearable } from './wardrobe';
 
 export const MAX_RESIDENTS = 200;
 /** A simulação anda em passos fixos de 0,1 s, seja qual for o FPS da tela. */
@@ -62,6 +63,8 @@ export class World {
   /** Devolve null quando o aquário está cheio. */
   add(data: NewResident): Resident | null {
     if (this.residents.length >= MAX_RESIDENTS) return null;
+    // O painel só oferece o que serve. Chegar aqui é erro de programação, não escolha do jogador.
+    if (!isWearable(data.look.outfit, data.look.gender)) throw new Error(`A roupa de ${data.name} não serve`);
 
     const { rooms } = this.layout;
     const room = rooms[Math.floor(this.random() * rooms.length)]!;

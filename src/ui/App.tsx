@@ -1,7 +1,13 @@
 import { useEffect, useReducer, useState, type FormEvent } from 'react';
-import { ACTIVITY_LABELS, HAIR_STYLE_LABELS, PERSONALITY_LABELS } from '../labels';
-import { HAIRS, session, SHIRTS, SKINS, world } from '../session';
+import {
+  ACTIVITY_LABELS, BUILD_LABELS, CLOTHES_LABELS, GENDER_LABELS, HAIR_STYLE_LABELS, PERSONALITY_LABELS,
+  SLOT_LABELS,
+} from '../labels';
+import { HAIRS, session, SKINS, world } from '../session';
 import type { HairStyle, Personality, Resident } from '../sim/types';
+import {
+  type Build, type ClothesId, clothesFor, type Gender, type Outfit, type Slot, SLOTS, WARDROBE, type Worn,
+} from '../sim/wardrobe';
 
 /**
  * Redesenha o painel 4 vezes por segundo, lendo o estado atual da simulação.
@@ -106,20 +112,71 @@ function Swatches(props: {
   );
 }
 
+function Choice<T extends string>(props: {
+  label: string; options: Partial<Record<T, string>>; value: T; onChange: (value: T) => void;
+}) {
+  return (
+    <label>
+      {props.label}
+      <select value={props.value} onChange={(e) => props.onChange(e.target.value as T)}>
+        {Object.entries<string | undefined>(props.options).map(([value, label]) => (
+          <option key={value} value={value}>{label}</option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+const firstColor = (item: ClothesId): Worn => ({ item, color: WARDROBE[item].colors[0] });
+
+/** Escolhe a peça e a cor. Uma roupa nova no guarda-roupa aparece aqui sozinha. */
+function ClothesChoice({ slot, gender, worn, onChange }: {
+  slot: Slot; gender: Gender; worn: Worn; onChange: (worn: Worn) => void;
+}) {
+  const options = Object.fromEntries(clothesFor(slot, gender).map((id) => [id, CLOTHES_LABELS[id]]));
+  return (
+    <>
+      <Choice<ClothesId>
+        label={SLOT_LABELS[slot]} options={options} value={worn.item}
+        onChange={(item) => onChange(firstColor(item))}
+      />
+      <Swatches
+        label="Cor" colors={WARDROBE[worn.item].colors} value={worn.color}
+        onChange={(color) => onChange({ ...worn, color })}
+      />
+    </>
+  );
+}
+
 function CreateForm() {
   const [name, setName] = useState('');
   const [personality, setPersonality] = useState<Personality>('glutton');
+  const [gender, setGender] = useState<Gender>('female');
+  const [build, setBuild] = useState<Build>('athletic');
   const [skin, setSkin] = useState(SKINS[0]!);
   const [hair, setHair] = useState(HAIRS[0]!);
   const [hairStyle, setHairStyle] = useState<HairStyle>('short');
-  const [shirt, setShirt] = useState(SHIRTS[0]!);
+  const [outfit, setOutfit] = useState<Outfit>({
+    top: firstColor('tee-basic'), bottom: firstColor('pants'), shoes: firstColor('flats'),
+  });
   const [full, setFull] = useState(false);
+
+  function changeGender(next: Gender) {
+    setGender(next);
+    // Troca só o que não serve no outro corpo.
+    const fit = (slot: Slot): Worn => {
+      const options = clothesFor(slot, next);
+      return options.includes(outfit[slot].item) ? outfit[slot] : firstColor(options[0]!);
+    };
+    setOutfit({ top: fit('top'), bottom: fit('bottom'), shoes: fit('shoes') });
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
-    const resident = world.add({ name: trimmed, personality, look: { skin, hair, hairStyle, shirt } });
+    const look = { gender, build, skin, hair, hairStyle, outfit };
+    const resident = world.add({ name: trimmed, personality, look });
     setFull(!resident);
     if (!resident) return;
     session.selectedId = resident.id;
@@ -134,25 +191,18 @@ function CreateForm() {
         Nome
         <input value={name} maxLength={16} required onChange={(e) => setName(e.target.value)} />
       </label>
-      <label>
-        Personalidade
-        <select value={personality} onChange={(e) => setPersonality(e.target.value as Personality)}>
-          {Object.entries(PERSONALITY_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
-          ))}
-        </select>
-      </label>
+      <Choice label="Personalidade" options={PERSONALITY_LABELS} value={personality} onChange={setPersonality} />
+      <Choice label="Gênero" options={GENDER_LABELS} value={gender} onChange={changeGender} />
+      <Choice label="Corpo" options={BUILD_LABELS} value={build} onChange={setBuild} />
       <Swatches label="Pele" colors={SKINS} value={skin} onChange={setSkin} />
-      <Swatches label="Cabelo" colors={HAIRS} value={hair} onChange={setHair} />
-      <label>
-        Corte
-        <select value={hairStyle} onChange={(e) => setHairStyle(e.target.value as HairStyle)}>
-          {Object.entries(HAIR_STYLE_LABELS).map(([value, label]) => (
-            <option key={value} value={value}>{label}</option>
-          ))}
-        </select>
-      </label>
-      <Swatches label="Roupa" colors={SHIRTS} value={shirt} onChange={setShirt} />
+      <Choice label="Corte de cabelo" options={HAIR_STYLE_LABELS} value={hairStyle} onChange={setHairStyle} />
+      <Swatches label="Cor do cabelo" colors={HAIRS} value={hair} onChange={setHair} />
+      {SLOTS.map((slot) => (
+        <ClothesChoice
+          key={slot} slot={slot} gender={gender} worn={outfit[slot]}
+          onChange={(worn) => setOutfit({ ...outfit, [slot]: worn })}
+        />
+      ))}
       <button className="primary">Colocar no aquário</button>
       {full && <p role="alert">O aquário está cheio.</p>}
     </form>

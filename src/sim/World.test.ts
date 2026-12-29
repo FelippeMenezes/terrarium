@@ -8,7 +8,13 @@ import { MAX_RESIDENTS, NEED_OF, World } from './World';
 const someone: NewResident = {
   name: 'Teste',
   personality: 'lazy',
-  look: { skin: '#fff', hair: '#000', hairStyle: 'short', shirt: '#f00' },
+  look: {
+    gender: 'female', build: 'slim', skin: '#fff', hair: '#000', hairStyle: 'short',
+    outfit: {
+      top: { item: 'tee-basic', color: '#f00' }, bottom: { item: 'pants', color: '#00f' },
+      shoes: { item: 'flats', color: '#000' },
+    },
+  },
 };
 
 function run(world: World, steps: number) {
@@ -16,6 +22,11 @@ function run(world: World, steps: number) {
 }
 
 describe('World', () => {
+  it('não aceita um Red com roupa que não serve nele', () => {
+    const { look } = someone;
+    expect(() => new World(1).add({ ...someone, look: { ...look, gender: 'male' } })).toThrow('não serve');
+  });
+
   it('é repetível: a mesma semente gera a mesma história', () => {
     const [a, b] = [new World(7), new World(7)];
     for (const world of [a, b]) {

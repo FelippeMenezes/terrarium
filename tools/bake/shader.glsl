@@ -1,31 +1,28 @@
 #version 300 es
-// Red 3D descrito por fórmulas de distância (SDF) e fotografado por ray marching.
-// Roda só no PC de desenvolvimento, em "npm run bake". O jogo usa as imagens prontas.
+// Os Reds e as roupas descritos por fórmulas de distância (SDF): para cada ponto do espaço, a
+// distância até a superfície. bake-models.mjs amostra estas fórmulas em uma grade e tira delas as
+// malhas do jogo. Tudo aqui está na pose de descanso: em pé, de braços abertos para baixo.
 precision highp float;
 
-uniform vec2 uSize;        // tamanho do quadro, em unidades
-uniform float uScale;      // pixels por unidade
-uniform float uGround;     // altura do chão dentro do quadro
-uniform int uPass;         // 0 = luz, 1 = máscara de cores
-uniform bool uFood, uShadow;
-uniform vec3 J[17];        // juntas do esqueleto, já no mundo
-uniform mat3 uBody, uHead; // mundo -> corpo, mundo -> cabeça
-uniform vec3 uHeadPos;
-uniform vec3 uHeadScale;
-uniform float uJaw, uChest, uHip, uBelly, uArm, uLeg, uBreath;
-uniform float uEyeOpen, uBrowTilt, uBrowY, uSmile, uMouthOpen;
-uniform vec2 uGaze;
-uniform int uHair;         // 0 curto, 1 comprido, 2 cacheado, 3 coque
-uniform int uKind;         // 0 guloso, 1 preguiçoso, 2 sociável, 3 ranzinza
-uniform int uMode;         // 0 = foto, 1 = campo de distância, para gerar a malha
-uniform float uOnly;       // modo 1: só este material (0 = todos)
-uniform int uPart;         // modo 1: 0 = tudo, 1 = só a cabeça, 2 = só o corpo
+uniform vec3 J[17];        // juntas do esqueleto (ver restJoints, em skeleton.ts)
+uniform int uPart;         // 0 cabeça, 1 corpo, 2 cabelo, 3 calçado, 4 comida, 5 tronco, 6 e 7 pano largo
+uniform float uOnly;       // só este material (0 = todos)
 uniform vec3 uOrigin;
 uniform float uCell, uSlice;
+// Corpo
+uniform bool uMale;
+uniform float uChest, uWaist, uHip, uBelly, uBust, uArm, uLeg, uNeck, uHeadY;
+// Cabeça
+uniform vec3 uHeadScale;
+uniform float uJaw, uBrowTilt;
+uniform int uHair;         // 0 curto, 1 comprido, 2 cacheado, 3 coque
+uniform int uKind;         // 0 guloso, 1 preguiçoso, 2 sociável, 3 ranzinza
+uniform int uShoe;         // 0 tênis, 1 sapatilha, 2 chinelo, 3 descalço
 out vec4 color;
 
-const float SKIN = 1., HAIR = 2., SHIRT = 3., PANTS = 4., SHOE = 5., EYE = 6., BELT = 7.,
-  BREAD = 8., LEAF = 9., MEAT = 10., SOLE = 12., BROW = 13.;
+// Os mesmos números de MATERIALS, em src/game/modelFormat.ts
+const float SKIN = 1., HAIR = 2., CLOTH = 3., EYE = 6., BREAD = 7., LEAF = 8., MEAT = 9.,
+  SOLE = 11.;
 
 float smin(float a, float b, float k) {
   float h = max(k - abs(a - b), 0.) / k;
@@ -41,15 +38,20 @@ float cap(vec3 p, vec3 a, vec3 b, float r1, float r2) {
   return length(p - a - d * t) - mix(r1, r2, t);
 }
 void add(inout vec2 m, float d, float id) {
-  if (uMode == 1 && uOnly > 0. && id != uOnly) return;
+  if (uOnly > 0. && id != uOnly) return;
   if (d < m.x) m = vec2(d, id);
 }
 
-const vec3 EYE_AT = vec3(4.2, 1.2, 6.9);
-vec3 headSpace(vec3 p) { return uHead * (p - uHeadPos) / uHeadScale; }
-
+// Os mesmos números estão em ResidentModels.ts.
+const vec3 EYE_AT = vec3(3.75, .2, 6.1);
+const float EYE_R = 2.55;
+/** Borda da pálpebra de cima, com o olho aberto. Fechar é pintura, em ResidentModels.ts. */
+float lidEdge(float x) {
+  return EYE_R * .62 + uBrowTilt * x * .16 - .11 * x * x;
+}
 float hairShape(vec3 q) {
-  float shell = ell(q - vec3(0, 2.6, -1.6), vec3(11.9, 11.7, 11.5));
+  q.x *= 1.1;
+  float shell = ell(q - vec3(0, 2.4, -1.6), uHair == 0 ? vec3(10.6, 11., 11.5) : vec3(11.3, 11.7, 11.8));
   float window = ell(q - vec3(0, -4.6, 11.5), vec3(11.6, 12.4, 11.8));
   float d;
   if (uHair == 2) {
@@ -63,19 +65,26 @@ float hairShape(vec3 q) {
     }
     return d;
   }
+  // Mechas largas, como cabelo esculpido em um bloco só. Fios finos sumiriam na malha leve.
   float groove = uHair == 1
-    ? .2 * sin(atan(q.x, q.z + 3.) * 22. + sin(q.y * .25) * 1.2)
-    : .22 * sin(atan(q.x + 3., q.y + 6.) * 30. + q.z * .25);
+    ? .4 * sin(atan(q.x, q.z + 3.) * 14. + sin(q.y * .25) * 1.4)
+    : .4 * sin(atan(q.x + 3., q.y + 6.) * 16. + q.z * .3);
   if (uHair == 1) {
     d = smin(shell, ell(q - vec3(0, -6., -5.), vec3(11.8, 14., 7.5)), 5.);
     d = max(d, -window);
+    // Embaixo da cabeça, só cai atrás do pescoço.
+    d = max(d, -max(max(-5.5 - q.z, q.y + 8.), abs(q.x) - 7.5));
+    // Cobre as orelhas
+    d = smin(d, ell(vec3(abs(q.x), q.yz) - vec3(10.2, -2.5, -1.8), vec3(2.3, 6., 3.6)), 2.);
     d = smin(d, ell(q - vec3(-4.5, 8.8, 6.2), vec3(6.5, 3., 3.6)), 2.);
     d = smin(d, ell(q - vec3(5.5, 8.4, 5.6), vec3(5., 3., 3.6)), 2.);
   } else {
     d = max(max(shell, -window), -6. - q.y);
     if (uHair == 0) {
-      d = smin(d, cap(q, vec3(-6., 8.6, 6.), vec3(4., 13., 7.5), 2.6, 3.2), 2.5);
-      d = smin(d, cap(q, vec3(-2., 11., 3.), vec3(8., 12.6, 4.5), 3., 2.), 2.5);
+      // Franja penteada para o lado, em três mechas que nascem no alto
+      d = smin(d, cap(q, vec3(-5.5, 9.6, 5.), vec3(5., 9.8, 8.2), 2.4, 1.8), 1.6);
+      d = smin(d, cap(q, vec3(-4., 11.6, 2.5), vec3(7., 11., 5.4), 2.5, 1.7), 1.6);
+      d = smin(d, cap(q, vec3(-2., 12.4, -1.5), vec3(7.4, 10.8, 1.5), 2.2, 1.6), 1.6);
     } else {
       d = smin(d, ell(q - vec3(0, 9.2, 5.2), vec3(8., 3., 4.)), 3.);
       d = min(d, length(q - vec3(0, 10., -10.)) - 5.6);
@@ -86,253 +95,196 @@ float hairShape(vec3 q) {
 }
 
 void addHead(inout vec2 m, vec3 p) {
+  vec3 q = p / uHeadScale;
   float unit = min(uHeadScale.x, min(uHeadScale.y, uHeadScale.z));
-  vec3 q = headSpace(p);
-  float bound = (length(q - vec3(0, 0, -2.)) - 24.) * unit;
-  if (bound > 2. && uMode == 0) { add(m, bound, SKIN); return; }
-
   vec3 s = vec3(abs(q.x), q.yz);
-  float d = ell(q - vec3(0, 1.5, -.5), vec3(10.8, 10.8, 10.4));
-  d = smin(d, ell(q - vec3(0, -4.6, 1.), vec3(8.4 + uJaw, 6.8, 8.2)), 5.);
-  d = smin(d, ell(q - vec3(0, -2.4, 10.4), uKind == 3 ? vec3(2.7, 2.3, 2.7) : vec3(2., 1.8, 2.2)), 1.4);
-  d = smin(d, ell(s - vec3(11., -1.4, -.8), vec3(1.7, 3., 2.3)), 1.2);
-  // Olhos saltados e pálpebras
+  // Rosto de adulto: crânio, maçãs, maxilar e queixo separados, e o olho dentro de uma órbita.
+  // Homem: maxilar e queixo mais largos, e a testa um pouco marcada.
+  float jaw = uJaw * .7 + (uMale ? .8 : -.6);
+  float d = ell(q - vec3(0, 2.6, -1.2), vec3(8.9, 9.8, 10.6));
+  d = smin(d, ell(q - vec3(0, -3.6, 1.6), vec3(7.1 + jaw * .6, 7.2, 7.6)), 5.);
+  // Ramo do maxilar, da orelha ao queixo
+  d = smin(d, cap(s, vec3(6.2 + jaw * .4, -4.6, -.6), vec3(1.9, -9.2, 5.6), 1.7, 1.5), 4.);
+  d = smin(d, ell(q - vec3(0, -9.5, 6.4), vec3(2.3 + jaw * .5, 1.7, 2.1)), 2.2);
+  d = smin(d, ell(s - vec3(4.7, -2.6, 4.9), vec3(2.6, 2.5, 2.6)), 4.5);
+  if (uMale) d = smin(d, cap(s, vec3(1.4, 3.4, 8.), vec3(5.2, 3.4, 6.4), .9, .7), 1.6);
+  d = -smin(-d, ell(s - vec3(3.8, .5, 10.4), vec3(2.9, 1.7, 1.9)), 1.8);
+  // Nariz: dorso, ponta e asas
+  float wide = (uKind == 3 ? 1.15 : uKind == 0 ? 1.1 : 1.) * (uMale ? 1. : .8);
+  d = smin(d, cap(q, vec3(0, 1.8, 8.4), vec3(0, -2.4, 10.3), .6 * wide, .85 * wide), 1.3);
+  d = smin(d, length(q - vec3(0, -2.8, 10.5)) - .95 * wide, .7);
+  d = smin(d, length(s - vec3(1.15 * wide, -3.2, 9.6)) - .62 * wide, .6);
+  // Lábios em relevo, com o sulco entre eles
+  d = smin(d, ell(q - vec3(0, -5.75, 8.5), vec3(2.5, uMale ? .5 : .65, .8)), .7);
+  d = smin(d, ell(q - vec3(0, -6.95, 8.2), vec3(2., uMale ? .6 : .8, .95)), .7);
+  d = smin(d, ell(s - vec3(8.7, -.9, -.8), vec3(.9, 2.5, 1.7)), .7);
+  // Pálpebras
   vec3 e = s - EYE_AT;
-  float lid = length(e) - 4.15;
-  float edge = mix(-3.9, 3.2, uEyeOpen) + uBrowTilt * e.x * .22 * step(.2, uEyeOpen);
-  d = min(d, max(lid, edge - e.y));
-  d = min(d, max(lid, e.y + 3.1));
+  float lid = length(e) - EYE_R - .2;
+  d = min(d, max(lid, lidEdge(e.x) - e.y));
+  d = min(d, max(lid, e.y + EYE_R * .5 - .06 * e.x * e.x));
   add(m, d * unit, SKIN);
-  add(m, (length(e) - 3.85) * unit, EYE);
-  float thick = uKind == 3 ? 1.45 : .95;
-  add(m, cap(s, vec3(1.9, uBrowY - uBrowTilt, 9.4), vec3(7.6, uBrowY + uBrowTilt * .5 - .6, 7.), thick, thick * .6) * unit, BROW);
-  add(m, hairShape(q) * unit * .85, HAIR);
+  add(m, (length(e) - EYE_R) * unit, EYE);
 }
 
-vec2 map(vec3 p) {
-  vec2 m = vec2(1e3, 0.);
-  if (uPart != 2) addHead(m, p);
-  if (uPart == 1) return m;
-  // Tronco
-  vec3 c = uBody * (p - J[1]), h = uBody * (p - J[0]);
-  float t = cap(p, J[1], J[0], uChest * .86, uHip * .9);
-  t = smin(t, ell(c, vec3(uChest * 1.12, uChest * .8, uChest * .82 + uBreath * .4)), 4.);
-  t = smin(t, ell(h - vec3(0, 5., uBelly * .34), vec3(uHip + uBelly * .32, 7.5, uHip * .85 + uBelly * .32)), 4.);
-  // Mangas
-  for (int i = 0; i < 2; i++) {
-    int k = 3 + i * 3;
-    vec3 end = mix(J[k], J[k + 1], uKind == 1 ? 1. : .72);
-    t = smin(t, cap(p, J[k], end, uArm * 1.35, uArm * 1.45), 2.2);
-    if (uKind == 1) t = smin(t, cap(p, J[k + 1], mix(J[k + 1], J[k + 2], .72), uArm * 1.4, uArm * 1.35), 1.5);
-  }
-  if (uKind == 1) t = smin(t, ell(c - vec3(0, 5., -3.5), vec3(6.5, 3.4, 4.6)), 1.5); // capuz
-  // Barra reta da camisa, solta por cima da calça
-  float hem = -1.6 - h.y;
-  t = max(t, hem) - .25;
-  add(m, t, SHIRT);
+// ---------- Corpo ----------
 
-  // Calça
-  float g = ell(h - vec3(0, -.8, 0), vec3(uHip * 1.0, 4.6, uHip * .86));
-  for (int i = 0; i < 2; i++) {
-    int k = 9 + i * 3;
-    float leg = min(cap(p, J[k], J[k + 1], uLeg * 1.2, uLeg), cap(p, J[k + 1], J[k + 2], uLeg, uLeg * .95));
-    g = smin(g, leg, 2.);
-    vec3 heel = J[k + 2] - vec3(0, 1.4, 0), toe = J[15 + i];
-    float shoe = smin(cap(p, heel, toe, 2.7, 3.), length(p - toe) - 3.1, 1.5);
-    add(m, max(shoe, -(p.y - min(heel.y, toe.y) + 2.)), SHOE);
-    add(m, max(shoe - .35, p.y - min(heel.y, toe.y) + 1.2), SOLE);
-  }
-  add(m, g, PANTS);
+/** Tronco, sem braços. */
+float torso(vec3 p) {
+  vec3 c = p - J[1], h = p - J[0], s = vec3(abs(c.x), c.yz);
+  float d = ell(c - vec3(0, -1.2, .1), vec3(uChest, 6.8, uChest * .7));
+  if (uMale) d = smin(d, ell(s - vec3(uChest * .42, .2, uChest * .42), vec3(uChest * .44, 1.9, uChest * .27)), 1.4);
+  // Do pescoço ao ombro: o trapézio desce em curva
+  vec3 joint = vec3(abs(J[3].x), J[3].yz) - J[1];
+  d = smin(d, cap(s, vec3(0, 3.6, -.3), joint - vec3(uArm * .5, .1, 0), uNeck * .95, uArm * .95), 2.2);
+  d = smin(d, cap(p, J[1] + vec3(0, 2.4, -.3), J[2], uNeck * 1.35, uNeck), 1.6);
+  d = smin(d, ell(h - vec3(0, 5.4, 0), vec3(uWaist, 5.8, uWaist * .74)), 2.6);
+  d = smin(d, ell(h - vec3(0, -.4, 0), vec3(uHip, 4.8, uHip * .74)), 2.6);
+  // Glúteos
+  d = smin(d, length(vec3(abs(h.x), h.yz) - vec3(uHip * .46, -1.6, -uHip * .38)) - uHip * .46, 1.8);
+  if (uBelly > 0.) d = smin(d, ell(h - vec3(0, 4.2, uBelly * .42), vec3(uHip * .7 + uBelly * .36, 5.6, uHip * .6 + uBelly * .34)), 3.);
+  if (uBust > 0.) d = smin(d, ell(s - vec3(uChest * .42, -1.7, uChest * .5), vec3(1.5, 1.7, 1.3) + uBust * .5), 1.8);
+  return d;
+}
 
-  // Pescoço, braços e mãos
-  float a = cap(p, J[1], J[2], 3.2, 3.);
+float legs(vec3 p, float room, float straight) {
+  float d = 1e3;
+  for (int i = 0; i < 2; i++) {
+    vec3 hip = J[9 + i * 3], knee = J[10 + i * 3], ankle = J[11 + i * 3];
+    float thin = uLeg * .3 + .45;
+    float thigh = cap(p, hip, knee, uLeg * 1.14, mix(uLeg * .72, uLeg * .95, straight));
+    float shin = cap(p, knee, ankle, mix(uLeg * .68, uLeg * .95, straight), mix(thin, uLeg * .95, straight));
+    // Panturrilha
+    shin = smin(shin, cap(p, mix(knee, ankle, .16) - vec3(0, 0, .5), mix(knee, ankle, .42) - vec3(0, 0, .45), uLeg * .7, uLeg * .58), 1.4);
+    d = min(d, smin(thigh, shin, 1.2) - room);
+  }
+  return d;
+}
+
+float foot(vec3 p, int i) {
+  vec3 ankle = J[11 + i * 3], toe = J[15 + i], heel = ankle - vec3(0, 1.75, .3);
+  float side = i == 0 ? 1. : -1.;
+  float d = smin(length(p - heel) - 1.45, cap(p, ankle, mix(heel, toe, .68), 1.25, 1.2), 1.4);
+  d = smin(d, ell(p - mix(heel, toe, .78) + vec3(0, .25, 0), vec3(1.75, 1.05, 1.8)), 1.);
+  // Dedos, do dedão (lado de dentro) ao mindinho
+  for (int k = 0; k < 5; k++) {
+    float t = float(k);
+    vec3 at = toe + vec3(side * (-1.15 + t * .6), -.45 - t * .03, 1.15 - t * t * .09);
+    d = smin(d, length(p - at) - (k == 0 ? .62 : .46), .35);
+  }
+  return max(d, .55 - p.y);
+}
+
+float arms(vec3 p) {
+  float a = 1e3;
+  vec3 ahead = vec3(0, .25, 1.);
   for (int i = 0; i < 2; i++) {
     int k = 3 + i * 3;
     vec3 dir = normalize(J[k + 2] - J[k + 1]);
-    vec3 palm = J[k + 2] + dir * 1.2;
-    float arm = min(cap(p, J[k], J[k + 1], uArm, uArm * .95), cap(p, J[k + 1], J[k + 2], uArm * .95, uArm * .8));
-    arm = smin(arm, length(p - palm) - 2.7, 1.2);
-    vec3 inward = normalize(cross(dir, uBody[1]) + vec3(0, .6, .5));
-    arm = smin(arm, cap(p, palm, palm + inward * 3.2, 1.1, .9), .8);
-    arm = smin(arm, cap(p, palm, palm + dir * 3., 1.9, 1.5), .8);
+    float arm = cap(p, J[k], J[k + 1], uArm * 1.08, uArm * .76);
+    // Antebraço: mais grosso perto do cotovelo do que no punho
+    arm = smin(arm, cap(p, J[k + 1], mix(J[k + 1], J[k + 2], .4), uArm * .74, uArm * .76), .5);
+    arm = smin(arm, cap(p, mix(J[k + 1], J[k + 2], .4), J[k + 2], uArm * .74, uArm * .36 + .22), .5);
+    // Mão: `across` vai do mindinho ao indicador, e `inner` é o lado da palma.
+    vec3 across = normalize(ahead - dir * dot(ahead, dir));
+    vec3 inner = cross(dir, across) * (i == 0 ? 1. : -1.);
+    float size = .72 + uArm * .1;
+    vec3 v = p - J[k + 2] - dir * 1.5 * size;
+    float hand = ell(vec3(dot(v, dir), dot(v, across), dot(v, inner)), vec3(2.1, 1.55, .85) * size);
+    arm = smin(arm, hand, 1.);
+    vec3 knuckle = J[k + 2] + dir * 2.7 * size;
+    for (int f = 0; f < 4; f++) {
+      float at = float(f) - 1.5;
+      vec3 root = knuckle + across * at * .8 * size;
+      float reach = (2.3 - .32 * abs(at - .5)) * size;
+      arm = smin(arm, cap(p, root, root + (dir + inner * .35 + across * at * .05) * reach, .5 * size, .46 * size), .5);
+    }
+    vec3 thumb = J[k + 2] + (dir * .9 + across * 1.) * size;
+    arm = smin(arm, cap(p, thumb, thumb + (dir * .85 + across * .75 + inner * .5) * 1.7 * size, .55 * size, .5 * size), .5);
     a = min(a, arm);
   }
-  add(m, a, SKIN);
-
-  if (uFood) {
-    vec3 f = p - (J[5] + J[8]) * .5 - transpose(uBody) * vec3(0, 2.4, 2.6);
-    add(m, max(ell(f - vec3(0, .8, 0), vec3(5., 4., 5.)), .8 - f.y), BREAD);
-    add(m, ell(f - vec3(0, .3, 0), vec3(5.5, .9, 5.5)), LEAF);
-    add(m, ell(f - vec3(0, -.8, 0), vec3(5., 1.2, 5.)), MEAT);
-    add(m, ell(f - vec3(0, -2.2, 0), vec3(4.8, 1.5, 4.8)), BREAD);
-  }
-  return m;
+  return a;
 }
 
-vec3 normalAt(vec3 p) {
-  vec2 e = vec2(.06, 0);
-  return normalize(vec3(
-    map(p + e.xyy).x - map(p - e.xyy).x,
-    map(p + e.yxy).x - map(p - e.yxy).x,
-    map(p + e.yyx).x - map(p - e.yyx).x));
-}
-float softShadow(vec3 p, vec3 l) {
-  float r = 1., t = .6;
-  for (int i = 0; i < 70; i++) {
-    float d = map(p + l * t).x;
-    r = min(r, 5. * d / t);
-    t += clamp(d * .5, .15, 3.);
-    if (r < .01 || t > 60.) break;
-  }
-  return smoothstep(0., 1., r);
-}
-float occlusion(vec3 p, vec3 n) {
-  float o = 0., w = 1.;
-  for (int i = 1; i <= 5; i++) {
-    float h = float(i) * 1.1;
-    o += (h - map(p + n * h).x) * w;
-    w *= .65;
-  }
-  return clamp(1. - o * .13, 0., 1.);
+float body(vec3 p) {
+  float d = smin(torso(p), arms(p), .8);
+  d = smin(d, cap(p, J[1] + (J[2] - J[1]) * .4, J[2] + vec3(0, uHeadY * .4, .2), uNeck, uNeck * .92), 1.);
+  return smin(d, legs(p, 0., 0.), 1.2);
 }
 
-/** Cor própria do material. Pele, cabelo e roupa ficam brancos: a cor entra no jogo. */
-vec3 albedo(inout float id, vec3 p, out float gloss) {
-  gloss = .12;
-  if (id == SKIN) {
-    gloss = .16;
-    vec3 q = headSpace(p);
-    if (length(q) > 16. || q.z < 2.) return vec3(1);
-    // Linha dos cílios
-    vec3 e = vec3(abs(q.x), q.yz) - EYE_AT;
-    if (length(e) < 4.4 && e.z > 0.) {
-      float edge = mix(-3.9, 3.2, uEyeOpen) + uBrowTilt * e.x * .22 * step(.2, uEyeOpen);
-      if (uEyeOpen < .1) { if (abs(e.y + 1.9 - e.x * e.x * .1) < .5 && abs(e.x) < 3.3) return vec3(.12, .07, .06); }
-      else if (e.y > edge - .1 && e.y - edge < .6) return vec3(.16, .1, .09);
+// ---------- Pano largo e calçado ----------
+
+/** Até onde uma camisa larga se afasta do tronco: cai reta do peito para baixo. */
+float looseTop(vec3 p) {
+  vec3 c = p - J[1];
+  vec2 wide = vec2(max(uChest, max(uWaist, uHip)), max(uChest * .74, max(uWaist * .8, uHip * .84)) + uBust * .4) * 1.04;
+  float tube = (length(vec2(c.x, c.z - uBelly * .12) / wide) - 1.) * wide.y;
+  return smin(smin(torso(p), legs(p, 0., 0.), 1.2), max(tube, c.y + 1.), 2.) - .6;
+}
+
+/** Contorno da sola visto de cima: mais largo na frente do que no calcanhar. */
+float solePlan(vec3 p, int i, float grow) {
+  vec3 heel = J[11 + i * 3], toe = J[15 + i];
+  vec2 a = heel.xz - vec2(0, .3), b = toe.xz + vec2(0, .1), v = p.xz - a, d = b - a;
+  float t = clamp(dot(v, d) / dot(d, d), 0., 1.);
+  return length(v - d * t) - mix(1.5, 1.95, t) - grow;
+}
+
+void addShoes(inout vec2 m, vec3 p) {
+  for (int i = 0; i < 2; i++) {
+    vec3 ankle = J[11 + i * 3], toe = J[15 + i], heel = ankle - vec3(0, 1.75, .3);
+    float side = i == 0 ? 1. : -1.;
+    vec3 inner = toe + vec3(-side * .75, .15, .55);
+    // O pé, quando aparece. No tênis ele fica todo escondido.
+    if (uShoe > 0) add(m, foot(p, i), SKIN);
+    if (uShoe == 0) {
+      float d = smin(foot(p, i), cap(p, heel, toe, 1.75, 1.7), .8) - .28;
+      d = smin(d, cap(p, ankle + vec3(0, .1, -.1), mix(ankle, toe, .45) + vec3(0, .1, 0), 1.45, 1.15), .7);
+      d = max(d, p.y - ankle.y - .7);
+      add(m, max(d, .75 - p.y), CLOTH);
+      add(m, max(max(solePlan(p, i, .35), p.y - .95), .1 - p.y), SOLE);
+    } else if (uShoe == 1) {
+      // Sapatilha: aberta em cima, com um lacinho
+      float d = smin(foot(p, i), cap(p, heel, toe, 1.4, 1.5), .6) - .16;
+      d = max(d, -ell(p - ankle - vec3(0, .5, 1.5), vec3(1.7, 3., 3.1)));
+      vec3 bow = toe + vec3(0, 1.2, .1);
+      d = min(d, min(ell(vec3(abs(p.x - bow.x) - .5, p.y - bow.y, p.z - bow.z), vec3(.55, .38, .32)), length(p - bow) - .3));
+      add(m, max(max(d, p.y - ankle.y + .7), .42 - p.y), CLOTH);
+      add(m, max(max(solePlan(p, i, .05), p.y - .5), .1 - p.y), SOLE);
+    } else if (uShoe == 2) {
+      // Chinelo: sola e duas tiras que nascem entre os dedos
+      add(m, max(max(solePlan(p, i, .3), p.y - .75), .1 - p.y), SOLE);
+      vec3 rise = mix(heel, toe, .72) + vec3(-side * .2, 1.35, 0);
+      vec3 back = mix(heel, toe, .3);
+      float d = cap(p, inner, rise, .3, .38);
+      d = min(d, cap(p, rise, vec3(back.x - 1.75, .9, back.z), .38, .34));
+      d = min(d, cap(p, rise, vec3(back.x + 1.75, .9, back.z), .38, .34));
+      // A tira acompanha o peito do pé, em vez de atravessá-lo.
+      d = smin(d, max(foot(p, i) - .32, max(d - .5, -d - 9.)), .2);
+      add(m, max(d, .5 - p.y), CLOTH);
     }
-    vec3 tint = vec3(1);
-    vec2 cheek = vec2(abs(q.x) - 6.6, q.y + 3.6);
-    tint = mix(tint, vec3(1., .72, .68), .75 * exp(-dot(cheek, cheek) * .16));
-    tint = mix(tint, vec3(1., .8, .76), .6 * smoothstep(3., 1., length(q - vec3(0, -2.4, 12.))));
-    vec2 k = vec2(q.x, q.y + 6.7);
-    float curve = k.y - uSmile * (k.x * k.x * .11 - .7);
-    if (uMouthOpen > .05) {
-      vec2 o = vec2(k.x / 3.7, (k.y + .3 - uSmile * k.x * k.x * .06) / (.4 + uMouthOpen * 2.6));
-      if (dot(o, o) < 1.) {
-        id = MEAT;
-        gloss = .1;
-        if (o.y > .45 && uSmile > .3) return vec3(1., .98, .95);
-        return o.y < -.35 ? vec3(.85, .3, .3) : vec3(.28, .05, .06);
-      }
-    } else if (abs(k.x) < 3.9 && abs(curve) < .42) {
-      return vec3(.42, .25, .24);
-    }
-    return tint;
   }
-  if (id == HAIR) { gloss = .42; return vec3(1); }
-  if (id == BROW) { gloss = .1; return vec3(.72); }
-  if (id == SHIRT) {
-    gloss = .04;
-    vec3 c = uBody * (p - J[1]);
-    if (uKind == 0 && c.y < 1. && abs(fract(c.y / 6.) - .5) < .17) return vec3(1.38);
-    if (uKind == 2 && c.z > 0. && abs(c.y + 5.) < 1.6) return vec3(1.38);
-    if (uKind == 3 && abs(abs(c.x) - 5.) < 1.1 && abs(c.x) < uChest) { id = BELT; return vec3(.2, .13, .1); }
-    return vec3(1);
-  }
-  if (id == PANTS) {
-    vec3 h = uBody * (p - J[0]);
-    if (h.y > 1.6) return vec3(.13, .07, .04);
-    return uKind == 1 ? vec3(.085, .09, .12) : uKind == 3 ? vec3(.22, .15, .1) : vec3(.075, .13, .29);
-  }
-  if (id == SHOE) { gloss = .3; return uKind == 3 ? vec3(.09, .045, .03) : uKind == 1 ? vec3(.62, .64, .68) : vec3(.6, .07, .05); }
-  if (id == SOLE) return vec3(.8, .77, .7);
-  if (id == EYE) {
-    gloss = 1.;
-    vec3 q = headSpace(p);
-    float side = sign(q.x);
-    vec3 n = normalize(vec3(abs(q.x), q.yz) - EYE_AT);
-    n.x *= side;
-    vec3 look = normalize(vec3(uGaze, 1.));
-    float a = dot(n, look);
-    if (dot(n, normalize(look + vec3(-.24, .3, 0))) > .984) return vec3(3.);
-    if (a > .945) return vec3(.012);
-    if (a > .83) return mix(vec3(.16, .07, .025), vec3(.5, .25, .08), smoothstep(.93, .84, a) * step(n.y, look.y + .1) + .15);
-    return vec3(.93, .93, .95);
-  }
-  if (id == BREAD) { gloss = .3; return vec3(.78, .42, .13); }
-  if (id == LEAF) return vec3(.2, .55, .08);
-  if (id == MEAT) return vec3(.22, .08, .04);
-  return vec3(.2);
 }
 
-/** Devolve cor e cobertura de um raio. */
-vec4 trace(vec2 at) {
-  const float TILT = .13; // câmera levemente de cima
-  vec3 rd = vec3(0, -sin(TILT), -cos(TILT));
-  vec3 up = vec3(0, cos(TILT), -sin(TILT));
-  vec3 ro = vec3(at.x, 0, 0) + up * at.y - rd * 80.;
-  float t = 0.;
-  vec2 m = vec2(1., 0.);
-  for (int i = 0; i < 140; i++) {
-    m = map(ro + rd * t);
-    if (m.x < .02 || t > 170.) break;
-    t += m.x * .8;
-  }
-  if (t > 170. || m.x > .2) {
-    if (uPass == 1 || !uShadow) return vec4(0);
-    float s = length(vec2(at.x / 15., (at.y + .2) / 3.4));
-    return vec4(0, 0, 0, .42 * smoothstep(1., .1, s));
-  }
-
-  vec3 p = ro + rd * t, n = normalAt(p);
-  float id = m.y, gloss;
-  vec3 base = albedo(id, p, gloss);
-  bool dyed = id == SKIN || id == HAIR || id == SHIRT || id == BROW;
-  if (uPass == 1) {
-    return vec4(id == SKIN ? 1. : 0., id == HAIR || id == BROW ? 1. : 0., id == SHIRT ? 1. : 0., 1.);
-  }
-
-  // Três luzes de estúdio: principal quente, preenchimento frio e contorno por trás.
-  vec3 key = normalize(vec3(-.5, .75, .75)), rim = normalize(vec3(.8, .45, -.6));
-  float shadow = softShadow(p + n * .3, key), ao = occlusion(p, n);
-  float nl = dot(n, key);
-  vec3 lit;
-  if (id == SKIN) {
-    // A luz entra na pele e sai avermelhada: a passagem para a sombra fica quente.
-    vec3 wrap = vec3(.5, .24, .18);
-    lit = max((vec3(nl) + wrap) / (1. + wrap), 0.) * mix(vec3(.45, .22, .18), vec3(1), shadow);
-  } else {
-    lit = vec3(max((nl + .12) / 1.12, 0.) * mix(.12, 1., shadow));
-  }
-  vec3 light = lit * vec3(1.02, .95, .86) * .82;
-  light += ao * mix(vec3(.2, .16, .17), vec3(.3, .33, .42), n.y * .5 + .5) * .75;
-  light += ao * max(dot(n, normalize(vec3(.8, .1, .7))), 0.) * vec3(.1, .12, .17);
-  float fresnel = pow(1. - max(dot(n, -rd), 0.), 3.);
-  float edge = fresnel * max(dot(n, rim) + .35, 0.) * ao;
-  vec3 halfway = normalize(key - rd);
-  float spec = gloss * pow(max(dot(n, halfway), 0.), mix(14., 90., gloss * gloss)) * shadow + edge * .55;
-
-  if (dyed) {
-    // 0 a 0,7: sombra até a cor cheia. 0,7 a 1: da cor cheia até o branco (brilho).
-    vec3 tone = pow(min(light * min(base, 1.), 1.), vec3(1. / 2.2)) * .7;
-    float white = clamp(spec * .8 + max(base.r - 1., 0.) * 1.6 * light.g, 0., 1.);
-    return vec4(tone + white * .3, 1.);
-  }
-  return vec4(pow(clamp(base * light + spec * .6, 0., 1.), vec3(1. / 2.2)), 1.);
+void addFood(inout vec2 m, vec3 p) {
+  const float SMALL = .62; // proporcional às mãos
+  vec3 f = p / SMALL - vec3(0, 2.4, 2.6);
+  add(m, max(ell(f - vec3(0, .8, 0), vec3(5., 4., 5.)), .8 - f.y) * SMALL, BREAD);
+  add(m, ell(f - vec3(0, .3, 0), vec3(5.5, .9, 5.5)) * SMALL, LEAF);
+  add(m, ell(f - vec3(0, -.8, 0), vec3(5., 1.2, 5.)) * SMALL, MEAT);
+  add(m, ell(f - vec3(0, -2.2, 0), vec3(4.8, 1.5, 4.8)) * SMALL, BREAD);
 }
 
 void main() {
-  if (uMode == 1) {
-    color = vec4(map(uOrigin + vec3(gl_FragCoord.xy - .5, uSlice) * uCell).x);
-    return;
-  }
-  const int N = 4; // 16 amostras por pixel, para bordas lisas
-  vec4 sum = vec4(0);
-  for (int y = 0; y < N; y++) for (int x = 0; x < N; x++) {
-    vec2 pixel = gl_FragCoord.xy + (vec2(x, y) + .5) / float(N) - .5;
-    vec2 at = vec2(pixel.x / uScale - uSize.x * .5, uGround - pixel.y / uScale);
-    vec4 s = trace(at);
-    sum += vec4(s.rgb * s.a, s.a);
-  }
-  color = sum.a > 0. ? vec4(sum.rgb / sum.a, sum.a / float(N * N)) : vec4(0);
+  vec3 p = uOrigin + vec3(gl_FragCoord.xy - .5, uSlice) * uCell;
+  vec2 m = vec2(1e3, 0.);
+  if (uPart == 0) addHead(m, p);
+  else if (uPart == 1) add(m, body(p), SKIN);
+  else if (uPart == 2) add(m, hairShape(p) * .85, HAIR);
+  else if (uPart == 4) addFood(m, p);
+  else if (uPart == 5) add(m, smin(torso(p), legs(p, 0., 0.), 1.2), SKIN);
+  else if (uPart == 6) add(m, looseTop(p), SKIN);
+  else if (uPart == 7) add(m, legs(p, .55, 1.), SKIN);
+  else addShoes(m, p);
+  color = vec4(m.x);
 }

@@ -1,5 +1,5 @@
-// Formato das folhas de sprites dos Reds. O jogo e a ferramenta que fotografa os
-// modelos 3D (tools/bake) leem este mesmo arquivo. Se mudar algo, rode "npm run bake".
+// Animações dos Reds e formato das folhas de imagens do modo sem placa de vídeo, fotografadas por
+// photoStudio.ts.
 
 import { BUNK } from '../sim/furniture.ts';
 import { CM, RED_HEIGHT_CM } from '../sim/map.ts';
@@ -9,8 +9,6 @@ export const FRAME_WIDTH = 64;
 export const FRAME_HEIGHT = 78;
 export const GROUND = 74;
 export const SHEET_COLUMNS = 6;
-/** Pixels por unidade nas imagens gravadas. */
-export const BAKED_RESOLUTION = 2;
 
 export type Clip = 'walk' | 'ride' | 'eat' | 'dance' | 'sleep' | 'away' | 'toward' | 'lie' | 'climb' | 'lieSide' | 'sleepSide';
 const LENGTHS: Record<Clip, number> = {
@@ -79,7 +77,8 @@ export function lieFrame(clip: Clip, t: number): { frame: number; time: number }
 /** Distância entre os degraus da escada do beliche. Em um ciclo de `climb`, sobem-se dois. */
 export const RUNG = BUNK.rise / BUNK.rungs;
 
-export const STEP_REACH = 8.5;
+/** Do meio do corpo até onde o pé toca o chão. */
+export const STEP_REACH = 12;
 /** Parte do ciclo em que o pé fica no chão. */
 export const STANCE = 0.6;
 

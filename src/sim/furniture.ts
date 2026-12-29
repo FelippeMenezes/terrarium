@@ -35,7 +35,7 @@ export const BUNK = {
   front: BED_DEPTH - PHONE_BOX.length / 2,
   standing: 88,
   /** Onde fica o quadril de quem está deitado. */
-  hip: 145,
+  hip: 154,
   /** Altura do colchão de baixo, e quanto o de cima está acima dele. */
   height: 22,
   rise: 95,

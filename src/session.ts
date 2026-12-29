@@ -2,6 +2,7 @@ import { Layout } from './sim/layout';
 import { createRandom } from './sim/random';
 import { randomPlan } from './sim/randomPlan';
 import type { HairStyle, NewResident, Personality } from './sim/types';
+import { BUILDS, clothesFor, type Gender, type Slot, WARDROBE, type Worn } from './sim/wardrobe';
 import { World } from './sim/World';
 
 // Ponto de encontro entre a simulação, o Phaser (desenho) e o React (painel).
@@ -34,30 +35,44 @@ export const session = {
 
 export const SKINS = ['#f6cfae', '#d9a074', '#9c6440', '#5f3b26'];
 export const HAIRS = ['#2b1d18', '#8a4b22', '#e0b04a', '#c9c9d1'];
-export const SHIRTS = ['#d94f45', '#3f7fd1', '#4fa65a', '#e39a2d', '#8a5cc2'];
 
+/** Alternam entre nomes de mulher e de homem: ver `sample`. */
 const NAMES = [
   'Ana', 'Beto', 'Cida', 'Davi', 'Elza', 'Fábio', 'Gina', 'Hugo', 'Iara', 'Joca',
-  'Kátia', 'Léo', 'Mara', 'Nilo', 'Olga', 'Pepe', 'Rita', 'Saulo', 'Tina', 'Vera',
+  'Kátia', 'Léo', 'Mara', 'Nilo', 'Olga', 'Pepe', 'Rita', 'Saulo', 'Tina', 'Vito',
 ];
 const HAIR_STYLES: HairStyle[] = ['long', 'short', 'bun', 'curly'];
 const PERSONALITIES: Personality[] = ['glutton', 'lazy', 'social', 'grumpy'];
 
 const pick = <T>(list: T[], index: number): T => list[index % list.length]!;
 
+/** Uma peça que serve, variando o modelo e a cor. */
+function wear(slot: Slot, gender: Gender, index: number): Worn {
+  const options = clothesFor(slot, gender);
+  const item = pick(options, index);
+  // A cada volta na lista, muda a cor: senão cada modelo sairia sempre na mesma.
+  return { item, color: pick(WARDROBE[item].colors, index + Math.floor(index / options.length)) };
+}
+
 /** Visuais iniciais diferentes. Cada um ocupa memória de imagem, por isso se repetem. */
 const SAMPLE_LOOKS = 24;
 
 function sample(position: number): NewResident {
   const index = position % SAMPLE_LOOKS;
+  const gender: Gender = index % 2 ? 'male' : 'female';
   return {
     name: pick(NAMES, position),
     personality: pick(PERSONALITIES, index),
     look: {
+      gender,
+      build: pick(BUILDS, (index >> 1) + Math.floor(index / 6)),
       skin: pick(SKINS, index * 3 + 1),
       hair: pick(HAIRS, index + (index >> 2)),
       hairStyle: pick(HAIR_STYLES, index + (index >> 2)),
-      shirt: pick(SHIRTS, index),
+      outfit: {
+        top: wear('top', gender, index), bottom: wear('bottom', gender, index >> 1),
+        shoes: wear('shoes', gender, index >> 2),
+      },
     },
   };
 }
