@@ -22,6 +22,7 @@ uniform float uRise;     // quanto a cama de cima está acima da de baixo
 uniform float uRungs;    // degraus até ela
 uniform vec2 uMarks;     // meio das marcas da caixa: altura, na ponta; e z, embaixo da tampa
 uniform vec3 uCloset;    // closet no meio da parede do fundo: meia largura, altura e fundura
+uniform float uAir[4];   // canudos de ar: raio, raio dos furos, distância da quina e z da saída do teto
 uniform vec2 uSleeper;   // profundidade do quadril de quem dorme; e o lado da escada
 uniform float uAisle;    // piso livre na frente dos móveis (0 nas peças avulsas)
 uniform vec2 uEye;       // posição da câmera: lado e altura
@@ -44,7 +45,7 @@ const vec3 DOOR_AT = vec3(64., 34., 98.);
 
 const float WALL = 1., FLOOR = 2., SLABM = 3., WOOD = 4., CARD = 5., PENCIL = 6., COTTON = 7.,
   CLOTH = 8., PAPER = 12., METAL = 13., BLACK = 14., MATCH = 15.,
-  MAT = 27., GRAVEL = 30., STRIPE = 34., DOOR = 35., GLASS = 36.;
+  MAT = 27., GRAVEL = 30., STRIPE = 34., DOOR = 35., GLASS = 36., STRAW = 40.;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float hash3(vec3 p) { return hash(p.xy + p.z * 17.17); }
@@ -201,7 +202,40 @@ void bunkBed(inout vec2 m, vec3 p) {
   add(m, ell(l - vec3(16.5, at, 1.2), vec3(3., 2.1, 2.1)), MATCH);
 }
 
+/**
+ * Um canudo dobrável. Segue por +x, dobra em direção a +y no ponto x = 0, com raio `R` e ângulo
+ * `turn`, e continua reto. `ends`: onde começa e onde acaba, medido ao longo dele.
+ * Devolve: distância, ângulo em volta do canudo, quanto falta até a boca e o quanto se está do meio.
+ */
+vec4 straw(vec3 p, float R, float turn, vec2 ends, float r) {
+  // `s`: posição ao longo do canudo. `d`: quanto se está para o lado, no plano da dobra.
+  float s = p.x, d = p.x <= 0. ? p.y : 1e3;
+  vec2 v = p.xy - vec2(0, R);
+  float a = atan(v.x, -v.y), curve = R - length(v);
+  if (a >= 0. && a <= turn && abs(curve) < abs(d)) { s = a * R; d = curve; }
+  vec2 e = p.xy - vec2(sin(turn), 1. - cos(turn)) * R, way = vec2(cos(turn), sin(turn));
+  float after = dot(e, way), side = dot(e, vec2(-way.y, way.x));
+  if (after >= 0. && abs(side) < abs(d)) { s = turn * R + after; d = side; }
+  if (d > 9e2) { s = 0.; d = curve; }
+  // A sanfona da dobra. É fina demais para a malha: lá entra só a grossura média.
+  float bend = smoothstep(-6., -4., s) * smoothstep(turn * R + 6., turn * R + 4., s);
+  float fold = uMode == 1 ? .3 : .3 + .45 * cos(s * 2.1);
+  float middle = length(vec2(d, p.z));
+  return vec4(max(middle - r - bend * fold, max(ends.x - s, s - ends.y)) * .85, atan(p.z, d), ends.y - s, middle / r);
+}
+/** O canudo mais próximo, com o mesmo resultado de `straw`. Medidas em AIR (sim/furniture.ts). */
+vec4 straws(vec3 p) {
+  // O principal: pela quina do fundo, entrando nas duas paredes laterais
+  vec3 k = vec3(p.x, p.y - H + uAir[2], p.z - BACK - uAir[2]);
+  float R = 11., middle = length(k.yz);
+  vec4 best = vec4(max(middle - uAir[0], abs(p.x) - W - 1.), atan(k.y, k.z), 1e3, middle / uAir[0]);
+  // Até o meio do teto, onde dobra para baixo
+  vec4 one = straw(vec3(p.z - uAir[3] + R, -k.y, p.x), R, 1.1, vec2(BACK + uAir[2] - uAir[3] + R, 1.1 * R + 12.), uAir[0]);
+  return one.x < best.x ? one : best;
+}
+
 void dormitory(inout vec2 m, vec3 p) {
+  add(m, straws(p).x, STRAW);
   int bed = BED;
   bunkBed(m, vec3((p.x - uAt[bed]) * INNER(bed), p.y, p.z - BED_Z));
   // Batente do closet. A porta é desenhada pelo jogo (Closets3D.ts), com as caixas de paint-boxes.js
@@ -441,6 +475,28 @@ vec3 notebook(vec2 u) {
   return c;
 }
 
+// ---------- Canudos de ar ----------
+/** Plástico branco-rosado com listras vermelhas finas ao longo do canudo. */
+vec3 strawColor(vec3 p, out float gloss) {
+  vec4 at = straws(p);
+  gloss = .55;
+  // A boca aberta: por dentro, mais escuro no fundo
+  if (at.z < .7 && at.w < .84) { gloss = 0.; return mix(vec3(.05, .012, .016), vec3(.3, .1, .12), smoothstep(.35, .84, at.w)); }
+  float stripe = abs(fract(at.y / 6.28318 * 5. + .25) - .5);
+  vec3 c = mix(vec3(.62, .035, .09), vec3(.93, .74, .74), smoothstep(.1, .17, stripe));
+  // Um furo em cima de cada beliche, virado para a frente e um pouco para baixo. É só pintado.
+  vec3 k = vec3(p.x - uAt[BED], p.y - H + uAir[2], p.z - BACK - uAir[2]);
+  k.yz = rot(.4) * k.yz;
+  if (k.z > 0. && k.z < uAir[0] + 2.) {
+    float hole = length(k.xy) - uAir[1];
+    // A beirada do corte pega luz; dentro, a parte de cima fica na sombra
+    c = mix(c, vec3(1., .86, .86), smoothstep(.9, .4, hole));
+    c = mix(c, mix(vec3(.2, .06, .075), vec3(.03, .008, .01), smoothstep(-uAir[1], uAir[1], k.y)), smoothstep(.25, -.25, hole));
+    if (hole < 0.) gloss = 0.;
+  }
+  return c;
+}
+
 /** Cor, brilho, reflexo e luz própria de cada material. */
 vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out vec3 glow) {
   gloss = .08; mirror = 0.; glow = vec3(0);
@@ -524,6 +580,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     float hill = step(u.y, frame.y * (.3 * sin(u.x * .13 + seed) - .2));
     return mix(mix(vec3(.75, .55, .35), vec3(.4, .55, .65), u.y / frame.y * .5 + .5), fabric(seed) * 1.2, hill);
   }
+  if (id == STRAW) return strawColor(p, gloss);
   if (id == METAL) { gloss = .9; mirror = .35; return vec3(.55, .54, .52); }
   if (id == BLACK) { gloss = .45; mirror = .05; return vec3(.035, .03, .045); }
   if (id == GRAVEL) {

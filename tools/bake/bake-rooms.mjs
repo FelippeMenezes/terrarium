@@ -6,7 +6,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/closetBrand.ts';
 import * as layout from '../../src/game/rooms.ts';
 import { lightingOf } from '../../src/game/roomLights.ts';
-import { BUNK, CLOSET, DORMITORY, hasCloset, PHONE_BOX, ROOMS } from '../../src/sim/furniture.ts';
+import { AIR, BUNK, CLOSET, DORMITORY, hasCloset, PHONE_BOX, ROOMS } from '../../src/sim/furniture.ts';
 import { CM, MODULE_WIDTH } from '../../src/sim/map.ts';
 import { cutCharts, extractSurface, flatten, normalOf, simplify, unwrap } from './mesh.js';
 import { openBrowser, requireGpu } from './browser.mjs';
@@ -167,6 +167,7 @@ try {
     gl.uniform2f(at('uMarks'), l.marks.y, l.marks.z);
     gl.uniform3f(at('uCloset'), l.closet.halfWidth, l.closet.height, l.closet.deep);
     gl.uniform2f(at('uSleeper'), l.bunk.hip, l.bunk.ladder);
+    gl.uniform1fv(at('uAir'), l.air);
     window.retries = 0;
 
     window.shoot = async ({ size, eye, scale = l.scale, ...scene }) => {
@@ -211,6 +212,8 @@ try {
     return gl.getParameter(gl.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL);
   }, [shader, {
     scale: layout.VIEW_RESOLUTION, aisle: layout.AISLE, cm: CM, box: PHONE_BOX, bunk: BUNK, marks: MARKS, closet: CLOSET,
+    // No shader, z cresce para a frente
+    air: [AIR.main, AIR.hole, AIR.inset, layout.AISLE + layout.FLOOR_LIP - AIR.middle],
   }]);
   requireGpu(gpu);
 
@@ -361,7 +364,19 @@ async function buildMesh(page, scene) {
     }) && !(n[1] < -0.9 && surface.positions[t[0]][1] < 3);
   });
   const light = simplify({ positions: surface.positions, triangles: seen }, layout.FURNITURE_TRIANGLES_PER_MODULE * scene.modules);
-  const furniture = cutCharts(light);
+  // Os canudos de ar são finos e listrados: ganham o dobro de pontos na textura. Cada trecho reto é
+  // recortado à parte, senão os dois formariam um "T", com muita textura vazia em volta.
+  const pieces = new Map();
+  for (const t of light.triangles) {
+    const [x, y, z] = [0, 1, 2].map((i) => t.reduce((sum, v) => sum + light.positions[v][i], 0) / 3);
+    // Só os canudos passam dessa altura
+    const piece = y < H - 40 ? 'furniture' : z > back + 20 && Math.abs(x) < 10 ? 'middle' : 'back';
+    if (!pieces.has(piece)) pieces.set(piece, []);
+    pieces.get(piece).push(t);
+  }
+  const furniture = [...pieces].flatMap(([piece, triangles]) =>
+    cutCharts({ positions: light.positions, triangles })
+      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: 2 })));
   const mesh = unwrap([...shell, ...furniture], ...layout.ATLAS_SIZE[scene.modules], layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];

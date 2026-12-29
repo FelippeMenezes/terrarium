@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BUNK, CLOSET, DORMITORY, type Modules, PHONE_BOX, spotsOf } from './furniture';
-import { DOOR_HALF } from '../game/rooms';
+import { AIR, BUNK, CLOSET, DORMITORY, type Modules, PHONE_BOX, spotsOf } from './furniture';
+import { DOOR_HEIGHT, DOOR_HALF, ROOM_INNER } from '../game/rooms';
 import { BACK_WALL, CM, DOOR_DEPTH, MODULE_WIDTH, RED_HEIGHT_CM, WALL_WIDTH } from './map';
 
 /** Largura de um Red, com os braços soltos. */
@@ -41,6 +41,20 @@ describe('Quarto', () => {
       expect(gap).toBeLessThan(3);
     }
     expect(BUNK.front).toBeGreaterThan(DOOR_DEPTH + DOOR_HALF);
+  });
+
+  it('os canudos de ar passam acima das portas, do closet e dos beliches', () => {
+    // A saída do meio do teto é o ponto mais baixo: desce menos de 30 a partir do canudo principal
+    const lowest = ROOM_INNER.height - AIR.inset - 30;
+    // O lápis do beliche termina a 128 do chão (bunkBed, em rooms.glsl)
+    expect(lowest).toBeGreaterThan(Math.max(128, DOOR_HEIGHT, CLOSET.height + 7));
+  });
+
+  it('os canudos de ar não atravessam o teto, e a saída do meio fica dentro da sala', () => {
+    expect(AIR.inset).toBeGreaterThan(AIR.main);
+    expect(AIR.hole).toBeLessThan(AIR.main);
+    expect(AIR.middle).toBeGreaterThan(0);
+    expect(AIR.middle).toBeLessThan(BACK_WALL);
   });
 
   it('dentro do closet, o Red fica todo atrás da parede do fundo', () => {
