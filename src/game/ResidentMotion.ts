@@ -1,9 +1,11 @@
 import type Phaser from 'phaser';
 import { BUNK } from '../sim/furniture';
 import type { Layout } from '../sim/layout';
+import { CHANGE } from '../sim/changing';
 import type { Resident } from '../sim/types';
 import { FRIDGE_SECONDS, SERVE_SECONDS, STEP_SECONDS } from '../sim/World';
 import { IDLE_SECONDS, isLying, lieSeat, lieSwing, RUN_CYCLE, RUNG, WALK_CYCLE, type Clip } from './characters';
+import { jumpHeight } from './closetVisit';
 import { fridgeVisit, PAN_SECONDS } from './Kitchen';
 import { isAsleep } from './snore';
 import { isTreatingWater, valveTurn } from './Valves';
@@ -11,6 +13,9 @@ import { isRunningInWheel, wheelStep } from './Wheels';
 
 /** Arredonda as curvas do caminho. Quanto maior, mais macio e mais atrasado. */
 const SMOOTHING = 70;
+
+/** Ponto da animação `serve` em que a comida já ficou na travessa e as mãos voltaram, vazias. */
+const SERVED = 0.7;
 
 /** Onde senta: um pouco para dentro da ponta do colchão. */
 const SEAT_DEPTH = BUNK.front + 7;
@@ -72,12 +77,19 @@ export class ResidentMotion {
     const step = this.layout.roomAt(this.x, Math.round(this.floor))?.activity === 'generate' ? wheelStep(this.depth) : 0;
     this.inWheel = step > 0;
     this.height += step;
+    if (resident.changing && resident.state === 'doing') this.height += jumpHeight(this.changing(progress));
     this.screen = project(this.x, this.floor, this.depth, this.height);
     const { x, y } = this.screen;
     this.visible = x > area.left - 60 && x < area.right + 60 && y > area.top && y < area.bottom + 120;
     if (this.visible) this.pose(progress, inBed, climbed, now);
     // Quando voltar à tela, já aparece no lugar certo.
     else this.smooth = null;
+  }
+
+  /** Há quantos segundos está trocando de roupa. */
+  private changing(progress: number): number {
+    const { elapsed } = this.resident;
+    return Math.max(0, lerp(elapsed - STEP_SECONDS, elapsed, progress));
   }
 
   /** Segue a simulação com um leve atraso, que arredonda os cantos do caminho. */
@@ -102,11 +114,10 @@ export class ResidentMotion {
     const seconds = now / 1000 + resident.id * 0.37;
     // Parado, o ciclo é longo: o 0,618 (razão áurea) espalha os vizinhos por ele inteiro.
     const idle = now / 1000 / IDLE_SECONDS + resident.id * 0.618;
-    // Parado diante do banheiro: a mesma pose de quem espera no elevador.
+    // Na fila do armário: a mesma pose de quem espera no elevador.
     if (resident.state === 'waiting') return play('ride', idle);
     if (resident.state === 'doing') {
-      // Trocando de roupa: só aparece por um instante, enquanto a porta de saloon balança.
-      if (resident.changing) return play('ride', idle);
+      if (resident.changing) return play('change', this.changing(progress) / CHANGE.seconds);
       // À toa em uma sala vazia: parado, em pé
       if (resident.activity === 'idle') return play('ride', idle);
       if (isRunningInWheel(resident)) {
@@ -126,15 +137,21 @@ export class ResidentMotion {
         return place < 1 ? play('pan', Math.max(0, place)) : play('cook', seconds / 3.4);
       }
       if (resident.spot === 'buffet') {
-        return play('serve', Math.max(0, lerp(resident.elapsed - STEP_SECONDS, resident.elapsed, progress)) / SERVE_SECONDS);
+        const done = Math.max(0, lerp(resident.elapsed - STEP_SECONDS, resident.elapsed, progress)) / SERVE_SECONDS;
+        // Quem veio comer faz o contrário, a partir do ponto em que as mãos ainda estão vazias: debruça, pega e se endireita
+        return play('serve', resident.activity === 'eat' ? Math.max(0, SERVED * (1 - done)) : done);
       }
-      // Na cozinha, à espera da geladeira
-      if (resident.activity === 'cook') return play('ride', idle);
+      if (resident.stool) {
+        return play(resident.stool === 'stoolBack' ? 'eat' : 'eatAway', Math.max(0, lerp(resident.elapsed - STEP_SECONDS, resident.elapsed, progress)) / 2.6);
+      }
+      // Na cozinha, à espera da geladeira ou do buffet
+      if (resident.activity === 'cook' || resident.activity === 'eat') return play('ride', idle);
       if (resident.activity === 'sleep') return play(resident.onSide ? 'sleepSide' : 'sleep', seconds / 2.8);
-      if (resident.activity === 'eat') return play('eat', seconds / 2.6);
       return play('dance', seconds / 0.9);
     }
     if (inBed > 0) return play(resident.onSide ? 'lieSide' : 'lie', inBed);
+    const seated = lerp(resident.previousSeated, resident.seated, progress);
+    if (seated > 0) return play(resident.stool === 'stoolBack' ? 'sit' : 'sitAway', seated);
     if (climbed > 0) return play('climb', (climbed * BUNK.rise) / (RUNG * 2));
     if (resident.floor !== resident.previousFloor) return play('ride', idle);
 

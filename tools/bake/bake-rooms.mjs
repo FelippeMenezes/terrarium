@@ -7,8 +7,8 @@ import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/closetBrand.ts';
 import * as layout from '../../src/game/rooms.ts';
 import { lightingOf } from '../../src/game/roomLights.ts';
 import {
-  AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, CHARGER, CLOSET, DORMITORY, GEARS, hasCloset, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
-  SHAKER, shakersOf, wallThingsOf, SPARE_BOTTLE, spareBottlesOf, SPRINKLERS, STATION, WATER, WHEEL, WHEEL_AXLE, WHEEL_REACH,
+  AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, CHARGER, CLOSET, DINER, DORMITORY, EXHAUST, exhaustWalls, GEARS, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
+  SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, SPARE_BOTTLE, spareBottlesOf, SPRINKLERS, STATION, WATER, WHEEL, WHEEL_AXLE, WHEEL_REACH,
 } from '../../src/sim/furniture.ts';
 import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/map.ts';
 import { cutCharts, extractSurface, flatten, normalOf, simplify, unwrap } from './mesh.js';
@@ -18,6 +18,7 @@ import { paintBadge } from './paint-badge.js';
 import { paintCalendar } from './paint-calendar.js';
 import { paintCharger } from './paint-charger.js';
 import { paintExhaust } from './paint-exhaust.js';
+import { paintMatchboxes } from './paint-matchbox.js';
 import { paintMotherboards } from './paint-motherboard.js';
 import { paintWatch } from './paint-watch.js';
 import { paintWater } from './paint-water.js';
@@ -29,6 +30,8 @@ const AWAY = 5000;
 /** Meio das marcas de cada caixa: altura, na ponta; e z, embaixo da tampa. Ver boxColor, em rooms.glsl. */
 const MARKS = { y: 10.5, z: 38 };
 
+/** Uma caixa de fósforo na folha, em pixels. Os mesmos números estão em matchbox, em rooms.glsl. */
+const MATCHBOX_SHEET = { width: 720, deep: 336, tall: 144 };
 /** Placas-mãe da sala de energia: duas por módulo, em 4 versões. Aqui, uma placa de 24 cm é cortada em 23. */
 const MOTHERBOARDS = { width: MODULE_WIDTH / 2, height: layout.ROOM_INNER.height, cm: CM, count: 4 };
 
@@ -59,18 +62,17 @@ const printPlaces = (prints, sheet) => prints.flatMap(({ x, y, width, height }) 
 ]);
 /** Na ordem dos #define de FRIDGE_AT em diante, em rooms.glsl. */
 const kitchenNumbers = () => {
-  const { fridge, stove, buffet, exhaust, watch, calendar, shelves, badge } = KITCHEN;
+  const { fridge, stove, buffet, cord, watch, calendar, shelves, badge } = KITCHEN;
   const z = (depth) => layout.AISLE + layout.FLOOR_LIP - depth;
   return [
     fridge.x, fridge.halfWidth, fridge.height, fridge.halfDepth, z(fridge.depth), fridge.handle,
     stove.x, stove.halfWidth, stove.height, stove.lid, z(stove.front), z(stove.back), stove.handle,
     buffet.x, buffet.halfWidth, buffet.height, z(buffet.depth), buffet.halfDepth,
     SHAKER.radius, SHAKER.height, z(SHAKER.depth), -MODULE_WIDTH / 2,
-    exhaust.x, exhaust.y, exhaust.half, exhaust.thick, exhaust.frame,
     watch.y, watch.radius, watch.thick, watch.dial,
     calendar.y, calendar.half, calendar.tall, calendar.thick,
     shelves.low, shelves.high, shelves.half, shelves.deep, shelves.thick,
-    badge.ratio, badge.y, badge.half,
+    badge.ratio, badge.y, badge.half, cord,
   ];
 };
 
@@ -123,6 +125,9 @@ try {
       gl.uniform1fv(at('uAt'), room.furniture);
       gl.uniform1fv(at('uLeds'), room.leds);
       gl.uniform3f(at('uWall'), ...room.wall);
+      gl.uniform4f(at('uTable'), ...room.table);
+      gl.uniform2fv(at('uDiner'), room.stools);
+      gl.uniform2f(at('uStool'), ...room.stool);
       gl.uniform1f(at('uOutlet'), room.outlet);
       gl.uniform3fv(at('uLoose'), room.loose);
       gl.uniform4f(at('uSprinklers'), ...room.sprinklers);
@@ -227,7 +232,7 @@ try {
     gl.uniform1f(at('uRise'), l.bunk.rise);
     gl.uniform1f(at('uRungs'), l.bunk.rungs);
     gl.uniform2f(at('uMarks'), l.marks.y, l.marks.z);
-    gl.uniform3f(at('uCloset'), l.closet.halfWidth, l.closet.height, l.closet.deep);
+    gl.uniform4f(at('uCloset'), l.closet.halfWidth, l.closet.height, l.closet.deep, l.closet.thick);
     gl.uniform2f(at('uSleeper'), l.bunk.hip, l.bunk.ladder);
     gl.uniform1fv(at('uAir'), l.air);
     gl.uniform1fv(at('uPower'), l.power);
@@ -243,11 +248,15 @@ try {
     gl.uniform1fv(at('uStation'), l.station);
     gl.uniform1i(at('uWaterPrints'), 3);
     gl.uniform4fv(at('uPrints'), l.prints);
-    gl.uniform1fv(at('uKitchen'), l.kitchen);
     gl.uniform1i(at('uExhaust'), 4);
+    gl.uniform4f(at('uExhaustSize'), ...l.exhaust);
+    gl.uniform2f(at('uExhaustAt'), ...l.exhaustAt);
+    gl.uniform1fv(at('uKitchen'), l.kitchen);
     gl.uniform1i(at('uWatch'), 5);
     gl.uniform1i(at('uCalendar'), 6);
     gl.uniform1i(at('uBadge'), 7);
+    gl.uniform1i(at('uBoxes'), 8);
+    gl.uniform1i(at('uMatchbox'), 9);
     window.retries = 0;
 
     /** Guarda uma pintura em uma vaga de textura. A vaga 0 é das fotos. */
@@ -322,6 +331,8 @@ try {
     station: stationNumbers(),
     prints: printPlaces(WATER_PRINTS, WATER_SHEET),
     kitchen: kitchenNumbers(),
+    exhaust: [EXHAUST.y, EXHAUST.half, EXHAUST.thick, EXHAUST.frame],
+    exhaustAt: [EXHAUST.x, layout.AISLE + layout.FLOOR_LIP - EXHAUST.depth],
     motherboards: MOTHERBOARDS.width * MOTHERBOARDS.count,
   }]);
   requireGpu(gpu);
@@ -332,7 +343,7 @@ try {
 
   const waterPrints = await page.evaluate(paintWater, { prints: WATER_PRINTS, sheet: WATER_SHEET });
   await page.evaluate((image) => window.usePainting(3, image), waterPrints);
-  const exhaust = await page.evaluate(paintExhaust, KITCHEN.exhaust);
+  const exhaust = await page.evaluate(paintExhaust, EXHAUST);
   await page.evaluate((image) => window.usePainting(4, image), exhaust);
   const watch = await page.evaluate(paintWatch, KITCHEN.watch);
   await page.evaluate((image) => window.usePainting(5, image), watch);
@@ -340,6 +351,11 @@ try {
   await page.evaluate((image) => window.usePainting(6, image), calendar);
   const badge = await page.evaluate(paintBadge, KITCHEN.badge);
   await page.evaluate((image) => window.usePainting(7, image), badge);
+  // As caixas de creme dental do armário. Com mais pontos que o resto: são vistas de perto, e têm letras.
+  const boxes = await page.evaluate(paintBoxes, { brands: CLOSET_BRANDS, size: 1024, ratio: CLOSET.height / CLOSET.halfWidth });
+  await page.evaluate((image) => window.usePainting(8, image), boxes);
+  const matchboxes = await page.evaluate(paintMatchboxes, MATCHBOX_SHEET);
+  await page.evaluate((image) => window.usePainting(9, image), matchboxes);
 
   await mkdir(output, { recursive: true });
   // Peças avulsas: os números são os de rooms.glsl, a partir de LOOSE.
@@ -355,10 +371,9 @@ try {
     const size = [modules * MODULE_WIDTH, layout.FLOOR_HEIGHT];
     jobs.push({ name: `${name}-flat`, piece, room, size, eye: [0, layout.FLAT_EYE_Y] });
   }
-  // Caixas da porta do closet, nos dois modos. Com mais pontos que o resto: são vistas de perto, e têm letras.
+  // As mesmas caixas, para as portas, que são do jogo nos dois modos
   if (!only || CLOSET_SHEET.startsWith(only)) {
-    const boxes = { brands: CLOSET_BRANDS, size: 1024, ratio: CLOSET.height / CLOSET.halfWidth };
-    const data = Buffer.from(await page.evaluate(paintBoxes, boxes), 'base64');
+    const data = Buffer.from(boxes, 'base64');
     await writeFile(new URL(`${CLOSET_SHEET}.webp`, output), data);
     console.log(`${CLOSET_SHEET}.webp  ${Math.round(data.length / 1024)} kB`);
   }
@@ -392,11 +407,15 @@ function roomOf(activity, modules) {
   const { ambient, lamps } = lightingOf(activity, modules);
   const front = layout.AISLE + layout.FLOOR_LIP;
   const sprinklers = SPRINKLERS[modules];
+  const { table, stool } = DINER;
   return {
     half: layout.innerHalf(modules),
     furniture: furnitureOf(activity, modules),
     leds: Array.from({ length: 3 }, (_, i) => ledsOf(modules)[i] ?? AWAY),
     wall: ['watch', 'calendar', 'shelves'].map((kind) => wallThingsOf(modules).find((thing) => thing.kind === kind)?.x ?? AWAY),
+    table: [table.x, front - table.depth, table.radius, table.height],
+    stools: STOOLS.flatMap((kind) => [stoolAt(kind).x, front - stoolAt(kind).depth]),
+    stool: [stool.radius, stool.height],
     sprinklers: [sprinklers.at[0], sprinklers.at[1] ?? AWAY, sprinklers.tube, front - sprinklers.depth],
     outlet: AIR_OUTLET[modules],
     // Em pé, o giro não importa: 9 é o aviso
@@ -469,16 +488,19 @@ function kitchenPiece(x, y, depth, modules) {
   const leds = ledsOf(modules);
   const module = leds.reduce((near, led, i) => (Math.abs(x - led) < Math.abs(x - leds[near]) ? i : near), 0);
   const from = x - leds[module];
-  const { fridge, stove, buffet, exhaust, watch, calendar, shelves, badge } = KITCHEN;
+  const { fridge, stove, buffet, watch, calendar, shelves, badge } = KITCHEN;
   const onWall = wallThingsOf(modules).find(({ kind, x: at }) => ({
     watch: Math.hypot(x - at, y - watch.y) < watch.radius * 1.5 && depth > BACK_WALL - watch.thick - 2,
     calendar: Math.abs(x - at) < calendar.half + 1 && Math.abs(y - calendar.y) < calendar.tall + 1 && depth > BACK_WALL - calendar.thick - 2,
     shelves: Math.abs(x - at) < shelves.half + 1 && y > shelves.low - 15 && depth > BACK_WALL - shelves.deep - 2 && (y > shelves.low - 4 || depth > BACK_WALL - 10),
   })[kind]);
   if (onWall) return onWall.kind;
-  if (y > exhaust.y - exhaust.half - 1 && Math.abs(from - exhaust.x) < exhaust.half + 1) return `exhaust${module}`;
   if (Math.abs(from - fridge.x) < fridge.halfWidth + 1) return `fridge${module}`;
-  if (from > buffet.x - buffet.rail - 2) return `${y > buffet.height - 1 ? 'dishes' : 'buffet'}${module}`;
+  // A cadeira da frente passa um pouco para o lado do buffet, mas longe dele
+  const beside = buffet.x + buffet.halfWidth;
+  const atTable = from > beside + 2 || (from > beside - 10 && depth < buffet.depth - buffet.halfDepth - 20);
+  if (atTable) return `${y > DINER.stool.height ? 'diner' : 'diner-feet'}${module}`;
+  if (from > buffet.x - buffet.halfWidth - 1) return `${y > buffet.height - 1 ? 'dishes' : 'buffet'}${module}`;
   // A marca precisa de mais pontos, por causa das letras
   if (Math.abs(from - stove.x) < badge.half + 1 && Math.abs(y - badge.y) < badge.half / badge.ratio + 1
     && Math.abs(depth - stove.front + 1) < 1.4) return `badge${module}`;
@@ -506,11 +528,8 @@ async function buildMesh(page, scene) {
   };
   const wall = (from, to, bottom) =>
     quad([[from, bottom, back], [to, bottom, back], [to, H, back], [from, H, back]], [0, 0, 1]);
-  const { halfWidth, height } = CLOSET;
   const shell = [
-    // Fundo, em volta do vão do closet, que o jogo desenha (Closets3D.ts)
-    ...(hasCloset(scene.activity)
-      ? [wall(-W, -halfWidth, 0), wall(halfWidth, W, 0), wall(-halfWidth, halfWidth, height)] : [wall(-W, W, 0)]),
+    wall(-W, W, 0),
     quad([[-P, 0, edge], [P, 0, edge], [P, 0, back], [-P, 0, back]], [0, 1, 0]),
     quad([[-P, H, edge], [P, H, edge], [P, H, back], [-P, H, back]], [0, -1, 0], 0.7),
     // A frente das tábuas do piso e do teto de baixo, e a beirada delas que aparece acima e abaixo do vidro
@@ -532,8 +551,9 @@ async function buildMesh(page, scene) {
 
   const cell = 1.25;
   const origin = [-W - 5, -5, back - 5];
-  // Do fundo até um pouco à frente da LED, que é o móvel mais perto do vidro
-  const size = [2 * W + 10, H + 10, edge - POWER.led.depth + 10 - origin[2]].map((length) => Math.ceil(length / cell));
+  // Do fundo até um pouco à frente do que está mais perto do vidro: a LED ou o exaustor da parede lateral
+  const nearest = Math.min(POWER.led.depth, EXHAUST.depth - EXHAUST.half);
+  const size = [2 * W + 10, H + 10, edge - nearest + 10 - origin[2]].map((length) => Math.ceil(length / cell));
   const base64 = await page.evaluate(
     ([p, s, o, c]) => window.sampleField(p, s, o, c), [scene, size, origin, cell],
   );
@@ -544,12 +564,12 @@ async function buildMesh(page, scene) {
   const seen = surface.triangles.filter((t) => {
     const { n } = normalOf(surface.positions, t);
     return n[2] > -0.6 && t.some((v) => {
-      const [, y, z] = surface.positions[v];
-      return y > 0 && y < H && z > back;
+      const [x, y, z] = surface.positions[v];
+      return y > 0 && y < H && z > back && Math.abs(x) < W;
     }) && !(n[1] < -0.9 && surface.positions[t[0]][1] < 3);
   });
   // A sala de vidro não tem móvel nenhum para simplificar
-  const light = !seen.length ? { positions: [], triangles: [] } : simplify({ positions: surface.positions, triangles: seen }, layout.furnitureTriangles(scene.activity) * scene.modules);
+  const light = !seen.length ? { positions: [], triangles: [] } : simplify({ positions: surface.positions, triangles: seen }, layout.furnitureTriangles(scene.activity, scene.modules));
   // Os canudos de ar e os fios são finos: ganham o dobro de pontos na textura. Cada trecho reto é
   // recortado à parte, senão formariam um "T", com muita textura vazia em volta. O do fundo vai em duas
   // metades: inteiro, o da sala de 3 módulos não caberia na largura da textura. O carregador ganha o triplo, por causa
@@ -571,12 +591,22 @@ async function buildMesh(page, scene) {
     if (sprinkler >= 0 && y > H - 40 && Math.abs(z - (edge - depth)) < 8) piece = `sprinkler${sprinkler}`;
     if (scene.activity === 'water' && y < H - 32) piece = waterPiece(x, y, edge - z, scene.modules) ?? 'furniture';
     if (scene.activity === 'cook' && y < H - 32) piece = kitchenPiece(x, y, edge - z, scene.modules) ?? 'furniture';
+    // O exaustor tem letras e avisos
+    if (Math.abs(y - EXHAUST.y) < EXHAUST.half + 1) {
+      const module = ledsOf(scene.modules).findIndex((led) => Math.abs(x - led - EXHAUST.x) < EXHAUST.half + 1);
+      for (const wall of exhaustWalls(scene.activity)) {
+        if (wall === 'back' && module >= 0 && z < back + EXHAUST.thick + 2) piece = `exhaust${module}`;
+        if (wall === 'sides' && Math.abs(x) > W - EXHAUST.thick - 2 && Math.abs(z - edge + EXHAUST.depth) < EXHAUST.half + 1) piece = `exhaust-side${Math.sign(x)}`;
+      }
+    }
+    // O armário, com as roupas: as estampas são miúdas
+    if (scene.activity === 'sleep' && Math.abs(x) < CLOSET.halfWidth + 1 && y < CLOSET.height + 1 && z < back + CLOSET.deep + 1) piece = 'closet';
     if (!pieces.has(piece)) pieces.set(piece, []);
     pieces.get(piece).push(t);
   }
   const furniture = [...pieces].flatMap(([piece, triangles]) =>
     cutCharts({ positions: light.positions, triangles })
-      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge)/.test(piece) ? 8 : piece === 'calendar' ? 6 : /^(charger|battery|sprinkler|valve)/.test(piece) ? 3 : piece.startsWith('pump') ? 1.5 : 2 })));
+      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge)/.test(piece) ? 8 : piece === 'calendar' ? 6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve)/.test(piece) ? 3 : piece === 'closet' ? 1.2 : piece.startsWith('pump') ? 1.5 : 2 })));
   const mesh = unwrap([...shell, ...furniture], ...layout.atlasSize(scene.activity, scene.modules), layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];

@@ -1,18 +1,19 @@
 import type Phaser from 'phaser';
-import { CLOSET, hasCloset, type Modules } from '../sim/furniture';
+import { DINER, hasCloset, hasDiner, ledsOf, type Modules } from '../sim/furniture';
 import { FLOORS, MODULE_WIDTH } from '../sim/map';
 import type { Elevator, Layout, Room } from '../sim/layout';
 import { GLASS, glassDecks, glassWalls, JOINT, JOINT_HALF, onRoof, wallJoints } from './glass';
 import { gradientTexture } from './house';
 import {
-  BACK_WALL, BOARD_THICKNESS, DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLAT_EYE_DISTANCE, FLAT_EYE_Y, FLOOR_HEIGHT, floorY,
+  BOARD_THICKNESS, DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLAT_EYE_Y, flatScale, FLOOR_HEIGHT, floorY,
   GLASS_THICKNESS, GRAVEL_HEIGHT,
   innerHalf, MAP_HEIGHT, MAP_WIDTH, ROOM_INNER, SHAFT_WIDTH, SIDE_MARGIN, STRIP_HALF, TOP_MARGIN, VIEW_RESOLUTION, WALL_WIDTH,
 } from './rooms';
-import { CLOSET_BRANDS, type ClosetBrand, CLOSET_SHEET, closetBrands } from './closetBrand';
+import { CLOSET_SHEET, closetBrands } from './closetBrand';
+import { ClosetDrawings } from './ClosetDrawings';
+import type { ClosetDoors } from './ClosetDoors';
 import { isUnlit } from './roomLights';
 import { drawPrints, PIPE_SIDES, pipeSide, printOnPhoto } from './pipeBrand';
-import type { SaloonDoors } from './SaloonDoors';
 import type { Actor } from './Actor';
 import type { Carry } from './Carry';
 import type { Doors } from './Doors';
@@ -39,8 +40,6 @@ interface Piece {
 /** Vão escuro que aparece na parede da sala quando a porta corre. `door`: em Layout.doors. */
 interface Gap { image: Phaser.GameObjects.Image; door: number }
 
-/** Porta de closet em movimento: o vão escuro e as duas folhas. Parada, ela já está na foto da sala. */
-interface Saloon { gap: Phaser.GameObjects.Image; leaves: Phaser.GameObjects.Image[]; room: Room }
 
 /** Porta do cano, que se esconde atrás da frente dele. */
 interface PipeDoor { image: Phaser.GameObjects.Image; elevator: Elevator; side: 0 | 1 }
@@ -59,16 +58,16 @@ export class AquariumMap {
   private readonly pipeDoors: PipeDoor[] = [];
   private readonly slabs: Piece[] = [];
   private readonly joints: Piece[] = [];
-  private readonly saloons: Saloon[] = [];
+  private closetDrawings: ClosetDrawings | null = null;
   private wheelDrawings: WheelDrawings | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene, private readonly canvasMode: boolean,
     private readonly layout: Layout, private readonly doors: Doors,
-    private readonly saloon: SaloonDoors, private readonly wheels: Wheels,
+    private readonly closetDoors: ClosetDoors, private readonly wheels: Wheels,
   ) {
     if (!canvasMode) {
-      this.scenery = new Scenery3D(scene.game.canvas, layout, doors, saloon, wheels);
+      this.scenery = new Scenery3D(scene.game.canvas, layout, doors, closetDoors, wheels);
       return;
     }
     // A parede é só a cor de fundo da página (#game, em style.css): desenhar uma a cada
@@ -91,7 +90,7 @@ export class AquariumMap {
   /** Portas e rodas do modo de imagens, depois de se saber quanto estão abertas ou giraram. */
   drawMoving(visible: Phaser.Geom.Rectangle): void {
     this.drawDoors(visible);
-    this.drawSaloons(visible);
+    this.closetDrawings?.draw(visible);
     this.wheelDrawings?.draw(visible);
   }
 
@@ -131,13 +130,14 @@ export class AquariumMap {
     const { layout, scene } = this;
     const names = new Set(['gravel', 'shaft-back', 'shaft-front', CLOSET_SHEET, ...layout.rooms.map(flatName)]);
     await Promise.all([...names].map((name) => this.loadTexture(name)));
-    this.addSaloons();
+    this.addClosets();
     this.addUnlit();
     this.wheelDrawings = new WheelDrawings(scene, this.wheels, (x, floor, depth, height) => this.project(x, floor, depth, height));
     for (const room of layout.rooms) {
       this.rooms.push(this.addPiece(room.left, room.floor * FLOOR_HEIGHT, room.width, 0, photoName(room)));
       if (room.floor === 0) this.addRoof(room.left, room.width, 0, photoName(room));
     }
+    for (const room of layout.rooms) if (hasDiner(room.activity)) this.addTables(room);
     // Da cor do cano
     gradientTexture(scene, 'door', false, [
       [0, '#aaa79d'], [0.7, '#d8d5ca'], [0.85, '#b7b4aa'], [0.86, '#33383b'], [1, '#33383b'],
@@ -183,6 +183,48 @@ export class AquariumMap {
       scene.add.image(-SIDE_MARGIN + (i * wide) / parts, MAP_HEIGHT, 'gravel').setOrigin(0).setDepth(1)
         .setDisplaySize(wide / parts + OVERLAP, GRAVEL_HEIGHT);
     }
+  }
+
+  /**
+   * As mesas da cozinha, recortadas da foto da sala e postas de novo na frente de quem se senta atrás delas. As fotos
+   * não têm profundidade: sem isto, as pernas dele apareceriam por cima da mesa. Uma imagem só por sala.
+   */
+  private addTables(room: Room): void {
+    const { scene } = this;
+    const key = `diner-tables-${room.modules}`;
+    const { x, depth, radius, height } = DINER.table;
+    if (!scene.textures.exists(key)) {
+      const photo = (scene.textures.get(photoName(room)) as Phaser.Textures.CanvasTexture).canvas;
+      const table = scene.textures.createCanvas(key, photo.width, photo.height);
+      if (!table) throw new Error('Não foi possível recortar as mesas');
+      const { context } = table;
+      context.save();
+      context.scale(photo.width / room.width, photo.height / FLOOR_HEIGHT);
+      /** Um disco deitado, do raio `wide`, a esta altura do piso. */
+      const ring = (middle: number, wide: number, up: number) => Array.from({ length: 32 }, (_, i) => {
+        const angle = (i / 32) * Math.PI * 2;
+        const at = this.project(room.left + room.width / 2 + middle + x + Math.cos(angle) * wide, room.floor, depth + Math.sin(angle) * wide, up);
+        return [at.x - room.left, at.y - room.floor * FLOOR_HEIGHT] as const;
+      });
+      const fill = (points: (readonly [number, number])[]) => {
+        context.beginPath();
+        for (const point of points) context.lineTo(...point);
+        context.fill();
+      };
+      // Tampo, miolo e pé: em cada um, o disco de cima, o de baixo e o que há entre eles
+      for (const middle of ledsOf(room.modules)) for (const [wide, low, high] of [[radius, height - 5.2, height], [15.5, 4, height - 4], [radius, 0, 5.2]] as const) {
+        const [bottom, top] = [ring(middle, wide, low), ring(middle, wide, high)];
+        fill(bottom);
+        fill(top);
+        fill([bottom[0]!, bottom[16]!, top[16]!, top[0]!]);
+      }
+      context.restore();
+      context.globalCompositeOperation = 'source-in';
+      context.drawImage(photo, 0, 0);
+      table.refresh();
+    }
+    // A mesma conta de quem está a esta distância do vidro: ver ResidentSprite
+    this.joints.push(this.addPiece(room.left, room.floor * FLOOR_HEIGHT, room.width, 10 - depth / 100, key));
   }
 
   /**
@@ -306,62 +348,28 @@ export class AquariumMap {
   }
 
   /**
-   * Faz uma foto da sala com a porta fechada, por tamanho e par de marcas. Assim só as portas que estão se
+   * Faz uma foto da sala com o armário fechado, por tamanho e par de marcas. Assim só as portas que estão se
    * mexendo custam algo por quadro.
    */
-  private addSaloons(): void {
+  private addClosets(): void {
     const { scene, layout } = this;
-    const { canvas: sheet } = scene.textures.get(CLOSET_SHEET) as Phaser.Textures.CanvasTexture;
-    const column = sheet.width / CLOSET_BRANDS.length;
-    const drawBox = (context: CanvasRenderingContext2D, brand: ClosetBrand, x: number, y: number, width: number, tall: number) => {
-      context.imageSmoothingQuality = 'high';
-      context.drawImage(sheet, CLOSET_BRANDS.indexOf(brand) * column, 0, column, sheet.height, x, y, width, tall);
-    };
-    for (const brand of CLOSET_BRANDS) {
-      const [width, tall] = [CLOSET.halfWidth, CLOSET.height].map((side) => Math.round(side * VIEW_RESOLUTION)) as [number, number];
-      const leaf = scene.textures.createCanvas(leafName(brand), width, tall);
-      if (!leaf) throw new Error('Não foi possível criar a textura da porta do closet');
-      drawBox(leaf.context, brand, 0, 0, width, tall);
-      leaf.refresh();
+    const canvasOf = (key: string) => (scene.textures.get(key) as Phaser.Textures.CanvasTexture).canvas;
+    const drawings = new ClosetDrawings(scene, layout, this.closetDoors, canvasOf(CLOSET_SHEET), (room) => canvasOf(flatName(room)));
+    const bedrooms = layout.rooms.filter(({ activity }) => hasCloset(activity));
+    for (const room of bedrooms) {
+      if (scene.textures.exists(closedName(room))) continue;
+      const photo = canvasOf(flatName(room));
+      const closed = scene.textures.createCanvas(closedName(room), photo.width, photo.height);
+      if (!closed) throw new Error('Não foi possível criar a foto da sala');
+      closed.context.drawImage(photo, 0, 0);
+      closed.context.translate(photo.width / 2, ROOM_INNER.height);
+      drawings.paintDoors(closed.context, room, 0);
+      closed.refresh();
     }
-    // A porta é vista de frente, no meio da foto: não precisa de perspectiva própria.
-    const scale = flatScale(BACK_WALL);
-    const [half, height] = [CLOSET.halfWidth * scale, CLOSET.height * scale];
-    /** Do alto da sala até o pé da porta. */
-    const bottom = ROOM_INNER.height - FLAT_EYE_Y * (1 - scale);
-    const area = (photo: HTMLCanvasElement) => [photo.width / 2 - half, bottom - height, half * 2, height] as const;
-    for (const room of layout.rooms) {
-      if (!hasCloset(room.activity)) continue;
-      const gapKey = `${flatName(room)}-gap`;
-      const photo = (scene.textures.get(flatName(room)) as Phaser.Textures.CanvasTexture).canvas;
-      if (!scene.textures.exists(gapKey)) {
-        const [, , width, tall] = area(photo);
-        const gap = scene.textures.createCanvas(gapKey, Math.ceil(width), Math.ceil(tall));
-        if (!gap) throw new Error('Não foi possível criar a textura do closet');
-        gap.context.drawImage(photo, ...area(photo), 0, 0, gap.width, gap.height);
-        gap.refresh();
-      }
-      if (!scene.textures.exists(closedName(room))) {
-        const closed = scene.textures.createCanvas(closedName(room), photo.width, photo.height);
-        if (!closed) throw new Error('Não foi possível criar a foto da sala');
-        closed.context.drawImage(photo, 0, 0);
-        const [x, y, width, tall] = area(photo);
-        closetBrands(room).forEach((brand, side) => drawBox(closed.context, brand, x + (side * width) / 2, y, width / 2, tall));
-        closed.refresh();
-      }
-      const center = room.left + room.width / 2;
-      const y = room.floor * FLOOR_HEIGHT + bottom;
-      const gap = scene.add.image(center, y, gapKey).setOrigin(0.5, 1).setDepth(0.5)
-        .setDisplaySize(half * 2, height).setVisible(false);
-      const leaves = closetBrands(room).map((brand, side) => scene.add.image(center + (side ? half : -half), y, leafName(brand))
-        .setOrigin(side, 1).setDisplaySize(half, height)
-        // Mesma ordem dos Reds (ResidentSprite): cobre quem está atrás da parede do fundo.
-        .setDepth(10 - BACK_WALL / 100).setVisible(false));
-      this.saloons.push({ gap, leaves, room });
-    }
-    // A foto sem porta e a folha com todas as caixas já cumpriram o papel delas.
+    this.closetDrawings = drawings;
+    // A foto de portas abertas já foi recortada, e a folha com todas as caixas, copiada.
     scene.textures.remove(CLOSET_SHEET);
-    for (const name of new Set(layout.rooms.filter(({ activity }) => hasCloset(activity)).map(flatName))) scene.textures.remove(name);
+    for (const name of new Set(bedrooms.map(flatName))) scene.textures.remove(name);
   }
 
   /**
@@ -382,20 +390,6 @@ export class AquariumMap {
       // Só o interior: a frente das paredes e o vidro entre os andares continuam na luz da casa.
       context.fillRect(WALL_WIDTH, 0, photo.width - WALL_WIDTH * 2, ROOM_INNER.height);
       texture.refresh();
-    }
-  }
-
-  private drawSaloons(visible: Phaser.Geom.Rectangle): void {
-    const scale = flatScale(BACK_WALL);
-    for (const { gap, leaves, room } of this.saloons) {
-      const angle = this.saloon.angle(room);
-      const shown = angle !== 0 && this.isVisible({ ...room, top: room.floor * FLOOR_HEIGHT }, visible);
-      gap.setVisible(shown);
-      for (const leaf of leaves) {
-        leaf.setVisible(shown);
-        // De lado, sobra só a grossura da caixa.
-        if (shown) leaf.displayWidth = CLOSET.halfWidth * scale * Math.max(0.03, Math.cos(angle));
-      }
     }
   }
 
@@ -527,8 +521,6 @@ export class AquariumMap {
 
 type Stop = [position: number, color: string];
 
-const flatScale = (depth: number) => FLAT_EYE_DISTANCE / (FLAT_EYE_DISTANCE + depth);
-
 /** Vão da porta lateral como sai na foto da sala: um trapézio, mais baixo no fundo. */
 const GAP = (() => {
   const [near, far] = [flatScale(DOOR_DEPTH - DOOR_HALF), flatScale(DOOR_DEPTH + DOOR_HALF)];
@@ -549,8 +541,7 @@ const gapNear = (modules: Modules) => innerHalf(modules) * GAP.near;
 const gapWidth = (modules: Modules) => innerHalf(modules) * (GAP.near - GAP.far);
 
 const flatName = ({ activity, modules }: Pick<Room, 'activity' | 'modules'>) => `${activity}-${modules}-flat`;
-const leafName = (brand: ClosetBrand) => `closet-leaf-${brand}`;
-/** A mesma foto, já com a porta do closet fechada. */
+/** A mesma foto, já com as portas do armário fechadas. */
 const closedName = (room: Room) => (hasCloset(room.activity) ? `${flatName(room)}-${closetBrands(room).join('-')}` : flatName(room));
 /** A foto que vai para a tela: apagada, se for o caso. */
 const photoName = (room: Room) => (isUnlit(room) ? `${closedName(room)}-unlit` : closedName(room));

@@ -9,7 +9,7 @@ export interface View {
   distance: number;
 }
 
-/** Trecho de profundidade que aparece: da moldura do aquário ao fundo dos closets. */
+/** Trecho de profundidade que aparece: da moldura do aquário até além da parede do fundo. */
 const NEAREST = -60;
 const DEEPEST = 345;
 

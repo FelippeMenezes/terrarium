@@ -145,17 +145,19 @@ export function toBones(pose: Solved, rest: Vec3[], size: number): Float32Array<
 }
 
 /** Animações do modelo 3D. De costas e de frente são o mesmo andar (ou correr), com o Red girado. */
-export type ModelClip = Exclude<Clip, 'away' | 'toward' | 'runAway' | 'runToward' | 'carryAway' | 'carryToward'>;
+export type ModelClip = Exclude<Clip, 'away' | 'toward' | 'runAway' | 'runToward' | 'carryAway' | 'carryToward' | 'eatAway' | 'sitAway'>;
 export function modelClip(clip: Clip): ModelClip {
   if (clip === 'away' || clip === 'toward') return 'walk';
   if (clip === 'carryAway' || clip === 'carryToward') return 'carry';
+  if (clip === 'eatAway') return 'eat';
+  if (clip === 'sitAway') return 'sit';
   return clip === 'runAway' || clip === 'runToward' ? 'run' : clip;
 }
 
-/** Quem está parado tem um ciclo de quase 10 segundos, e por isso mais amostras. */
-const samplesIn = (clip: ModelClip) => (clip === 'ride' ? 96 : 32);
+/** Quem está parado tem um ciclo de quase 10 segundos, e quem troca de roupa faz muita coisa em um só: por isso, mais amostras. */
+const samplesIn = (clip: ModelClip) => (clip === 'ride' || clip === 'change' ? 96 : 32);
 /** Nestas, quem vira o Red é o jogo: a pose sai de frente. */
-const FORWARD: ModelClip[] = ['walk', 'run', 'climb', 'inspect', 'valve', 'carry', 'fetch', 'cook', 'pan', 'serve', 'eat'];
+const FORWARD: ModelClip[] = ['walk', 'run', 'climb', 'inspect', 'valve', 'carry', 'fetch', 'cook', 'pan', 'serve', 'eat', 'sit', 'change'];
 /** Têm começo e fim; as outras animações se repetem. */
 const playsOnce = (clip: ModelClip) => isLying(clip) || hasEnd(clip);
 const tables = new Map<string, Float32Array[]>();

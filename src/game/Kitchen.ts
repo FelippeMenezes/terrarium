@@ -13,7 +13,7 @@ const { fridge } = KITCHEN;
 const [WIDE, TALL, THICK] = [fridge.halfWidth * 2, fridge.height, fridge.door];
 export const FRIDGE_DOOR = {
   width: WIDE, height: TALL, thick: THICK,
-  /** Profundidade da dobradiça: a porta fechada encosta na frente da caixa. */
+  /** Profundidade da quina de trás: a porta fechada encosta na frente da caixa. */
   depth: fridge.depth - fridge.halfDepth,
 };
 const RED = '#d8232a';
@@ -115,10 +115,13 @@ export function swingFridges(fridges: FridgeDoor[], residents: readonly Visitor[
   return moving;
 }
 
-/** Um ponto da porta no mapa: `along`, da dobradiça para a direita; `out`, para fora da caixa. */
+/**
+ * Um ponto da porta no mapa: `along`, da dobradiça para a direita; `out`, para fora da caixa. Ela gira pela quina da
+ * frente (`THICK`), e não pela de trás: senão, aberta, atravessaria a parede.
+ */
 export function doorPoint({ x, angle }: Pick<FridgeDoor, 'x' | 'angle'>, along: number, out: number): { x: number; depth: number } {
   const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
-  return { x: x + along * cos - out * sin, depth: FRIDGE_DOOR.depth - along * sin - out * cos };
+  return { x: x + along * cos - (out - THICK) * sin, depth: FRIDGE_DOOR.depth - THICK - along * sin - (out - THICK) * cos };
 }
 
 /** Quanto dura segurar o cabo e pôr a comida na frigideira, ou tirá-la e soltar o cabo. */

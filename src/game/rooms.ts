@@ -47,12 +47,16 @@ const BARE: Sizes = { 1: [512, 512], 2: [1024, 512], 3: [1024, 1024] };
 /** Tamanho da textura de uma sala. Potência de 2: placas antigas exigem. */
 export const atlasSize = (activity: Activity, modules: Modules) => (activity === 'idle' || activity === 'glass' ? BARE : FURNISHED)[modules];
 export const MAX_TEXTURE = 2048;
-/** Triângulos por módulo, fora a casca da sala. Na vazia, são só os canudos, os fios, a LED e o encanamento. */
-const TRIANGLES: Partial<Record<Activity, number>> = { idle: 1100, generate: 3500, water: 5600, cook: 9800 };
-export const furnitureTriangles = (activity: Activity) => TRIANGLES[activity] ?? 3900;
+/** Triângulos por módulo, fora a casca da sala. Na vazia, são só os canudos, os fios, a LED, o encanamento e o exaustor. */
+const TRIANGLES: Partial<Record<Activity, number>> = { idle: 1250, generate: 3600, water: 5700, cook: 11400 };
+export const furnitureTriangles = (activity: Activity, modules: Modules) => (
+  // No quarto, mais os do armário e dos exaustores
+  (TRIANGLES[activity] ?? 3900) * modules + (activity === 'sleep' ? 3400 : 0));
 /** Pixels por unidade nas imagens gravadas. */
 export const VIEW_RESOLUTION = 1.5;
 /** Altura da câmera na foto única de cada sala, usada sem placa de vídeo. */
 export const FLAT_EYE_Y = 135;
 /** Distância da câmera nessa foto. */
 export const FLAT_EYE_DISTANCE = 900;
+/** Tamanho, nessa foto, do que está a uma profundidade: 1 = junto ao vidro. */
+export const flatScale = (depth: number) => FLAT_EYE_DISTANCE / (FLAT_EYE_DISTANCE + depth);

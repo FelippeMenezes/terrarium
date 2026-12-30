@@ -11,8 +11,8 @@ const FADE = 150;
 /** Ao inverter a direção, passa este tempo de frente: ninguém vira do avesso num instante. */
 const TURN = 120;
 
-/** Na cama e na escada, o desenho nunca é espelhado: ninguém troca de lado ali. */
-const FIXED: Clip[] = ['lie', 'lieSide', 'sleep', 'sleepSide', 'climb'];
+/** Na cama, na escada e diante do armário, o desenho nunca é espelhado: ninguém troca de lado ali. */
+const FIXED: Clip[] = ['lie', 'lieSide', 'sleep', 'sleepSide', 'climb', 'change'];
 
 /** `drop`: quanto a foto desce, para descontar lieLift. */
 interface Drawn { frame: number; flipX: boolean; drop: number }
@@ -43,7 +43,7 @@ export class ResidentSprite {
     this.image = scene.add.image(0, 0, sheet, 0).setOrigin(0.5, ORIGIN_Y);
   }
 
-  /** Troca de roupa, sem fusão com a anterior: acontece atrás da porta do banheiro. */
+  /** Troca de roupa, sem fusão com a anterior: acontece no meio do giro, e nem se percebe. */
   wear(look: Look, sheet: string): void {
     this.look = look;
     this.previous = null;

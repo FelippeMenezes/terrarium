@@ -6,12 +6,14 @@
 
 import type { HairStyle, Personality } from '../sim/types.ts';
 import type { Build, Gender } from '../sim/wardrobe.ts';
-import { BUNK, KITCHEN, KITCHEN_POSTS, STATION, WATER_POSTS } from '../sim/furniture.ts';
+import { CHANGE, changingDepth } from '../sim/changing.ts';
+import { BUNK, CLOSET, DINER, KITCHEN, KITCHEN_POSTS, STATION, WATER_POSTS } from '../sim/furniture.ts';
 import { CM } from '../sim/map.ts';
 import {
   CHARACTER_SCALE, CLIPS, lieFall, lieRoll, lieSeat, lieSwing, RUN_REACH, RUN_STANCE, RUNG, smooth, STANCE, STEP_REACH, VALVE_RELEASE, VALVE_SWEEP, valvePull,
   type Clip,
 } from './characters.ts';
+import { jumpSpin, knobPoint, LET_GO } from './closetVisit.ts';
 
 export type Vec3 = [number, number, number];
 export type Mat3 = [Vec3, Vec3, Vec3];
@@ -680,6 +682,72 @@ const valve: Act = (t, b) => {
   };
 };
 
+// ---------- Trocar de roupa ----------
+
+/** Os dois passos para trás, enquanto puxa as portas: quando cada pé sai do chão e volta, e onde pisa (0 a 1 do recuo). */
+const STEPS_BACK: Record<1 | -1, [from: number, to: number, reach: number][]> = {
+  [-1]: [[0.4, 0.6, 0.55], [0.82, 1, 1]],
+  [1]: [[0.6, 0.82, 1]],
+};
+/**
+ * De frente para o armário: segura os dois puxadores, recua com as portas, escolhe a roupa, agacha, salta girando, com
+ * os braços junto do corpo, como quem patina, e termina de braços abertos, mostrando a roupa nova. A altura do salto e o
+ * giro vêm de fora (closetVisit.ts). Aqui o corpo está sempre virado para +z.
+ */
+const change: Act = (t, b) => {
+  const now = t * CHANGE.seconds;
+  const at = (from: number, to: number) => smooth(now, from, to);
+  /** Quanto já recuou, em unidades do Red. */
+  const whole = (CLOSET.reach - CLOSET.clear) / CHARACTER_SCALE;
+  const moved = (CLOSET.reach - changingDepth(now)) / CHARACTER_SCALE;
+  const { from: off, to: landed } = CHANGE.jump;
+  const crouch = at(off - 0.35, off - 0.1) * (1 - at(off - 0.1, off + 0.02));
+  const flying = at(off, off + 0.1) * (1 - at(landed - 0.12, landed));
+  const absorb = at(landed - 0.04, landed + 0.1) * (1 - at(landed + 0.1, landed + 0.36));
+  const show = at(landed + 0.12, landed + 0.4) * (1 - at(CHANGE.seconds - 0.25, CHANGE.seconds));
+  const choose = at(LET_GO.from + 0.1, LET_GO.to + 0.1) * (1 - at(off - 0.4, off - 0.2));
+  const grip = at(0.02, 0.32) * (1 - at(LET_GO.from, LET_GO.to));
+  const knob = knobPoint(now);
+  const foot = (side: 1 | -1): Foot => {
+    let [ground, lift] = [0, 0];
+    for (const [from, to, reach] of STEPS_BACK[side]) {
+      const part = smooth(now, from, to);
+      ground += (reach - ground) * part;
+      lift = Math.max(lift, Math.sin(part * Math.PI));
+    }
+    const stand = planted(b, side, moved - ground * whole, 0.24);
+    // No ar, uma perna dobra mais que a outra, com as pontas para baixo
+    const tuck = flying * (side > 0 ? 5.5 : 1.4);
+    return {
+      at: [stand.at[0] * (1 - flying * 0.45), ANKLE + lift * 1.7 + tuck, stand.at[2] - tuck * 0.55],
+      pitch: -lift * 0.25 - flying * 0.75, out: stand.out,
+    };
+  };
+  const arm = (side: 1 | -1): Arm => {
+    const hold: Vec3 = [side * knob.x / CHARACTER_SCALE, CLOSET.knob.height / CHARACTER_SCALE - 0.6, (knob.depth - changingDepth(now)) / CHARACTER_SCALE - 2.2];
+    // Cruzados no peito durante o giro; um dedo no queixo ao escolher
+    const front = 7.6 + b.belly * 0.4 + b.bust * 0.6;
+    const cross: Vec3 = [side * -2.2, b.hipY + SPINE - 1.5 + side * 1.2, front + side * 0.8];
+    const chin: Vec3 = side > 0 ? [-1.6, b.hipY + 6.6, front] : [-1.2, b.hipY + SPINE + 5.2, front + 1];
+    const reach = Math.max(grip, choose, flying);
+    const to = flying > 0 ? cross : grip > choose ? hold : chin;
+    return {
+      swing: 0.05 + crouch * -0.9 + absorb * 0.5 + show * 0.35, out: 0.16 + roomy(b) + absorb * 0.5 + show * (side > 0 ? 2.1 : 1.75),
+      bend: 0.3 + crouch * 0.4 + show * 0.1, to, reach, wrist: [0.2 - show * 0.3, 0],
+    };
+  };
+  const down = crouch * 6.4 + absorb * 5;
+  const glance = choose * Math.sin((now - LET_GO.to) * 7) * 0.4;
+  return {
+    hip: [0, b.hipY - 0.2 - grip * 0.8 - down, -down * 0.45 - grip * 0.8],
+    pelvis: [0.02 + down * 0.05, 0, 0],
+    chest: [0.03 + grip * 0.08 + down * 0.07 - show * 0.1 - choose * 0.05, 0, 0],
+    head: [-choose * 0.22 - down * 0.05 - show * 0.08, glance, show * 0.1],
+    feet: [foot(1), foot(-1)], arms: [arm(1), arm(-1)],
+    smile: 0.8 + show * 0.6, mouthOpen: Math.max(flying * 0.45, show * 0.7), gaze: [glance, choose * 0.4], breath: show * 0.4,
+  };
+};
+
 // ---------- Cozinha ----------
 
 /** As duas mãos em volta de uma comida, que para um Red é do tamanho da cabeça. `up` e `front`: a partir do peito. */
@@ -719,8 +787,11 @@ const fetch: Act = (t, b) => {
   };
 };
 
-/** Para onde se vira quem trabalha na água ou usa a cozinha, sempre para a direita. Ver workYaw. */
-export const WORK_YAW = { inspect: 0.95, valve: 1.4, fetch: 2.2, cook: 2.69, pan: 2.69, serve: 1.45, eat: 1.2 } as const;
+/** À mesa, cada um se vira para o meio dela. */
+const TABLE_YAW = (({ stoolFront, stoolBack }) => (
+  { eat: stoolBack, sit: stoolBack, eatAway: Math.PI - stoolFront, sitAway: Math.PI - stoolFront }))(DINER.stool.turn);
+/** Para onde se vira quem trabalha na água ou usa a cozinha: 0 = para o vidro, π = para o fundo, passando pela direita. Ver workYaw. */
+export const WORK_YAW = { inspect: 0.95, valve: 1.4, fetch: 2.2, cook: 2.69, pan: 2.69, serve: 2.85, ...TABLE_YAW } as const;
 
 const { pan: PAN, stove: STOVE, buffet: BUFFET, dish: DISH } = KITCHEN;
 /** Um ponto do chão da cozinha, visto por quem trabalha ali: para a esquerda e para a frente dele, em unidades do Red. */
@@ -781,7 +852,7 @@ export function servedAt(): Vec3 {
   const [aside, ahead] = seenFrom(KITCHEN_POSTS.buffet, WORK_YAW.serve, BUFFET.x + DISH.x, BUFFET.depth + DISH.depth);
   return [aside, (BUFFET.height + 1.2 * CM) / CHARACTER_SCALE, ahead];
 }
-/** Debruça sobre os canos, põe a comida na travessa com as duas mãos, recua e bate uma na outra: serviço feito. */
+/** Debruça sobre o balcão, põe a comida na travessa com as duas mãos, recua e bate uma na outra: serviço feito. */
 const serve: Act = (t, b) => {
   const out = smooth(t, 0.1, 0.42);
   const back = smooth(t, 0.56, 0.74);
@@ -804,23 +875,43 @@ const serve: Act = (t, b) => {
   };
 };
 
-/** Altura do banco, em unidades do Red. */
-const STOOL = (2.4 * CM) / CHARACTER_SCALE;
+/** Altura da cadeira de rolha e quanto o quadril fica atrás dos pés, em unidades do Red. */
+const STOOL = DINER.stool.height / CHARACTER_SCALE;
+const BEHIND = DINER.stool.ahead / CHARACTER_SCALE;
+const seatHip = (b: Body) => STOOL + b.hip * 0.72 + 0.2;
+/** À mesa, os pés não saem do lugar: o corpo é que vai para trás, até a cadeira. Assim ninguém dá um salto ao se sentar. */
+const tableFoot = (b: Body, side: number): Foot => ({ at: [side * (thighOf(b)[0] + 0.8), ANKLE, side * 0.9], pitch: 0, out: 0.15 });
+const TABLE_KNEES: [Vec3, Vec3] = [[0.15, 1, 0.7], [-0.15, 1, 0.7]];
+/** As mãos com a comida, com o quadril em `hip`. */
+const seatedArm = (b: Body, side: number, up: number, front: number, hip: Vec3) => holding(b, side, up, front + hip[2], hip[1]);
+
+/** De em pé, com a comida nas mãos, até sentado: debruça, desce e se endireita. */
+const sit: Act = (t, b) => {
+  // Termina antes do fim: a última foto do modo de imagens é a de t = 0,8
+  const down = smooth(t, 0.08, 0.8);
+  const lean = Math.sin(down * Math.PI);
+  const hip: Vec3 = [0, mix(b.hipY - 0.3, seatHip(b), down), -BEHIND * smooth(t, 0, 0.7)];
+  const arm = (side: number) => seatedArm(b, side, mix(-2.5, -1.2, down), mix(9.2, 9.4, down) + lean * 3, hip);
+  return {
+    hip, pelvis: [lean * 0.2 - down * 0.04, 0, 0], chest: [lean * 0.42 + down * 0.06, 0, 0], head: [0.1 - lean * 0.1, 0, 0],
+    feet: [tableFoot(b, 1), tableFoot(b, -1)], knees: TABLE_KNEES,
+    arms: [arm(1), arm(-1)], food: true, smile: 1, gaze: [0, -0.35],
+  };
+};
 /** Sentado: leva à boca com as duas mãos, morde, abaixa e mastiga. */
 const eat: Act = (t, b) => {
   const raise = smooth(t, 0.04, 0.24) * (1 - smooth(t, 0.4, 0.58));
   const bite = smooth(t, 0.2, 0.28) * (1 - smooth(t, 0.33, 0.38));
   const chewing = smooth(t, 0.4, 0.46) * (1 - smooth(t, 0.92, 1));
   const chew = chewing * Math.abs(Math.sin(t * 3.5 * TAU));
-  const hip = STOOL + b.hip * 0.72 + 0.2;
-  const half = legOf(b) / 2;
-  const foot = (side: number): Foot => ({ at: [side * (thighOf(b)[0] + 0.8), ANKLE, half + 0.4 + side * 0.9], pitch: 0, out: 0.15 });
+  const hip: Vec3 = [0, seatHip(b), -BEHIND];
+  const arm = (side: number) => seatedArm(b, side, mix(-1.2, 6.4, raise), mix(9.4, 9.8, raise), hip);
   return {
-    hip: [0, hip, 0],
+    hip,
     pelvis: [-0.04, 0, 0], chest: [0.06 + bite * 0.08, 0, 0],
     head: [0.1 - raise * 0.08 + bite * 0.14 - chew * 0.04, 0, chew * 0.03],
-    feet: [foot(1), foot(-1)], knees: [[0.15, 1, 0.7], [-0.15, 1, 0.7]],
-    arms: [holding(b, 1, mix(-1.2, 6.4, raise), mix(9.4, 9.8, raise), hip), holding(b, -1, mix(-1.2, 6.4, raise), mix(9.4, 9.8, raise), hip)],
+    feet: [tableFoot(b, 1), tableFoot(b, -1)], knees: TABLE_KNEES,
+    arms: [arm(1), arm(-1)],
     food: true,
     mouthOpen: Math.max(smooth(t, 0.14, 0.24) * (1 - smooth(t, 0.29, 0.34)), chew * 0.22),
     eyeOpen: chewing > 0.5 ? 0.1 : undefined, smile: 1, gaze: [0, -0.35 + raise * 0.2],
@@ -828,22 +919,26 @@ const eat: Act = (t, b) => {
 };
 
 const ACTS: Record<Clip, Act> = {
-  dangle, inspect, valve, fetch, cook, pan, serve, carry, carryAway: carry, carryToward: carry,
+  dangle, inspect, valve, change, fetch, cook, pan, serve, carry, carryAway: carry, carryToward: carry,
+  eatAway: eat, sit, sitAway: sit,
   walk, away: walk, toward: walk, run, runAway: run, runToward: run, ride, eat, dance, lie, lieSide, climb,
   sleep: (t, b, name) => asleep(lie(1, b), t, name),
   sleepSide: (t, b, name) => asleep(lieSide(1, b), t, name),
 };
 /** Para onde o corpo aponta quando o jogo não diz. */
 const YAW: Record<Clip, number> = {
-  walk: 1.25, away: Math.PI - 0.22, toward: 0.2, run: 1.25, runAway: Math.PI - 0.22, runToward: 0.2, ride: 0.3, carry: 1.25, carryAway: Math.PI - 0.22, carryToward: 0.2, dance: 0.2, climb: Math.PI - 0.16, dangle: 0.35, ...WORK_YAW,
+  walk: 1.25, away: Math.PI - 0.22, toward: 0.2, run: 1.25, runAway: Math.PI - 0.22, runToward: 0.2, ride: 0.3, carry: 1.25, carryAway: Math.PI - 0.22, carryToward: 0.2, dance: 0.2, climb: Math.PI - 0.16, dangle: 0.35, change: Math.PI, ...WORK_YAW,
   lie: 0, lieSide: 0, sleep: 0, sleepSide: 0,
 };
 
 /** Os dois lados do corpo: +1 é o esquerdo do Red. */
 const SIDES = [1, -1] as const;
 
+/** Nas fotos, o giro do salto vai junto. */
+const photoYaw = (clip: Clip, t: number) => YAW[clip] + (clip === 'change' ? jumpSpin(t * CHANGE.seconds) : 0);
+
 /** Converte a pose em juntas, giros e expressão. `yaw`: no jogo 3D, quem gira o Red é o caminho. */
-export function solve(clip: Clip, t: number, personality: Personality, figure: FigureId, yaw = YAW[clip]): Solved {
+export function solve(clip: Clip, t: number, personality: Personality, figure: FigureId, yaw = photoYaw(clip, t)): Solved {
   const b: Body = { ...FIGURES[figure], ...FACES[personality] };
   const pose = ACTS[clip](t, b, personality);
   const root = pose.root ?? turned([0, 0, 0]);

@@ -3,7 +3,9 @@ import type { Layout } from '../sim/layout';
 import { DOOR_DEPTH, WALL_WIDTH } from '../sim/map';
 import { lightAt, LIGHT_SIZE } from './roomLights';
 import { floorY } from './rooms';
+import { CHANGE } from '../sim/changing';
 import { isLying, isTravelling } from './characters';
+import { jumpSpin } from './closetVisit';
 import { figureOf } from './poses';
 import type { ResidentMotion } from './ResidentMotion';
 import { isAsleep } from './snore';
@@ -50,16 +52,17 @@ export class Actor {
   }
 
   get riding(): boolean {
-    // A mesma pose serve para quem espera o banheiro e para quem está à toa, que têm chão embaixo.
-    const { state, activity, changing } = this.resident;
-    return this.clip === 'ride' && state !== 'waiting' && !(state === 'doing' && (activity === 'idle' || activity === 'cook') && !changing);
+    // A mesma pose serve para quem espera o armário e para quem está à toa, que têm chão embaixo.
+    const { state, activity } = this.resident;
+    return this.clip === 'ride' && state !== 'waiting' && !(state === 'doing' && (activity === 'idle' || activity === 'cook' || activity === 'eat'));
   }
 
   /** Altura do que está embaixo dele, o piso ou o colchão: é onde a sombra cai. */
   get ground(): number {
     const { height, depth, floor, resident, inWheel } = this.motion;
     if (inWheel) return floorY(floor) - height;
-    const onBed = height > 0 && depth > BUNK.front;
+    // No salto da troca de roupa, a sombra continua no piso
+    const onBed = height > 0 && depth > BUNK.front && this.clip !== 'change';
     return floorY(floor) - (onBed ? BUNK.height + (resident.climbed > 0 ? BUNK.rise : 0) : 0);
   }
 
@@ -82,10 +85,16 @@ export class Actor {
 
   /** Vira aos poucos para onde anda. No trabalho, para o que está fazendo. Nas outras ações fica de frente. */
   private turn(delta: number): void {
-    const { clip, resident } = this.motion;
-    // Na escada, fica de costas para o vidro.
+    const { clip, cycle, resident } = this.motion;
+    const seconds = clip === 'change' ? cycle * CHANGE.seconds : 0;
+    if (seconds > CHANGE.jump.from) {
+      // No ar, o giro é exato: com atraso, ele terminaria torto.
+      this.yaw = Math.PI + jumpSpin(seconds);
+      return;
+    }
+    // Na escada e diante do armário, fica de costas para o vidro.
     const work = workYaw(resident);
-    let goal = clip === 'climb' ? Math.PI : 0;
+    let goal = clip === 'climb' || clip === 'change' ? Math.PI : 0;
     if (isRunningInWheel(resident)) goal = wheelSide(resident) * (Math.PI / 2 - 0.14);
     else if (work !== null) goal = work;
     else if (isTravelling(clip)) {

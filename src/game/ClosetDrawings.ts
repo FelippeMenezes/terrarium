@@ -1,0 +1,145 @@
+import type Phaser from 'phaser';
+import { CLOSET, hasCloset } from '../sim/furniture';
+import type { Layout, Room } from '../sim/layout';
+import { CLOSET_BRANDS, closetBrands } from './closetBrand';
+import type { ClosetDoors } from './ClosetDoors';
+import { CARDBOARD, cardboardLight, CLOSET_FRONT, leafPoint } from './closetVisit';
+import { FLAT_EYE_Y, flatScale, floorY, ROOM_INNER } from './rooms';
+
+/** O pedaço da foto que muda com as portas, em volta do armário: do meio para cada lado, acima e abaixo do piso. */
+const AREA = { half: 62, above: 150, below: 8 };
+/** Pixels por unidade. */
+const SCALE = 1.5;
+
+interface Drawing { room: Room; image: Phaser.GameObjects.Image; texture: Phaser.Textures.CanvasTexture; open: HTMLCanvasElement; drawnAt: number }
+
+/**
+ * Os armários no modo sem placa de vídeo. Fechadas, as portas já estão na foto da sala. Enquanto se mexem, um
+ * pedaço dela é repintado: a foto de portas abertas e, por cima, as duas folhas em perspectiva.
+ */
+export class ClosetDrawings {
+  private readonly drawings: Drawing[];
+  /** As caixas, já no tamanho em que aparecem: copiar da folha original a cada quadro custaria caro. */
+  private readonly boxes: HTMLCanvasElement;
+
+  /** `photoOf`: a foto da sala com o armário aberto. */
+  constructor(
+    scene: Phaser.Scene, layout: Layout, private readonly doors: ClosetDoors, sheet: HTMLCanvasElement,
+    photoOf: (room: Room) => HTMLCanvasElement,
+  ) {
+    this.boxes = canvasOf(Math.round(CLOSET.halfWidth * SCALE) * CLOSET_BRANDS.length, Math.round(CLOSET.height * SCALE));
+    const context = this.boxes.getContext('2d')!;
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(sheet, 0, 0, this.boxes.width, this.boxes.height);
+    this.drawings = layout.rooms.filter(({ activity }) => hasCloset(activity)).map((room, i) => {
+      const photo = photoOf(room);
+      const [width, height] = [AREA.half * 2, AREA.above + AREA.below];
+      const open = canvasOf(width, height);
+      open.getContext('2d')!.drawImage(photo, photo.width / 2 - AREA.half, ROOM_INNER.height - AREA.above, width, height, 0, 0, width, height);
+      const texture = scene.textures.createCanvas(`closet-${i}`, width * SCALE, height * SCALE);
+      if (!texture) throw new Error('Não foi possível criar a textura do armário');
+      const image = scene.add.image(room.left + room.width / 2, floorY(room.floor) + AREA.below, texture.key)
+        .setOrigin(0.5, 1).setDisplaySize(width, height)
+        // Mesma ordem dos Reds (ResidentSprite): atrás de quem está diante dele.
+        .setDepth(10 - CLOSET_FRONT / 100).setVisible(false);
+      return { room, image, texture, open, drawnAt: 0 };
+    });
+  }
+
+  draw(visible: Phaser.Geom.Rectangle): void {
+    for (const drawing of this.drawings) {
+      const { room, image } = drawing;
+      const angle = this.doors.angle(room);
+      const shown = angle !== 0 && image.x + AREA.half > visible.left && image.x - AREA.half < visible.right
+        && image.y > visible.top && image.y - AREA.above < visible.bottom;
+      image.setVisible(shown);
+      if (!shown || drawing.drawnAt === angle) continue;
+      const { context } = drawing.texture;
+      context.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+      context.drawImage(drawing.open, 0, 0);
+      context.translate(AREA.half, AREA.above);
+      this.paintDoors(context, room, angle);
+      drawing.texture.refresh();
+      drawing.drawnAt = angle;
+    }
+  }
+
+  /** Pinta as duas folhas. A origem do desenho é o meio da sala, na altura do piso. */
+  paintDoors(context: CanvasRenderingContext2D, room: Room, angle: number): void {
+    closetBrands(room).forEach((brand, i) => this.paintLeaf(context, CLOSET_BRANDS.indexOf(brand), i ? 1 : -1, angle));
+  }
+
+  /** Em faixas em pé: cada uma tem a sua distância, e é isso que dá a perspectiva. */
+  private paintLeaf(context: CanvasRenderingContext2D, brand: number, side: -1 | 1, angle: number): void {
+    const { boxes } = this;
+    const column = boxes.width / CLOSET_BRANDS.length;
+    /** Lugar na tela de um ponto da folha, visto da câmera das fotos. */
+    const at = (along: number, up: number, out: number) => {
+      const { x, depth } = leafPoint(angle, along, out);
+      const scale = flatScale(depth);
+      return { x: side * x * scale, y: (FLAT_EYE_Y - up) * scale - FLAT_EYE_Y, scale };
+    };
+    const half = CLOSET.thick / 2;
+    const [hinge, tip] = [at(0, 0, 0), at(CLOSET.halfWidth, 0, 0)];
+    // Enquanto a ponta está mais perto do meio que a dobradiça, vê-se a frente; depois, o verso, de papelão
+    const front = Math.abs(tip.x) < Math.abs(hinge.x);
+    const face = front ? half : -half;
+    const shade = 0.55 * (1 - Math.abs(Math.cos(angle)));
+    const STRIPS = angle === 0 ? 1 : 16;
+    for (let i = 0; i < STRIPS; i++) {
+      const [from, to] = [at((i / STRIPS) * CLOSET.halfWidth, 1, face), at(((i + 1) / STRIPS) * CLOSET.halfWidth, 1, face)];
+      const top = at(((i + 0.5) / STRIPS) * CLOSET.halfWidth, CLOSET.height - 0.5, face).y;
+      const bottom = (from.y + to.y) / 2;
+      // A folha da direita começa no fim da estampa
+      const flipped = side > 0;
+      const part = flipped ? STRIPS - 1 - i : i;
+      const mirrored = (to.x > from.x) === flipped;
+      const [left, width] = [Math.min(from.x, to.x), Math.abs(to.x - from.x) + (STRIPS > 1 ? 0.35 : 0)];
+      context.save();
+      if (front) {
+        if (mirrored) { context.translate(left * 2 + width, 0); context.scale(-1, 1); }
+        context.drawImage(boxes, (brand + part / STRIPS) * column, 0, column / STRIPS, boxes.height, left, top, width, bottom - top);
+      } else {
+        context.fillStyle = CARDBOARD.color;
+        context.fillRect(left, top, width, bottom - top);
+        context.fillStyle = `rgba(8, 9, 22, ${1 - cardboardLight(((i + 0.5) / STRIPS) * CLOSET.halfWidth)})`;
+        context.fillRect(left, top, width, bottom - top);
+      }
+      context.fillStyle = `rgba(8, 9, 22, ${shade})`;
+      context.fillRect(left, top, width, bottom - top);
+      context.restore();
+    }
+    this.paintEdge(context, at, angle);
+    if (!front) return;
+    const { inset, height, radius, out } = CLOSET.knob;
+    const knob = at(CLOSET.halfWidth - inset, height, half + out * 0.7);
+    for (const [size, shift, color] of [[1.15, 0, '#5d5a68'], [1, 0, '#c9c4d4'], [0.5, 0.35, '#f7f3f8']] as const) {
+      context.fillStyle = color;
+      context.beginPath();
+      context.arc(knob.x - shift * radius, knob.y - shift * radius, radius * size * knob.scale, 0, Math.PI * 2);
+      context.fill();
+    }
+  }
+
+  /** A grossura da caixa, na ponta: de lado, é quase só ela que aparece. */
+  private paintEdge(
+    context: CanvasRenderingContext2D, at: (along: number, up: number, out: number) => { x: number; y: number }, angle: number,
+  ): void {
+    if (angle === 0) return;
+    const half = CLOSET.thick / 2;
+    context.fillStyle = '#7d7488';
+    context.beginPath();
+    for (const [up, out] of [[1, -half], [1, half], [CLOSET.height - 0.5, half], [CLOSET.height - 0.5, -half]] as const) {
+      const { x, y } = at(CLOSET.halfWidth, up, out);
+      context.lineTo(x, y);
+    }
+    context.fill();
+  }
+}
+
+function canvasOf(width: number, height: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(width);
+  canvas.height = Math.round(height);
+  return canvas;
+}

@@ -107,8 +107,8 @@ export class Layout {
       const away = Math.max(0, Math.abs(inside - room.width / 2 - center) - halfWidth);
       deepest = Math.min(deepest, freeDepth + away);
     }
-    // Na linha do closet, o caminho segue parede adentro.
-    if (hasCloset(room.activity) && Math.abs(inside - room.width / 2) < 1) deepest = CLOSET.inside;
+    // Na linha do armário, o caminho segue até as portas dele.
+    if (hasCloset(room.activity) && Math.abs(inside - room.width / 2) < 1) deepest = CLOSET.reach;
     // E na de um lugar de trabalho, até ele: a roda, o filtro ou o registro.
     const work = this.workSpots(room).find((spot) => Math.abs(inside - room.width / 2 - spot.x) < 1);
     if (work) deepest = work.depth;

@@ -1,9 +1,11 @@
 import type { Food } from '../sim/food';
+import { CHANGE } from '../sim/changing';
 import type { Look, Personality } from '../sim/types';
 import {
   CHARACTER_SCALE, type Clip, CLIPS, FRAME_COUNT, FRAME_HEIGHT, frameTime, FRAME_WIDTH, GROUND, isLying, lieLift,
   SHEET_COLUMNS, SIDE_FROM, TILT,
 } from './characters';
+import { jumpHeight } from './closetVisit';
 import type { View } from './gl';
 import { figureOf, FIGURES, footSize, solve, WORK_YAW } from './poses';
 import { type Posed, ResidentModels } from './ResidentModels';
@@ -41,7 +43,10 @@ const FRAMES = (Object.keys(CLIPS) as Clip[]).flatMap((clip) => (
     // Deitar de ladinho só tem os quadros que diferem de deitar de costas.
     const index = clip === 'lieSide' ? SIDE_FROM + i : i;
     const lift = isLying(clip) ? lieLift(index / (CLIPS.lie.length - 1)) : 0;
-    return { clip, time: clip === 'lieSide' ? index / CLIPS.lie.length : frameTime(clip, index), lift };
+    const time = clip === 'lieSide' ? index / CLIPS.lie.length : frameTime(clip, index);
+    // No ar, a sombra subiria junto com os pés: melhor sem ela
+    const grounded = lift === 0 && !(clip === 'change' && jumpHeight(time * CHANGE.seconds) > 0);
+    return { clip, time, lift, grounded };
   })
 ));
 
@@ -134,7 +139,7 @@ export class PhotoStudio {
     for (let first = 0; first < FRAME_COUNT; first += SHEET_COLUMNS) {
       // Uma fileira por vez: um canvas pequeno cabe em qualquer computador.
       const top = (first / SHEET_COLUMNS) * cell.height;
-      FRAMES.slice(first, first + SHEET_COLUMNS).forEach(({ clip, time, lift }, column) => {
+      FRAMES.slice(first, first + SHEET_COLUMNS).forEach(({ clip, time, lift, grounded }, column) => {
         const pose = toBones(solve(clip, time, personality, figure), rest, size);
         tilt(pose);
         const red: Posed = {
@@ -146,7 +151,7 @@ export class PhotoStudio {
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         models.begin(VIEW, 'solid');
         models.draw(red, false, false);
-        if (shot === 'full' && lift === 0) drawShadow(context, column * cell.width, top, cell);
+        if (shot === 'full' && grounded) drawShadow(context, column * cell.width, top, cell);
       });
       context.drawImage(canvas, 0, top, sheet.width, cell.height);
       // Devolve o controle ao navegador entre uma fileira e outra, para o jogo não travar.

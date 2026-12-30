@@ -2,7 +2,7 @@ import type Phaser from 'phaser';
 import type { Elevator, Layout } from '../sim/layout';
 import type { Food } from '../sim/food';
 import type { Look, Resident } from '../sim/types';
-import type { Outfit } from '../sim/wardrobe';
+import { type Outfit, PAJAMAS } from '../sim/wardrobe';
 import { type Carry, GRIP } from './Carry';
 import {
   CARRIED_ALPHA, CHARACTER_SCALE, CLIPS, frameAt, frameTime, FRAME_HEIGHT, FRAME_WIDTH, GROUND, ORIGIN_Y, SELECTION_COLOR, TILT,
@@ -23,12 +23,17 @@ const CARRIED_SHEET = 'carried';
 /** Quanto menor a profundidade, mais na frente. */
 const PAN_DEPTH = 10 - KITCHEN.pan.depth / 100;
 
+/** O que alguém que vai trocar de roupa vestirá. */
+const nextOutfit = ({ changing, dayOutfit }: Resident): Outfit => (changing === 'nightwear' ? PAJAMAS : dayOutfit);
+
 /** Reds desenhados com imagens prontas, para PCs sem placa de vídeo. */
 export class ResidentSprites {
   /** null = a imagem do Red ainda está carregando. */
   private readonly sprites = new Map<number, ResidentSprite | null>();
   /** O último visual da simulação que já foi pedido, e a última roupa do dia mostrada. */
   private readonly asked = new Map<number, { look: Look; day: Outfit | null }>();
+  /** A roupa que cada um vai vestir no salto, já pedida. */
+  private readonly expected = new Map<number, Outfit>();
   /** Contorno do Red selecionado. Existe um só, refeito quando a seleção muda. */
   private outline: Phaser.GameObjects.Image | null = null;
   private outlineScale = 1;
@@ -75,6 +80,7 @@ export class ResidentSprites {
     const sprite = this.sprites.get(resident.id);
     if (sprite === undefined) void this.create(motion);
     else if (sprite && this.asked.get(resident.id)!.look !== resident.look) void this.change(resident, sprite);
+    if (resident.changing && this.expected.get(resident.id) !== nextOutfit(resident)) this.expect(resident);
     if (!sprite?.update(selected)) return;
 
     const { image } = sprite;
@@ -273,6 +279,16 @@ export class ResidentSprites {
     } catch (error) {
       console.error(`Não foi possível trocar a roupa de ${resident.name}`, error);
     }
+  }
+
+  /** Fotografa a próxima roupa antes da troca, para ela aparecer no meio do salto, e não depois. */
+  private expect(resident: Resident): void {
+    const { id, look, personality } = resident;
+    const outfit = nextOutfit(resident);
+    this.expected.set(id, outfit);
+    const shown = affordable({ ...look, outfit }, personality, this.asked.get(id)?.day ?? null);
+    loadResidentSheet(this.scene, shown, personality)
+      .catch((error: unknown) => console.error(`Não foi possível preparar a roupa de ${resident.name}`, error));
   }
 
   private ask({ id, look, personality }: Resident): Look {

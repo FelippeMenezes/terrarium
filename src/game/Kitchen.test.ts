@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FOOD_IDS, FOOD_SIZE } from '../sim/food';
-import { KITCHEN, KITCHEN_POSTS } from '../sim/furniture';
+import { KITCHEN, KITCHEN_POSTS, ledsOf } from '../sim/furniture';
 import { Layout, readPlan } from '../sim/layout';
 import { WALL_WIDTH } from '../sim/map';
 import { FRIDGE_SECONDS } from '../sim/World';
@@ -30,16 +30,23 @@ describe('porta da geladeira', () => {
     expect(fridges[0]!.angle).toBe(0);
   });
 
-  it('não atravessa a parede lateral nem bate em quem a abre', () => {
-    const [door] = fridgesOf(layout);
-    const wall = middle! - (layout.rooms[1]!.width / 2 - WALL_WIDTH);
+  it.each([['i|c', 1], ['i|cc', 2]] as const)('não atravessa a parede lateral, nem a sanduicheira, nem bate em quem a abre (%s)', (plan, modules) => {
+    const place = new Layout(readPlan([plan]));
+    const door = fridgesOf(place)[0]!;
+    const room = place.rooms.find(({ activity }) => activity === 'cook')!;
+    const half = room.width / 2;
+    const module = room.left + half + ledsOf(modules)[0]!;
     const handle = Math.max(...DOOR_OUTSIDE.map(({ out }) => out[1]));
+    const red = { x: module + KITCHEN_POSTS.fridge.x, depth: KITCHEN_POSTS.fridge.depth };
     for (let t = 0; t <= 1; t += 0.02) {
       const angle = 1.45 * doorOpening(t);
-      const tip = doorPoint({ x: door!.x, angle }, FRIDGE_DOOR.width, handle);
-      expect(tip.x).toBeGreaterThan(wall);
-      const red = { x: middle! + KITCHEN_POSTS.fridge.x, depth: KITCHEN_POSTS.fridge.depth };
-      const edge = doorPoint({ x: door!.x, angle }, FRIDGE_DOOR.width, 0);
+      // As quinas da porta e a ponta do puxador
+      for (const [along, out] of [[0, 0], [0, FRIDGE_DOOR.thick], [FRIDGE_DOOR.width, 0], [FRIDGE_DOOR.width, FRIDGE_DOOR.thick], [FRIDGE_DOOR.width + 1.4, handle]] as const) {
+        const { x } = doorPoint({ ...door, angle }, along, out);
+        expect(x).toBeGreaterThan(room.left + WALL_WIDTH);
+        expect(x).toBeLessThan(module + stove.x - stove.halfWidth);
+      }
+      const edge = doorPoint({ ...door, angle }, FRIDGE_DOOR.width, 0);
       expect(Math.hypot(edge.x - red.x, edge.depth - red.depth)).toBeGreaterThan(10);
     }
   });
