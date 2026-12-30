@@ -11,14 +11,14 @@ import {
   type Program, type View,
 } from './gl';
 import { House3D } from './House3D';
-import { cooksAt, type Stove, stovesOf } from './Kitchen';
+import { type Stove, stovesOf } from './Kitchen';
 import { figureOf, WORK_YAW } from './poses';
 import { ResidentModels } from './ResidentModels';
 import { isUnlit, lightAt, LIGHT_SIZE } from './roomLights';
 import { BOARD_THICKNESS, FLOOR_HEIGHT, floorY, MAX_TEXTURE } from './rooms';
 import type { SaloonDoors } from './SaloonDoors';
 import { Shadows } from './Shadows';
-import { isShown, POSE_SIZE, restingPan, samplePose, tiltPose } from './skeleton';
+import { POSE_SIZE, restingPan, samplePose, tiltPose } from './skeleton';
 import { SNORE_ZOOM } from './snore';
 import { Snores3D } from './Snores3D';
 import { Tank3D } from './Tank3D';
@@ -298,7 +298,7 @@ export class Scenery3D {
     if (!models.begin(view, 'solid')) return;
     gl.enable(gl.CULL_FACE);
     for (const actor of actors) if (!actor.selected) models.draw(actor, far, false);
-    this.drawPans(view, actors, far);
+    this.drawPans(view, far);
     const selected = actors.find((actor) => actor.selected);
     if (selected) {
       // Marca onde ele aparece, e o contorno só pinta em volta.
@@ -315,11 +315,10 @@ export class Scenery3D {
     gl.disable(gl.CULL_FACE);
   }
 
-  /** As frigideiras que ninguém tem na mão, encostadas nas sanduicheiras. */
-  private drawPans(view: View, actors: Actor[], far: boolean): void {
-    for (const stove of this.stoves) {
-      const { room, x, floor } = stove;
-      if (!isVisible(room, view) || actors.some(({ resident, pose }) => cooksAt(stove, resident) && isShown(pose, 'pan'))) continue;
+  /** As frigideiras, sempre em cima da chapa. */
+  private drawPans(view: View, far: boolean): void {
+    for (const { room, x, floor } of this.stoves) {
+      if (!isVisible(room, view)) continue;
       const { depth } = KITCHEN_POSTS.stove;
       lightAt(this.panLight, room, x - room.left - room.width / 2, 0, KITCHEN.pan.depth);
       this.models.drawPan({ x, y: floorY(floor), depth, yaw: WORK_YAW.cook, pose: this.panPose, light: this.panLight }, far);

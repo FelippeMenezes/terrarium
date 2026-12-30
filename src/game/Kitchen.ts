@@ -121,16 +121,12 @@ export function doorPoint({ x, angle }: Pick<FridgeDoor, 'x' | 'angle'>, along: 
   return { x: x + along * cos - out * sin, depth: FRIDGE_DOOR.depth - along * sin - out * cos };
 }
 
-/** Quanto dura pôr a frigideira na chapa, ou guardá-la. */
-export const PAN_SECONDS = 1.7;
-/** Quem cozinha fica aqui, em cada sanduicheira. A frigideira guardada é desenhada a partir deste ponto. */
+/** Quanto dura segurar o cabo e pôr a comida na frigideira, ou tirá-la e soltar o cabo. */
+export const PAN_SECONDS = 1.3;
+/** Onde fica quem cozinha, em cada sanduicheira. A frigideira é desenhada a partir deste ponto. */
 export interface Stove { room: Room; x: number; floor: number }
 export const stovesOf = (layout: Layout): Stove[] => layout.rooms.flatMap((room) => (
   layout.workSpots(room).filter(({ kind }) => kind === 'stove').map(({ x }) => ({ room, x: room.left + room.width / 2 + x, floor: room.floor }))));
-/** É este Red que usa esta sanduicheira agora. */
-export const cooksAt = ({ x, floor }: Stove, { spot, state, targetX, targetFloor }: Pick<Resident, 'spot' | 'state' | 'targetX' | 'targetFloor'>) => (
-  spot === 'stove' && state === 'doing' && targetFloor === floor && Math.abs(targetX - x) < 1);
-
 /** Ferro escuro. */
 export const PAN_COLOR = '#34363c';
 /** Crua e depois de pronta: mais escura e tostada. */

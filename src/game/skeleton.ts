@@ -1,7 +1,7 @@
 import type { Personality } from '../sim/types.ts';
 import { CLIPS, hasEnd, isLying, type Clip } from './characters.ts';
 import {
-  add, ANKLE, apply, ARM as ARM_LENGTH, dot, FIGURES, footSize, legOf, mul, NECK, panAt, scale, shoulderOf, solve, SPINE, SPINE_BENDS,
+  add, ANKLE, apply, ARM as ARM_LENGTH, dot, FIGURES, footSize, legOf, mul, NECK, PAN_AT, scale, shoulderOf, solve, SPINE, SPINE_BENDS,
   sub, thighOf, TOE_JOINT, unit,
   type Figure, type FigureId, type Mat3, type Solved, type Vec3,
 } from './poses.ts';
@@ -19,7 +19,7 @@ export const BONES = [
   'elbowL', 'elbowR', 'kneeL', 'kneeR',
   // A prancheta e o lápis, que na cozinha é a espátula. Como a comida, só aparecem em uma animação.
   'board', 'pencil',
-  // A frigideira, só de quem cozinha.
+  // A frigideira. Nunca está com um Red: fica na chapa (restingPan).
   'pan',
 ] as const;
 export type Bone = (typeof BONES)[number];
@@ -139,8 +139,7 @@ export function toBones(pose: Solved, rest: Vec3[], size: number): Float32Array<
   if (pose.board) set('pencil', mul(pose.body, PENCIL), [0, 0, 0], apply(pose.body, pose.board.tip));
   else if (pose.tool) set('pencil', mul(pose.body, arc([0, 1, 0], pose.tool.way)), [0, 0, 0], apply(pose.body, pose.tool.at));
   else hide('pencil', hands);
-  if (pose.pan) set('pan', mul(pose.body, pose.pan.turn), [0, 0, 0], apply(pose.body, pose.pan.at));
-  else hide('pan', hands);
+  hide('pan', hands);
   out.set([pose.eyeOpen, pose.smile, pose.mouthOpen, ...pose.gaze], FACE);
   return out;
 }
@@ -187,10 +186,6 @@ export function isShown(pose: Float32Array, bone: Bone): boolean {
   const at = boneIndex(bone) * 12;
   return Math.abs(pose[at]!) + Math.abs(pose[at + 4]!) + Math.abs(pose[at + 8]!) > 0.02;
 }
-export function copyBone(out: Float32Array, from: Float32Array, bone: Bone): void {
-  const at = boneIndex(bone) * 12;
-  for (let i = at; i < at + 12; i++) out[i] = from[i]!;
-}
 
 const mix = (out: Float32Array, a: Float32Array, b: Float32Array, amount: number) => {
   for (let i = 0; i < POSE_SIZE; i++) out[i] = a[i]! + (b[i]! - a[i]!) * amount;
@@ -207,8 +202,6 @@ export function samplePose(
   const index = Math.min(length - 1, Math.floor(position));
   const next = once ? Math.min(length - 1, index + 1) : (index + 1) % length;
   mix(out, table[index]!, table[next]!, position - index);
-  // A frigideira nunca aparece pela metade: ou está com ele, ou no lugar dela.
-  if (!isShown(table[index]!, 'pan') || !isShown(table[next]!, 'pan')) copyBone(out, table[index]!, 'pan');
 }
 
 /** Tomba a pose inteira em volta de um ponto à altura `pivot`. Positivo: sentido do relógio, para quem olha. */
@@ -227,12 +220,11 @@ export function tiltPose(pose: Float32Array, angle: number, pivot: number): void
 export const blendPose = (out: Float32Array, target: Float32Array, amount: number) =>
   mix(out, out, target, amount);
 
-/** Só a frigideira, encostada na sanduicheira, vista por quem cozinha. `yaw`: giro já gravado, para as fotos. */
+/** Só a frigideira, na chapa, vista por quem cozinha. `yaw`: giro já gravado, para as fotos. */
 export function restingPan(yaw = 0): Float32Array<ArrayBuffer> {
   const out = new Float32Array(POSE_SIZE);
-  const { at, turn } = panAt(0);
   const spun = spin([0, 1, 0], yaw);
-  const [place, rows] = [apply(spun, at), mul(spun, turn)];
+  const [place, rows] = [apply(spun, PAN_AT), spun];
   rows.forEach((row, i) => out.set([...row, place[i]!], boneIndex('pan') * 12 + i * 4));
   return out;
 }

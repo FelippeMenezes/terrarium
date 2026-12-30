@@ -92,7 +92,7 @@ export class PhotoStudio {
     return this.still(() => this.models.drawFood(food, cooked, pose, LIGHT));
   }
 
-  /** A frigideira encostada na sanduicheira, no quadro de quem estaria cozinhando ali. */
+  /** A frigideira na chapa, no quadro de quem estaria cozinhando ali. */
   photographPan(): Promise<HTMLCanvasElement> {
     const pose = restingPan(WORK_YAW.cook);
     tilt(pose);

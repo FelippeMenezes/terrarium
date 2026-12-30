@@ -42,7 +42,7 @@ const WORK_CHANCE = 0.25;
 
 /** Segundos para pegar algo na geladeira. É fixo: a porta e a mão seguem este relógio (Kitchen.ts). */
 export const FRIDGE_SECONDS = 3.6;
-/** Quem cozinha gasta uma parte pondo a frigideira na chapa e outra guardando: ver PAN_SECONDS, em Kitchen.ts. */
+/** Quem cozinha gasta uma parte pondo a comida na frigideira e outra tirando: ver PAN_SECONDS, em Kitchen.ts. */
 const COOK_SECONDS = { least: 8, extra: 6 };
 /** Segundos para pôr a comida no buffet. Também é fixo: a pose tem começo e fim. */
 export const SERVE_SECONDS = 2.8;

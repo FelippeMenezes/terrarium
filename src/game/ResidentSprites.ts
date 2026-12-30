@@ -7,13 +7,13 @@ import { type Carry, GRIP } from './Carry';
 import {
   CARRIED_ALPHA, CHARACTER_SCALE, CLIPS, frameAt, frameTime, FRAME_HEIGHT, FRAME_WIDTH, GROUND, ORIGIN_Y, SELECTION_COLOR, TILT,
 } from './characters';
-import { cooksAt, type Stove, stovesOf } from './Kitchen';
+import { type Stove, stovesOf } from './Kitchen';
 import { KITCHEN, KITCHEN_POSTS } from '../sim/furniture';
 import type { Place, Project, ResidentMotion } from './ResidentMotion';
 import { affordable, foodKey, loadFoods, loadOutline, loadResidentSheet, outlineKey, PAN_KEY, shadowKey } from './residentSheet';
 import { cropToPlace, ResidentSprite } from './ResidentSprite';
 import type { Doors } from './Doors';
-import { figureOf, PAN_GRAB } from './poses';
+import { figureOf } from './poses';
 import { handsAt } from './hands';
 import { PIPE_RADIUS, STRIP_HALF, WALL_WIDTH } from './rooms';
 import { drawLetter, isAsleep, type Letter, letterAt, LETTERS, mouthOf, SNORE_ZOOM, snoreSide } from './snore';
@@ -45,9 +45,8 @@ export class ResidentSprites {
   /** As comidas nas mãos, também. */
   private readonly meals: Phaser.GameObjects.Image[] = [];
   private usedMeals = 0;
-  /** Uma frigideira para cada sanduicheira, escondida enquanto alguém cozinha ali. */
   private readonly stoves: Stove[];
-  private readonly pans: Phaser.GameObjects.Image[] = [];
+  private pansPlaced = false;
   private readonly letter: Letter = { x: 0, y: 0, size: 0, turn: 0, alpha: 0 };
 
   constructor(
@@ -66,7 +65,7 @@ export class ResidentSprites {
     this.usedLetters = 0;
     this.usedMeals = 0;
     for (const motion of motions.values()) this.drawOne(motion, motion.resident.id === selectedId);
-    this.drawPans(motions);
+    this.placePans();
     for (let i = this.usedLetters; i < this.letters.length; i++) this.letters[i]!.setVisible(false);
     for (let i = this.usedMeals; i < this.meals.length; i++) this.meals[i]!.setVisible(false);
   }
@@ -90,21 +89,15 @@ export class ResidentSprites {
     if (isAsleep(clip) && this.scene.cameras.main.zoom >= SNORE_ZOOM) this.drawSnore(motion, image.depth);
   }
 
-  /** As frigideiras guardadas. Ao pegar uma, ela passa a vir na foto do Red. */
-  private drawPans(motions: ReadonlyMap<number, ResidentMotion>): void {
-    if (!this.scene.textures.exists(PAN_KEY)) return;
-    if (!this.pans.length) {
-      for (const { x, floor } of this.stoves) {
-        const place = this.project(x, floor, KITCHEN_POSTS.stove.depth, 0);
-        const pan = this.scene.add.image(place.x, place.y, PAN_KEY).setOrigin(0.5, ORIGIN_Y);
-        this.pans.push(pan.setScale((FRAME_WIDTH * CHARACTER_SCALE * place.scale) / pan.width).setDepth(PAN_DEPTH));
-      }
-    }
-    for (const pan of this.pans) pan.setVisible(true);
-    for (const { resident, clip, cycle } of motions.values()) {
-      if (resident.spot !== 'stove' || (clip !== 'cook' && !(clip === 'pan' && frameTime(clip, frameAt(clip, cycle)) >= PAN_GRAB))) continue;
-      const at = this.stoves.findIndex((stove) => cooksAt(stove, resident));
-      this.pans[at]?.setVisible(false);
+  /** As frigideiras, sempre em cima da chapa: basta pô-las uma vez. */
+  private placePans(): void {
+    // A foto chega um pouco depois de o jogo abrir
+    if (this.pansPlaced || !this.scene.textures.exists(PAN_KEY)) return;
+    this.pansPlaced = true;
+    for (const { x, floor } of this.stoves) {
+      const place = this.project(x, floor, KITCHEN_POSTS.stove.depth, 0);
+      const pan = this.scene.add.image(place.x, place.y, PAN_KEY).setOrigin(0.5, ORIGIN_Y);
+      pan.setScale((FRAME_WIDTH * CHARACTER_SCALE * place.scale) / pan.width).setDepth(PAN_DEPTH);
     }
   }
 

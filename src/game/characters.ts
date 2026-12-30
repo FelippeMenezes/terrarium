@@ -52,7 +52,7 @@ const LENGTHS: Record<Clip, number> = {
   fetch: 5,
   /** Mexendo a comida na chapa. */
   cook: 6,
-  /** Pondo a frigideira na chapa. De trás para a frente, é o guardar. */
+  /** Segurando o cabo da frigideira e pondo a comida nela. De trás para a frente, tira a comida e solta o cabo. */
   pan: 6,
   /** Pondo a comida pronta no buffet. */
   serve: 6,

@@ -9,7 +9,7 @@ import type { ResidentMotion } from './ResidentMotion';
 import { isAsleep } from './snore';
 import { isRunningInWheel, wheelSide } from './Wheels';
 import { workYaw } from './work';
-import { blendPose, copyBone, faceOf, modelClip, POSE_SIZE, samplePose, type ModelClip } from './skeleton';
+import { blendPose, faceOf, modelClip, POSE_SIZE, samplePose, type ModelClip } from './skeleton';
 
 /** Duração da passagem de uma animação para outra, em milissegundos. */
 const FADE = 260;
@@ -21,7 +21,6 @@ const LIGHT = 220;
 const TAU = Math.PI * 2;
 
 const target = new Float32Array(LIGHT_SIZE);
-const held = new Float32Array(POSE_SIZE);
 
 /** Um Red na cena 3D: lugar, giro, pose e a luz que recebe. */
 export class Actor {
@@ -112,10 +111,7 @@ export class Actor {
     samplePose(pose, this.resident.personality, figureOf(this.resident.look), clip, motion.cycle);
     const time = (now - this.changedAt) / FADE;
     if (time < 1) {
-      held.set(pose);
       blendPose(pose, from, 1 - time * time * (3 - 2 * time));
-      // Fundida com a pose anterior, a frigideira encolheria
-      copyBone(pose, held, 'pan');
     }
 
     // Pisca a cada poucos segundos.

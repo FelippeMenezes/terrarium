@@ -5,8 +5,8 @@ import { Layout, readPlan } from '../sim/layout';
 import { WALL_WIDTH } from '../sim/map';
 import { FRIDGE_SECONDS } from '../sim/World';
 import { CHARACTER_SCALE } from './characters';
-import { cooksAt, DOOR_OUTSIDE, DOOR_NAME, doorOpening, doorPoint, foodColor, FRIDGE_DOOR, fridgesOf, PAN_SECONDS, plateOutline, stovesOf, swingFridges } from './Kitchen';
-import { FIGURE_IDS, PAN_GRAB, PAN_GRIP, panAt, servedAt, solve, SPATULA, WORK_YAW } from './poses';
+import { DOOR_OUTSIDE, DOOR_NAME, doorOpening, doorPoint, foodColor, FRIDGE_DOOR, fridgesOf, PAN_SECONDS, plateOutline, stovesOf, swingFridges } from './Kitchen';
+import { FIGURE_IDS, PAN_AT, PAN_GRIP, servedAt, solve, SPATULA, WORK_YAW } from './poses';
 
 const layout = new Layout(readPlan(['i|c']));
 const { stove, pan } = KITCHEN;
@@ -47,10 +47,7 @@ describe('porta da geladeira', () => {
 
 describe('frigideira', () => {
   type Point = [number, number, number];
-  /** Um ponto da frigideira, em unidades do Red, a partir dos pés de quem cozinha. */
-  const onPan = ({ at, turn }: ReturnType<typeof panAt>, point: Point) => (
-    at.map((v, i) => v + turn[i]!.reduce((sum, k, axis) => sum + k * point[axis]!, 0)) as Point);
-  /** O mesmo ponto no módulo. */
+  /** Um ponto visto por quem cozinha, no módulo. */
   const inModule = ([aside, up, ahead]: Point) => {
     const [cos, sin] = [Math.cos(WORK_YAW.cook), Math.sin(WORK_YAW.cook)];
     return {
@@ -60,16 +57,8 @@ describe('frigideira', () => {
     };
   };
 
-  it('guardada, fica em pé no chão, na frente da sanduicheira', () => {
-    const middleOf = inModule(panAt(0).at);
-    expect(middleOf.x).toBeCloseTo(pan.x, 5);
-    expect(middleOf.depth).toBeCloseTo(pan.depth, 5);
-    expect(middleOf.height).toBeCloseTo(pan.radius, 5);
-    expect(pan.depth).toBeLessThanOrEqual(stove.front - stove.handle);
-  });
-
-  it('na hora de cozinhar, cabe inteira em cima da chapa', () => {
-    const { x, depth, height } = inModule(panAt(1).at);
+  it('fica sempre inteira em cima da chapa', () => {
+    const { x, depth, height } = inModule(PAN_AT);
     expect(Math.abs(x - stove.x) + pan.radius).toBeLessThan(stove.halfWidth);
     expect(depth - pan.radius).toBeGreaterThan(stove.front);
     expect(depth + pan.radius).toBeLessThan(stove.back);
@@ -79,11 +68,10 @@ describe('frigideira', () => {
 
   it('a mão não solta o cabo, em todo corpo', () => {
     for (const figure of FIGURE_IDS) {
-      for (const [clip, from] of [['pan', PAN_GRAB], ['cook', 0]] as const) {
+      for (const [clip, from] of [['pan', 0.5], ['cook', 0]] as const) {
         for (let t = from; t <= 1; t += 0.04) {
-          const { pan: held, joints } = solve(clip, t, 'social', figure, 0);
-          const grip = onPan(held!, PAN_GRIP);
-          expect(Math.hypot(...grip.map((v, i) => v - joints[8]![i]!)), `${figure} ${clip} ${t.toFixed(2)}`).toBeLessThan(2);
+          const { joints } = solve(clip, t, 'social', figure, 0);
+          expect(Math.hypot(...PAN_AT.map((v, i) => v + PAN_GRIP[i]! - joints[8]![i]!)), `${figure} ${clip} ${t.toFixed(2)}`).toBeLessThan(2);
         }
       }
     }
@@ -92,17 +80,14 @@ describe('frigideira', () => {
   it('a espátula chega ao fundo dela', () => {
     const { tool } = solve('cook', 0.1, 'social', 'male-slim', 0);
     const tip = inModule(tool!.at.map((v, i) => v + tool!.way[i]! * SPATULA) as Point);
-    const bottom = inModule(panAt(1).at);
+    const bottom = inModule(PAN_AT);
     expect(Math.hypot(tip.x - bottom.x, tip.depth - bottom.depth)).toBeLessThan(pan.radius);
     expect(Math.abs(tip.height - bottom.height)).toBeLessThan(5);
   });
 
-  it('é de quem cozinha enquanto ele estiver lá', () => {
-    const [stoveAt] = stovesOf(layout);
-    const cook = { spot: 'stove', state: 'doing', targetX: middle! + KITCHEN_POSTS.stove.x, targetFloor: 0 } as const;
-    expect(cooksAt(stoveAt!, cook)).toBe(true);
-    expect(cooksAt(stoveAt!, { ...cook, state: 'moving' })).toBe(false);
-    // Pôr e guardar cabem na menor vez de cozinhar, que é de 8 s
+  it('há uma por sanduicheira, e pôr e tirar a comida cabem na vez de cozinhar', () => {
+    expect(stovesOf(layout)[0]!.x).toBeCloseTo(middle! + KITCHEN_POSTS.stove.x, 5);
+    // Pôr e tirar a comida cabem na menor vez de cozinhar, que é de 8 s
     expect(PAN_SECONDS * 2).toBeLessThan(8 / 2);
   });
 });

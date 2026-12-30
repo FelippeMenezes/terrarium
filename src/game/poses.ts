@@ -181,8 +181,6 @@ interface Pose {
   board?: Board;
   /** A espátula: onde fica o cabo e para onde aponta. */
   tool?: Tool;
-  /** A frigideira. */
-  pan?: Pan;
   /** A comida, quando não está entre as duas mãos. */
   foodAt?: Vec3;
   breath?: number;
@@ -190,14 +188,11 @@ interface Pose {
 }
 /** `tip`: onde a ponta do lápis encosta no papel. */
 export interface Board { at: Vec3; turn: Mat3; tip: Vec3 }
-/** `at`: o meio do fundo. Sem giro, ela está deitada, com o cabo para quem a segura. */
-export interface Pan { at: Vec3; turn: Mat3 }
 export interface Tool { at: Vec3; way: Vec3 }
 export interface Solved {
   food: boolean;
   board?: Board;
   tool?: Tool;
-  pan?: Pan;
   foodAt?: Vec3;
   /** quadril, peito, pescoço, 2x (ombro, cotovelo, punho), 2x (coxa, joelho, tornozelo) */
   joints: Vec3[];
@@ -724,6 +719,9 @@ const fetch: Act = (t, b) => {
   };
 };
 
+/** Para onde se vira quem trabalha na água ou usa a cozinha, sempre para a direita. Ver workYaw. */
+export const WORK_YAW = { inspect: 0.95, valve: 1.4, fetch: 2.2, cook: 2.69, pan: 2.69, serve: 1.45, eat: 1.2 } as const;
+
 const { pan: PAN, stove: STOVE, buffet: BUFFET, dish: DISH } = KITCHEN;
 /** Um ponto do chão da cozinha, visto por quem trabalha ali: para a esquerda e para a frente dele, em unidades do Red. */
 function seenFrom(post: { x: number; depth: number }, yaw: number, x: number, depth: number): [aside: number, ahead: number] {
@@ -733,41 +731,26 @@ function seenFrom(post: { x: number; depth: number }, yaw: number, x: number, de
 }
 /** Punho no cabo, a partir do meio do fundo da frigideira deitada. O cabo sobe em direção à mão. */
 export const PAN_GRIP: Vec3 = [0, 9.5, -26.4];
-/** Na chapa: o fundo da frigideira, visto por quem cozinha. */
-const PAN_DOWN: Vec3 = [-3, STOVE.height / CHARACTER_SCALE + 0.4, 40.4];
+/** O fundo da frigideira, que nunca sai da chapa, visto por quem cozinha. */
+export const PAN_AT: Vec3 = (([aside, ahead]): Vec3 => [aside, STOVE.height / CHARACTER_SCALE + 0.4, ahead])(
+  seenFrom(KITCHEN_POSTS.stove, WORK_YAW.cook, PAN.x, PAN.depth));
+const PAN_HANDLE = add(PAN_AT, PAN_GRIP);
 /** Tamanho da espátula, do punho à ponta: ver bake-models.mjs. */
 export const SPATULA = 27;
-/** A partir deste ponto da animação `pan`, a frigideira está na mão. Antes, está encostada na sanduicheira. */
-export const PAN_GRAB = 0.24;
 
-/** Onde está a frigideira, de encostada na sanduicheira (0) até deitada na chapa (1). */
-export function panAt(t: number): Pan {
-  const k = smooth(t, PAN_GRAB, 0.76);
-  const [aside, ahead] = seenFrom(KITCHEN_POSTS.stove, WORK_YAW.cook, PAN.x, PAN.depth);
-  const leaning: Vec3 = [aside, PAN.radius / CHARACTER_SCALE, ahead];
-  const at = add(between(leaning, PAN_DOWN, k), [Math.sin(k * Math.PI) * 4, Math.sin(k * Math.PI) * 5, 0]);
-  // Em pé, com o cabo para cima e a boca para o vidro; no caminho, o punho a vira de boca para cima
-  return { at, turn: mul(rotY((Math.PI - WORK_YAW.cook) * (1 - k)), mul(rotX((Math.PI / 2) * (1 - k)), rotZ(Math.PI * (1 - k)))) };
-}
-const gripOf = ({ at, turn }: Pan): Vec3 => add(at, apply(turn, PAN_GRIP));
-
-/** Pega a frigideira com a mão direita e a põe na chapa; com a esquerda, joga a comida nela. */
+/** Segura o cabo com a mão direita e, com a esquerda, joga a comida na frigideira, que não sai do lugar. */
 const pan: Act = (t, b) => {
-  const held = panAt(t);
-  const stoop = 1 - smooth(t, 0.3, 0.62);
-  const toss = smooth(t, 0.8, 1);
+  const toss = smooth(t, 0.5, 1);
   const hand: Vec3 = [4.6, b.hipY + 9.5, 9.6 + b.belly * 0.5 + b.bust * 0.5 + toss * 2.5];
   const inHand = add(hand, [-0.6, 2, 2.4]);
   return {
-    hip: [-1.6 * stoop, b.hipY - 0.3 - stoop * 0.7, 0.6 * stoop], pelvis: [0.05 + stoop * 0.08, 0, -0.03 * stoop],
-    chest: [0.14 + stoop * 0.14, 0.12 * stoop, -0.06 * stoop], head: [0.2, -0.3 * stoop, 0],
+    hip: [0, b.hipY - 0.3, 0], pelvis: [0.05, 0, 0], chest: [0.14, 0, 0], head: [0.2, 0, 0],
     feet: [planted(b, 1, 0.8), planted(b, -1, -0.8, 0.36)],
     arms: [
       { swing: 0.6, out: 0.3 + roomy(b), bend: 1.4, to: hand, reach: 1, wrist: [0.3, 0] },
-      { swing: 0.6, out: 0.3 + roomy(b), bend: 1, to: gripOf(held), reach: smooth(t, 0.02, 0.2), wrist: [0.35, 0] },
+      { swing: 0.6, out: 0.3 + roomy(b), bend: 1, to: PAN_HANDLE, reach: smooth(t, 0.05, 0.5), wrist: [0.35, 0] },
     ],
-    pan: t >= PAN_GRAB ? held : undefined,
-    food: true, foodAt: add(between(inHand, add(PAN_DOWN, [0, 6, 0]), toss), [0, Math.sin(toss * Math.PI) * 6, 0]),
+    food: true, foodAt: add(between(inHand, add(PAN_AT, [0, 6, 0]), toss), [0, Math.sin(toss * Math.PI) * 6, 0]),
     gaze: [0, -0.3], smile: 1,
   };
 };
@@ -777,19 +760,18 @@ const cook: Act = (t, b) => {
   const flip = smooth(t, 0.62, 0.7) * (1 - smooth(t, 0.74, 0.86));
   const stir = (1 - smooth(t, 0.52, 0.6)) + smooth(t, 0.9, 1);
   const round = t * 4 * TAU;
-  const held: Pan = { at: PAN_DOWN, turn: rotX(0) };
   const hand: Vec3 = [3.4 + Math.cos(round) * 0.6 * stir, b.hipY + 11.5 + flip * 2.5, 10.4 + b.belly * 0.5 + Math.sin(round) * 0.8 * stir - flip];
-  const tip = add(PAN_DOWN, [2 + Math.cos(round) * 4 * stir, 1.5 + flip * 9, -4 + Math.sin(round) * 3 * stir]);
+  const tip = add(PAN_AT, [2 + Math.cos(round) * 4 * stir, 1.5 + flip * 9, -4 + Math.sin(round) * 3 * stir]);
   return {
     hip: [0.4, b.hipY - 0.15, 0], pelvis: [0.03, 0, 0.04], chest: [0.16 - flip * 0.08, -0.04, -0.03],
     head: [0.24 - flip * 0.2, 0, 0],
     feet: [planted(b, 1, 0.8), planted(b, -1, -0.8, 0.36)],
     arms: [
       { swing: 0.6, out: 0.25 + roomy(b), bend: 1.3, to: hand, reach: 1, wrist: [0.3, 0] },
-      { swing: 0.6, out: 0.3 + roomy(b), bend: 1, to: gripOf(held), reach: 1, wrist: [0.35, 0] },
+      { swing: 0.6, out: 0.3 + roomy(b), bend: 1, to: PAN_HANDLE, reach: 1, wrist: [0.35, 0] },
     ],
-    tool: { at: hand, way: unit(sub(tip, hand)) }, pan: held,
-    food: true, foodAt: add(PAN_DOWN, [Math.cos(round) * 1.6 * stir, 6 + flip * 11, Math.sin(round) * 1.6 * stir]),
+    tool: { at: hand, way: unit(sub(tip, hand)) },
+    food: true, foodAt: add(PAN_AT, [Math.cos(round) * 1.6 * stir, 6 + flip * 11, Math.sin(round) * 1.6 * stir]),
     gaze: [0, -0.3 + flip * 0.4], smile: 1,
   };
 };
@@ -851,8 +833,6 @@ const ACTS: Record<Clip, Act> = {
   sleep: (t, b, name) => asleep(lie(1, b), t, name),
   sleepSide: (t, b, name) => asleep(lieSide(1, b), t, name),
 };
-/** Para onde se vira quem trabalha na água ou usa a cozinha, sempre para a direita. Ver workYaw. */
-export const WORK_YAW = { inspect: 0.95, valve: 1.4, fetch: 2.2, cook: 2.69, pan: 2.69, serve: 1.45, eat: 1.2 } as const;
 /** Para onde o corpo aponta quando o jogo não diz. */
 const YAW: Record<Clip, number> = {
   walk: 1.25, away: Math.PI - 0.22, toward: 0.2, run: 1.25, runAway: Math.PI - 0.22, runToward: 0.2, ride: 0.3, carry: 1.25, carryAway: Math.PI - 0.22, carryToward: 0.2, dance: 0.2, climb: Math.PI - 0.16, dangle: 0.35, ...WORK_YAW,
@@ -922,7 +902,7 @@ export function solve(clip: Clip, t: number, personality: Personality, figure: F
     return mul(footing, mul(rotY(SIDES[i] * out), rotX(-pitch - extra)));
   };
   return {
-    food: !!pose.food, board: pose.board, tool: pose.tool, pan: pose.pan, foodAt: pose.foodAt,
+    food: !!pose.food, board: pose.board, tool: pose.tool, foodAt: pose.foodAt,
     joints: joints.map((point) => apply(turn, point)),
     body: turn, hips: mul(turn, hips), spine: mul(turn, spine), chest: mul(turn, chest), neck: mul(turn, neckTurn), head: mul(turn, head),
     headAt: apply(turn, headAt), spineAt: apply(turn, spineAt),

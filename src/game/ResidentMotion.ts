@@ -119,7 +119,7 @@ export class ResidentMotion {
         return play('fetch', fridgeVisit({ remaining: lerp(resident.remaining + STEP_SECONDS, resident.remaining, progress) }, FRIDGE_SECONDS));
       }
       if (resident.spot === 'stove') {
-        // Põe a frigideira na chapa ao chegar e, no fim, a guarda: o mesmo movimento, de trás para a frente
+        // Ao chegar, segura o cabo e põe a comida; no fim, tira e solta: o mesmo movimento, de trás para a frente
         const since = lerp(resident.elapsed - STEP_SECONDS, resident.elapsed, progress);
         const left = lerp(resident.remaining + STEP_SECONDS, resident.remaining, progress);
         const place = Math.min(since, left) / PAN_SECONDS;

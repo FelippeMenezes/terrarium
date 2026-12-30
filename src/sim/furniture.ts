@@ -252,8 +252,8 @@ export const KITCHEN = {
   stove: { x: -24, halfWidth: 6.3 * CM, height: 4.4 * CM, lid: 13.7 * CM, front: 150, back: 242, handle: 16 },
   /** Plaquinha com a marca, no meio da frente da sanduicheira, embaixo da alça. `half`: metade da largura; a altura sai de `ratio`. */
   badge: { ratio: 4.4, y: 13, half: 24 },
-  /** Frigideira de 4 cm. Sem ninguém cozinhando, fica encostada na frente da sanduicheira. `x` e `depth`: o fundo dela. */
-  pan: { radius: 2 * CM, x: 2, depth: 132 },
+  /** Frigideira de 4 cm. Fica sempre na chapa, no lugar em que se cozinha (pedido do dono). `x` e `depth`: o fundo dela. */
+  pan: { radius: 2 * CM, x: 6.7, depth: 167.4 },
   /**
    * Balcão de buffet, de 9,3 x 15 cm, encostado na parede da direita. Nas salas maiores, os que não têm parede ao lado
    * ficam no mesmo lugar, como ilhas. `rail`: até onde os canos da frente dele avançam.

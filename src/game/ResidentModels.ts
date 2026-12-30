@@ -330,10 +330,6 @@ export class ResidentModels {
     this.drawPart(residents, `body-${figure}${level}`);
     if (isShown(pose, 'board')) this.drawPart(residents, `board${level}`);
     else if (isShown(pose, 'pencil')) this.drawPart(residents, `spatula${level}`);
-    if (isShown(pose, 'pan')) {
-      gl.uniform3f(uniforms.uCloth!, ...rgb(PAN_COLOR));
-      this.drawPart(residents, `pan${level}`);
-    }
     const { meal, cooked = false } = actor.resident;
     if (meal && isShown(pose, 'food')) {
       gl.uniform3f(uniforms.uCloth!, ...rgb(foodColor(meal, cooked)));
@@ -356,7 +352,7 @@ export class ResidentModels {
     }
   }
 
-  /** Só a frigideira, onde estaria nas mãos de alguém com esta pose. */
+  /** Só a frigideira, a partir de quem cozinharia ali. */
   drawPan({ x, y, depth, yaw, pose, light }: Pick<Posed, 'x' | 'y' | 'depth' | 'yaw' | 'pose' | 'light'>, far: boolean): void {
     const { gl, residents, program: { uniforms } } = this;
     if (!residents) return;
