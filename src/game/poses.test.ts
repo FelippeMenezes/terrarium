@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Personality } from '../sim/types.ts';
-import { CLIPS, type Clip, FRAME_COUNT, frameAt, frameTime, RUN_REACH, RUN_STANCE, STANCE, STEP_REACH } from './characters.ts';
+import { CLIPS, type Clip, FRAME_COUNT, frameAt, frameTime, hasEnd, RUN_REACH, RUN_STANCE, STANCE, STEP_REACH } from './characters.ts';
 import { ANKLE, apply, ARM, FACES, FIGURE_IDS, FIGURES, footSize, legOf, solve, TOE_JOINT } from './poses.ts';
 import { boneIndex, restJoints, toBones } from './skeleton.ts';
 
@@ -101,7 +101,8 @@ describe('fotos do modo de imagens', () => {
   it('cada quadro é mostrado no instante em que foi fotografado', () => {
     for (const clip of Object.keys(CLIPS) as Clip[]) for (let i = 0; i < CLIPS[clip].length; i++) {
       expect(frameAt(clip, frameTime(clip, i) + 1e-6), clip).toBe(i);
-      expect(frameAt(clip, 3 + frameTime(clip, i) + 1e-6), clip).toBe(i);
+      // Abrir a geladeira e pôr a frigideira na chapa têm começo e fim: não se repetem
+      if (!hasEnd(clip)) expect(frameAt(clip, 3 + frameTime(clip, i) + 1e-6), clip).toBe(i);
     }
     expect(FRAME_COUNT).toBe(Object.values(CLIPS).reduce((sum, { length }) => sum + length, 0));
   });

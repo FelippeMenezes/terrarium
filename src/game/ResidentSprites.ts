@@ -1,20 +1,27 @@
 import type Phaser from 'phaser';
 import type { Elevator, Layout } from '../sim/layout';
+import type { Food } from '../sim/food';
 import type { Look, Resident } from '../sim/types';
 import type { Outfit } from '../sim/wardrobe';
 import { type Carry, GRIP } from './Carry';
 import {
-  CARRIED_ALPHA, CHARACTER_SCALE, CLIPS, FRAME_HEIGHT, FRAME_WIDTH, GROUND, ORIGIN_Y, SELECTION_COLOR, TILT,
+  CARRIED_ALPHA, CHARACTER_SCALE, CLIPS, frameAt, frameTime, FRAME_HEIGHT, FRAME_WIDTH, GROUND, ORIGIN_Y, SELECTION_COLOR, TILT,
 } from './characters';
-import type { Place, ResidentMotion } from './ResidentMotion';
-import { affordable, loadOutline, loadResidentSheet, outlineKey, shadowKey } from './residentSheet';
+import { type Stove, stovesOf } from './Kitchen';
+import { KITCHEN, KITCHEN_POSTS } from '../sim/furniture';
+import type { Place, Project, ResidentMotion } from './ResidentMotion';
+import { affordable, foodKey, loadFoods, loadOutline, loadResidentSheet, outlineKey, PAN_KEY, shadowKey } from './residentSheet';
 import { cropToPlace, ResidentSprite } from './ResidentSprite';
 import type { Doors } from './Doors';
+import { figureOf } from './poses';
+import { handsAt } from './hands';
 import { PIPE_RADIUS, STRIP_HALF, WALL_WIDTH } from './rooms';
 import { drawLetter, isAsleep, type Letter, letterAt, LETTERS, mouthOf, SNORE_ZOOM, snoreSide } from './snore';
 
 const LETTER_SHEET = 'snore';
 const CARRIED_SHEET = 'carried';
+/** Quanto menor a profundidade, mais na frente. */
+const PAN_DEPTH = 10 - KITCHEN.pan.depth / 100;
 
 /** Reds desenhados com imagens prontas, para PCs sem placa de vídeo. */
 export class ResidentSprites {
@@ -35,21 +42,32 @@ export class ResidentSprites {
   /** Os "z z z z" de quem dorme, também reaproveitados. */
   private readonly letters: Phaser.GameObjects.Image[] = [];
   private usedLetters = 0;
+  /** As comidas nas mãos, também. */
+  private readonly meals: Phaser.GameObjects.Image[] = [];
+  private usedMeals = 0;
+  private readonly stoves: Stove[];
+  private pansPlaced = false;
   private readonly letter: Letter = { x: 0, y: 0, size: 0, turn: 0, alpha: 0 };
 
   constructor(
     private readonly scene: Phaser.Scene, private readonly layout: Layout, private readonly doors: Doors,
+    private readonly project: Project,
   ) {
+    this.stoves = stovesOf(layout);
     scene.textures.addCanvas(LETTER_SHEET, drawLetter(64));
+    loadFoods(scene).catch((error: unknown) => console.error('Não foi possível carregar as comidas', error));
   }
 
-  draw(motions: Iterable<ResidentMotion>, selectedId: number | null): void {
+  draw(motions: ReadonlyMap<number, ResidentMotion>, selectedId: number | null): void {
     this.outline?.setVisible(false);
     for (const shadow of this.shadows) shadow.setVisible(false);
     this.usedShadows = 0;
     this.usedLetters = 0;
-    for (const motion of motions) this.drawOne(motion, motion.resident.id === selectedId);
+    this.usedMeals = 0;
+    for (const motion of motions.values()) this.drawOne(motion, motion.resident.id === selectedId);
+    this.placePans();
     for (let i = this.usedLetters; i < this.letters.length; i++) this.letters[i]!.setVisible(false);
+    for (let i = this.usedMeals; i < this.meals.length; i++) this.meals[i]!.setVisible(false);
   }
 
   private drawOne(motion: ResidentMotion, selected: boolean): void {
@@ -67,7 +85,36 @@ export class ResidentSprites {
       this.drawShadow(resident, sprite.look, pose, motion.screen, shaft);
     }
     if (selected) this.drawOutline(resident, sprite, motion.screen, shaft);
+    if (resident.meal) this.drawMeal(resident.meal, motion, sprite);
     if (isAsleep(clip) && this.scene.cameras.main.zoom >= SNORE_ZOOM) this.drawSnore(motion, image.depth);
+  }
+
+  /** As frigideiras, sempre em cima da chapa: basta pô-las uma vez. */
+  private placePans(): void {
+    // A foto chega um pouco depois de o jogo abrir
+    if (this.pansPlaced || !this.scene.textures.exists(PAN_KEY)) return;
+    this.pansPlaced = true;
+    for (const { x, floor } of this.stoves) {
+      const place = this.project(x, floor, KITCHEN_POSTS.stove.depth, 0);
+      const pan = this.scene.add.image(place.x, place.y, PAN_KEY).setOrigin(0.5, ORIGIN_Y);
+      pan.setScale((FRAME_WIDTH * CHARACTER_SCALE * place.scale) / pan.width).setDepth(PAN_DEPTH);
+    }
+  }
+
+  /** A comida não vai gravada na foto: seriam seis folhas por Red. Entra por cima, onde estão as mãos naquele quadro. */
+  private drawMeal(meal: Food, { resident, cycle, screen: { x, y, scale } }: ResidentMotion, { clip, image, look }: ResidentSprite): void {
+    const key = foodKey(meal, resident.cooked);
+    if (!clip || !this.scene.textures.exists(key)) return;
+    const held = handsAt(clip, frameTime(clip, frameAt(clip, cycle)), resident.personality, figureOf(look));
+    if (!held) return;
+    let food = this.meals[this.usedMeals];
+    if (!food) this.meals.push(food = this.scene.add.image(0, 0, key));
+    this.usedMeals++;
+    const size = CHARACTER_SCALE * scale;
+    food.setTexture(key).setVisible(true).setScale((FRAME_WIDTH * size) / food.width);
+    food.setPosition(x + (image.flipX ? -held.x : held.x) * size, y - held.y * size);
+    // De costas, o corpo esconde a comida
+    food.setDepth(image.depth + (held.front ? 0.001 : -0.001));
   }
 
   /** As fotos são vistas um pouco de cima (TILT), e por isso a cabeça, lá no fundo, aparece mais alta. */

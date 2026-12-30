@@ -1,3 +1,4 @@
+import type { Food } from '../sim/food';
 import type { Look, Resident } from '../sim/types';
 import type { ClothesId, Outfit } from '../sim/wardrobe';
 import type { Actor } from './Actor';
@@ -9,7 +10,8 @@ import { GARMENTS, underwear, WAISTBAND } from './garments';
 import { MATERIALS as M, POSITION_SCALE, VERTEX_BYTES } from './modelFormat';
 import { CAP_LINE, figureOf, HEAD_SCALE } from './poses';
 import { PIPE_RADIUS } from './rooms';
-import { boneIndex, BONES, bonesOf, faceOf, type Bone } from './skeleton';
+import { foodColor, PAN_COLOR } from './Kitchen';
+import { BONES, bonesOf, faceOf, isShown } from './skeleton';
 import { CHARTS, CUFF, LIMB, LOOSE_MAX, REGIONS } from './skinLayout';
 
 /** Número com ponto, como o shader exige. */
@@ -238,7 +240,7 @@ interface Part { first: number; count: number }
 interface Pack { parts: Map<string, Part>; vertices: WebGLBuffer; indices: WebGLBuffer }
 /** O que se precisa saber para desenhar um Red. */
 export type Posed = Pick<Actor, 'x' | 'y' | 'depth' | 'yaw' | 'shaft' | 'pose' | 'light'> & {
-  resident: Pick<Resident, 'personality' | 'look'>;
+  resident: Pick<Resident, 'personality' | 'look'> & { meal?: Food | null; cooked?: boolean };
   /** Quanto é maior que os outros. Só a imagem que o cursor carrega usa. */
   scale?: number;
 };
@@ -264,12 +266,6 @@ const PLAIN: Record<Pass, [number, number, number, number]> = {
   refused: [...rgb(SELECTION_COLOR), CARRIED_ALPHA.refused],
 };
 const OUTLINE_WIDTH = 1.5;
-
-/** Um osso encolhido a zero esconde a peça presa nele. */
-function isShown(pose: Float32Array, bone: Bone): boolean {
-  const at = boneIndex(bone) * 12;
-  return Math.abs(pose[at]!) + Math.abs(pose[at + 4]!) + Math.abs(pose[at + 8]!) > 0.02;
-}
 
 /**
  * Reds em 3D. Cada um é corpo, cabeça, cabelo e pés, com cores próprias: um visual novo não gasta
@@ -333,7 +329,12 @@ export class ResidentModels {
     this.drawPart(residents, `head-${personality}-${look.gender}${level}`);
     this.drawPart(residents, `body-${figure}${level}`);
     if (isShown(pose, 'board')) this.drawPart(residents, `board${level}`);
-    if (isShown(pose, 'food')) this.drawPart(residents, `food${level}`);
+    else if (isShown(pose, 'pencil')) this.drawPart(residents, `spatula${level}`);
+    const { meal, cooked = false } = actor.resident;
+    if (meal && isShown(pose, 'food')) {
+      gl.uniform3f(uniforms.uCloth!, ...rgb(foodColor(meal, cooked)));
+      this.drawPart(residents, `food-${meal}${level}`);
+    }
     this.drawPart(residents, `hair-${look.hairStyle}${level}`);
 
     const { cap, shoes } = look.outfit;
@@ -349,6 +350,30 @@ export class ResidentModels {
       if (shoes) this.want(`shoes/${shoes.item}`);
       this.drawPart(residents, `feet-${figure}${level}`);
     }
+  }
+
+  /** Só a frigideira, a partir de quem cozinharia ali. */
+  drawPan({ x, y, depth, yaw, pose, light }: Pick<Posed, 'x' | 'y' | 'depth' | 'yaw' | 'pose' | 'light'>, far: boolean): void {
+    const { gl, residents, program: { uniforms } } = this;
+    if (!residents) return;
+    gl.uniform4fv(uniforms.uBones!, bonesOf(pose));
+    gl.uniform4f(uniforms.uPlace!, x, y, depth, CHARACTER_SCALE);
+    gl.uniform2f(uniforms.uTurn!, Math.cos(yaw), Math.sin(yaw));
+    gl.uniform3fv(uniforms.uLight!, light);
+    gl.uniform3f(uniforms.uCloth!, ...rgb(PAN_COLOR));
+    this.drawPart(residents, far ? 'pan-low' : 'pan');
+  }
+
+  /** Só a comida, sem ninguém: o modo de imagens a desenha por cima da foto de quem a segura. */
+  drawFood(food: Food, cooked: boolean, pose: Float32Array, light: Float32Array): void {
+    const { gl, residents, program: { uniforms } } = this;
+    if (!residents) return;
+    gl.uniform4fv(uniforms.uBones!, bonesOf(pose));
+    gl.uniform4f(uniforms.uPlace!, 0, 0, 0, CHARACTER_SCALE);
+    gl.uniform2f(uniforms.uTurn!, 1, 0);
+    gl.uniform3fv(uniforms.uLight!, light);
+    gl.uniform3f(uniforms.uCloth!, ...rgb(foodColor(food, cooked)));
+    this.drawPart(residents, `food-${food}`);
   }
 
   private dress({ pose, light }: Posed, look: Look): void {
@@ -419,7 +444,7 @@ export class ResidentModels {
   }
 
   /** Cada arquivo é baixado uma vez só. */
-  private load(name: string): Promise<void> {
+  load(name: string): Promise<void> {
     let loaded = this.loading.get(name);
     if (!loaded) {
       loaded = this.fetch(name).then(this.onLoad);

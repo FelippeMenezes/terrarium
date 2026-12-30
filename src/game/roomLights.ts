@@ -48,6 +48,11 @@ const ROOM_LIGHTS: Partial<Record<Activity, (modules: Modules) => Lighting>> = {
   }),
   // A mesma das salas vazias: neutra, para o verde das placas-mãe não mudar de cor
   generate: plain,
+  // Um pouco mais quente que as outras, para dar fome
+  cook: (modules) => ({
+    ambient: [0.3, 0.28, 0.29],
+    lamps: withFill(modules, leds(modules, [1, 0.94, 0.84], 0.95), (x) => lamp([x, 150, 110], [1, 0.86, 0.66], 0.6, 185)),
+  }),
   // Também neutra: os azulejos já são claros
   water: plain,
   // Penumbra azulada, com um pouco de luz quente e baixa, como a de um abajur, perto do closet

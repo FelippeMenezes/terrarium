@@ -1,5 +1,6 @@
 // Tipos da simulação. Nada aqui (nem em src/sim) conhece Phaser ou React.
 
+import type { Food } from './food.ts';
 import type { SpotKind } from './furniture.ts';
 import type { Build, Gender, Outfit } from './wardrobe.ts';
 
@@ -7,10 +8,11 @@ export type Personality = 'glutton' | 'lazy' | 'social' | 'grumpy';
 /**
  * O que se faz em uma sala, e também o tipo dela. `idle`: a sala vazia, onde se fica à toa. `generate`: correr
  * nas rodas de hamster, para gerar energia elétrica. `water`: cuidar do filtro ou do
- * registro, para tratar a água. `glass`: sala vazia só de vidro; é só tipo de sala, e quem está
+ * registro, para tratar a água. `cook`: a cozinha, onde se pega comida na geladeira, se cozinha e se põe no buffet.
+ * `eat` e `party` ainda não têm sala. `glass`: sala vazia só de vidro; é só tipo de sala, e quem está
  * nela fica à toa (`idle`). Não confundir com `Needs.energy`, o descanso do Red.
  */
-export type Activity = 'eat' | 'sleep' | 'party' | 'idle' | 'generate' | 'glass' | 'water';
+export type Activity = 'eat' | 'sleep' | 'party' | 'idle' | 'generate' | 'glass' | 'water' | 'cook';
 
 /** Satisfação de 0 a 100: 100 = ótimo, 0 = situação crítica. */
 export interface Needs {
@@ -45,6 +47,10 @@ export interface Resident {
   depth: number;
   /** Lugar reservado nesta viagem. null = dorme no tapete. */
   spot: SpotKind | null;
+  /** A comida que pegou na geladeira, cozinha e leva até o buffet. */
+  meal: Food | null;
+  /** Ela já passou pela frigideira. */
+  cooked: boolean;
   /** O que vai vestir no banheiro: o pijama, antes de dormir, ou a roupa do dia, ao acordar. */
   changing: 'nightwear' | 'daywear' | null;
   /** Há quantos segundos espera o banheiro. Quem espera há mais tempo entra primeiro. */
@@ -90,6 +96,8 @@ export interface Resident {
   state: 'moving' | 'waiting' | 'doing';
   /** Segundos que faltam para terminar a atividade atual. */
   remaining: number;
+  /** Há quantos segundos está fazendo o que faz. */
+  elapsed: number;
 }
 
 /** Uma viagem de elevador: em qual entrar e em que andar sair. */

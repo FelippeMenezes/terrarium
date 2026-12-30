@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
 import { GEARS, PINION_HEIGHT, STATION, WHEEL, WHEEL_AXLE, WHEEL_REACH } from '../sim/furniture';
+import { DOOR_INSIDE, DOOR_NAME, DOOR_OUTSIDE, doorPoint, FRIDGE_DOOR, type FridgeDoor, plateOutline } from './Kitchen';
 import type { Project } from './ResidentMotion';
 import { type Valve, VALVE_COLORS, VALVE_SHAPE, VALVE_SPOKES, VALVE_TRACK, valveLobe } from './Valves';
 import {
@@ -32,6 +33,8 @@ const GEAR_SCALE = 4;
 export class WheelDrawings {
   private readonly drawings: Drawing[];
   /** De frente e pequenos: basta girar a imagem, como nas engrenagens. */
+  /** Vistas em perspectiva, são riscadas de novo só quando se mexem. */
+  private readonly doors: { door: FridgeDoor; graphics: Phaser.GameObjects.Graphics; drawnAt: number | null }[];
   private readonly valves: { valve: Valve; image: Phaser.GameObjects.Image }[];
 
   constructor(private readonly scene: Phaser.Scene, wheels: Wheels, private readonly project: Project) {
@@ -49,6 +52,8 @@ export class WheelDrawings {
       pinion: placeGear('pinion', wheel, GEARS.pinion.front, PINION_HEIGHT),
       drawnAt: null,
     }));
+    // Atrás de quem está diante da geladeira
+    this.doors = wheels.fridges.map((door) => ({ door, graphics: layer(FRIDGE_DOOR.depth - 5), drawnAt: null }));
     this.paintValve();
     this.valves = wheels.valves.map((valve) => {
       const { front, height } = STATION.valve;
@@ -134,7 +139,51 @@ export class WheelDrawings {
     texture.refresh();
   }
 
+  private drawDoor({ door, graphics }: { door: FridgeDoor; graphics: Phaser.GameObjects.Graphics }): void {
+    const { width, height } = FRIDGE_DOOR;
+    const at = (along: number, up: number, out: number) => {
+      const { x, depth } = doorPoint(door, along, out);
+      return this.project(x, door.floor, depth, up);
+    };
+    /** Cor de um lado, mais escura quanto mais ele se vira para longe da luz. */
+    const shade = (hex: string, light: number) => [16, 8, 0]
+      .reduce((sum, shift) => sum | (Math.round(((parseInt(hex.slice(1), 16) >> shift) & 255) * light) << shift), 0);
+    graphics.clear();
+    // Bem aberta e longe do meio da sala, quem aparece é o lado de dentro
+    const outside = at(width, height / 2, 0).x > at(0, height / 2, 0).x;
+    const light = outside ? 0.62 + 0.32 * Math.cos(door.angle) : 0.8;
+    // Do mais longe para o mais perto.
+    const plates = outside ? DOOR_OUTSIDE : [...DOOR_OUTSIDE.slice(0, 3).reverse(), ...DOOR_INSIDE];
+    for (const plate of plates) {
+      const [far, near] = outside ? plate.out : [plate.out[1], plate.out[0]];
+      const outline = plateOutline(plate);
+      const edge = (out: number) => outline.map(([x, y]) => at(x, y, out));
+      const [back, front] = [edge(far), edge(near)];
+      // A beirada, lado a lado: de perfil, é só ela que aparece
+      graphics.fillStyle(shade(plate.color, light * 0.72));
+      back.forEach((corner, i) => {
+        const after = (i + 1) % back.length;
+        graphics.fillPoints([corner, back[after]!, front[after]!, front[i]!], true);
+      });
+      graphics.fillStyle(shade(plate.color, light)).fillPoints(front, true);
+    }
+    if (!outside) return;
+    for (const { outline, out, color } of DOOR_NAME) {
+      graphics.fillStyle(shade(color, light)).fillPoints(outline.map(([x, y]) => at(x, y, out[1])), true);
+    }
+  }
+
   draw(visible: Phaser.Geom.Rectangle): void {
+    for (const drawing of this.doors) {
+      const { door, graphics } = drawing;
+      const { x, y } = this.project(door.x, door.floor, FRIDGE_DOOR.depth, 0);
+      const { width, height } = FRIDGE_DOOR;
+      const shown = x + width > visible.left && x - width < visible.right && y > visible.top && y - height < visible.bottom;
+      graphics.setVisible(shown);
+      if (!shown || drawing.drawnAt === door.angle) continue;
+      this.drawDoor(drawing);
+      drawing.drawnAt = door.angle;
+    }
     for (const { valve, image } of this.valves) {
       image.setVisible(visible.contains(image.x, image.y)).setRotation(-valve.angle);
     }

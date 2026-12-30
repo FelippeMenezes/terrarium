@@ -5,11 +5,15 @@
 //      npm run bake:models -- residents         (só os corpos e as cabeças)
 //      npm run bake:models -- sneakers flats    (só estes calçados)
 import { mkdir, writeFile } from 'node:fs/promises';
+import { CHARACTER_SCALE } from '../../src/game/characters.ts';
 import { GARMENTS } from '../../src/game/garments.ts';
 import { MATERIALS as M, POSITION_SCALE, VERTEX_BYTES } from '../../src/game/modelFormat.ts';
-import { CAP_LINE, FACES, FIGURES, footSize, HAIRS, HEAD_SCALE, SPINE, TOE_JOINT, unit } from '../../src/game/poses.ts';
+import { CAP_LINE, FACES, FIGURES, footSize, HAIRS, HEAD_SCALE, PAN_GRIP, SPATULA, SPINE, TOE_JOINT, unit } from '../../src/game/poses.ts';
 import { ARM_REST, boneIndex, restJoints } from '../../src/game/skeleton.ts';
 import { CUFF, HEMS, LIMB, LOOSE_MAX, REGIONS, skinPoint } from '../../src/game/skinLayout.ts';
+import { FOOD_IDS, FOOD_SIZE } from '../../src/sim/food.ts';
+import { KITCHEN } from '../../src/sim/furniture.ts';
+import { CM } from '../../src/sim/map.ts';
 import { CLOTHES_IDS, GENDERS, WARDROBE } from '../../src/sim/wardrobe.ts';
 import { ball, blend, box, carve, clamp, lock, mix, openness, ring, sculpt, slope, stick } from './sculpt.mjs';
 
@@ -570,20 +574,69 @@ const pompom = (p) => ball(p, [10.6, 12.2, -3.6], [2.3, 2.3, 2.3]) + 0.22 * Math
 
 const scaled = (mesh) => dressed(mesh, {}, (p) => p.map((v) => v * HEAD_SCALE));
 
-// ---------- Hambúrguer ----------
+// ---------- Comidas ----------
 
-function burger(level) {
-  const disc = (p, y, half, r, round, wobble = 0) => {
-    const a = Math.atan2(p[0], p[2]);
-    const q = [Math.hypot(p[0], p[2]) - r - wobble * Math.sin(a * 7) + round, Math.abs(p[1] - y - wobble * Math.sin(a * 5) * 0.6) - half + round];
-    return Math.hypot(Math.max(q[0], 0), Math.max(q[1], 0)) + Math.min(Math.max(...q), 0) - round;
-  };
-  const layers = [
-    [M.BREAD, (p) => Math.min(disc(p, -1.7, 0.6, 3.3, 0.5), Math.max(ball(p, [0, 0.7, 0], [3.5, 2.5, 3.5]), 0.7 - p[1])), 220],
-    [M.MEAT, (p) => disc(p, -0.6, 0.55, 3.5, 0.4), 90], [M.LEAF, (p) => disc(p, 0.25, 0.3, 3.7, 0.25, 0.3), 180],
-  ];
-  return layers.map(([material, shape, triangles]) => (
-    dressed(sculpt(shape, { min: [-4.8, -3, -4.8], max: [4.8, 4, 4.8], cell: 0.22 }, both(triangles))[level], solid('food', material))));
+/** 1 cm, na régua dos Reds. */
+const REAL = CM / CHARACTER_SCALE;
+/** Cada comida, em volta do ponto em que as mãos a seguram. O material CLOTH recebe a cor dela (FOOD_COLORS). */
+const FOOD_SHAPES = {
+  cheese: (r) => [[M.CLOTH, (p) => [[1, 0.3, 0.6, 0.42], [-0.5, 0.9, 0.4, 0.4], [-0.4, -0.3, 1, 0.5], [0.5, 0.5, 1.05, 0.28], [-1.05, 0.2, -0.3, 0.45]]
+    .reduce((d, [x, y, z, hole]) => carve(d, ball(p, [x * r, y * r, z * r], [hole * r, hole * r, hole * r]), 0.3), box(p, [0, 0, 0], [r, r, r], 0.5)), 420]],
+  // Em pé, com o corte para a frente
+  sausage: (r) => {
+    const slice = (p, wide, half) => { const q = [Math.hypot(p[0], p[1]) - wide + 0.4, Math.abs(p[2]) - half + 0.4]; return Math.hypot(Math.max(q[0], 0), Math.max(q[1], 0)) + Math.min(Math.max(...q), 0) - 0.4; };
+    return [[M.MEAT, (p) => slice(p, r, r * 0.3), 160], [M.CLOTH, (p) => slice(p, r * 0.88, r * 0.34), 140]];
+  },
+  // Tomate-cereja, com o cabinho verde em estrela
+  tomato: (r) => [
+    [M.CLOTH, (p) => ball(p, [0, 0, 0], [r, r * 0.92, r]), 260],
+    [M.LEAF, (p) => {
+      const turn = Math.round(Math.atan2(p[0], p[2]) / (Math.PI * 0.4)) * Math.PI * 0.4;
+      return stick(p, [0, r * 0.94, 0], [Math.sin(turn) * r * 0.62, r * 0.74, Math.cos(turn) * r * 0.62], r * 0.12, r * 0.04);
+    }, 120],
+  ],
+  // Rodela grossa, em pé, de cara para a frente
+  carrot: (r) => [[M.CLOTH, (p) => {
+    const wide = r * (0.97 + 0.03 * Math.cos(Math.atan2(p[0], p[1]) * 7));
+    const q = [Math.hypot(p[0], p[1]) - wide + 0.6, Math.abs(p[2]) - r * 0.32 + 0.6];
+    const slice = Math.hypot(Math.max(q[0], 0), Math.max(q[1], 0)) + Math.min(Math.max(...q), 0) - 0.6;
+    // O miolo, um pouco mais fundo
+    return carve(slice, Math.abs(Math.hypot(p[0], p[1]) - r * 0.46) + Math.abs(Math.abs(p[2]) - r * 0.32) - r * 0.08, 0.2);
+  }, 320]],
+  // Um raminho: para um Red, quase uma árvore
+  broccoli: (r) => [
+    [M.CLOTH, (p) => [[0, 0.5, 0, 0.44], [0.48, 0.26, 0.08, 0.38], [-0.48, 0.28, 0.04, 0.38], [0.05, 0.24, 0.48, 0.36], [0, 0.26, -0.46, 0.36], [0.32, 0.5, 0.28, 0.32], [-0.3, 0.52, 0.26, 0.32]]
+      .reduce((d, [x, y, z, size]) => Math.min(d, ball(p, [x * r, y * r, z * r], [size * r, size * r, size * r])), 1e3)
+      + 0.16 * Math.sin(p[0] * 3.1) * Math.sin(p[1] * 3.3) * Math.sin(p[2] * 3.2), 620],
+    [M.LEAF, (p) => stick(p, [0, r * 0.2, 0], [0, -r * 0.84, 0], r * 0.2, r * 0.24), 80],
+  ],
+};
+function food(name, level) {
+  const r = (FOOD_SIZE[name] * REAL) / 2;
+  const far = r * 1.35;
+  return FOOD_SHAPES[name](r).map(([material, shape, triangles]) => (
+    dressed(sculpt(shape, { min: [-far, -far, -far], max: [far, far, far], cell: 0.22 }, both(triangles))[level], solid('food', material))));
+}
+/** Espátula: um palito de dente, com um pedacinho de lata na ponta. Usa o osso do lápis, e sobe a partir do cabo. */
+function spatula(level) {
+  const bounds = { min: [-3, -3, -1.5], max: [3, SPATULA + 2, 1.5], cell: 0.16 };
+  return [
+    [M.BREAD, (p) => stick(p, [0, -2, 0], [0, SPATULA - 6, 0], 0.5), 60],
+    [M.METAL, (p) => box(p, [0, SPATULA - 3.2, 0], [2.2, 3.2, 0.24], 0.2), 50],
+  ].map(([material, shape, triangles]) => dressed(sculpt(shape, bounds, [triangles, triangles])[level], solid('pencil', material)));
+}
+/** Frigideira de brinquedo, de ferro, com o cabo de madeira subindo até PAN_GRIP. */
+function pan(level) {
+  const r = KITCHEN.pan.radius / CHARACTER_SCALE;
+  const bounds = { min: [-r - 1, -1, -32], max: [r + 1, 13, r + 1], cell: 0.24 };
+  const disc = (p, wide, low, high) => { const q = [Math.hypot(p[0], p[2]) - wide, Math.abs(p[1] - (low + high) / 2) - (high - low) / 2]; return Math.hypot(Math.max(q[0], 0), Math.max(q[1], 0)) + Math.min(Math.max(...q), 0); };
+  const [, up, back] = PAN_GRIP;
+  const start = [0, 3, -r + 0.6];
+  const at = (k) => start.map((v, i) => mix(v, [0, up, back][i], k));
+  return [
+    [M.CLOTH, (p) => blend(carve(disc(p, r - 1.1 + p[1] * 0.28, 0, 4), disc(p, r - 2 + p[1] * 0.28, 0.9, 9), 0.3), stick(p, at(0), at(0.42), 0.75), 0.6), 420],
+    [M.BREAD, (p) => stick(p, at(0.42), at(1.18), 1, 1.25), 110],
+  ].map(([material, shape, triangles]) => dressed(sculpt(shape, bounds, both(triangles))[level], solid('pan', material)));
 }
 
 // ---------- Prancheta ----------
@@ -631,7 +684,9 @@ function residents() {
   push('cap', (level) => [
     dressed(scaled(cap[level]), solid('head', M.CLOTH)), dressed(scaled(tip[level]), solid('head', M.SOLE)),
   ]);
-  push('food', burger);
+  for (const name of FOOD_IDS) push(`food-${name}`, (level) => food(name, level));
+  push('spatula', spatula);
+  push('pan', pan);
   push('board', board);
   return parts;
 }

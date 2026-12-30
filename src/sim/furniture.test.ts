@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AIR, AIR_OUTLET, BATTERY, BUNK, CHARGER, CLOSET, DORMITORY, GEARS, ledsOf, LOOSE_BATTERIES, type Modules, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, SPARE_BOTTLE, spareBottlesOf, spotsOf, SPRINKLERS, STATION, WATER, WATER_POSTS, WHEEL, WHEEL_AXLE, WHEEL_REACH, wheelsOf, workSpotsOf,
+  AIR, AIR_OUTLET, BATTERY, BUNK, CHARGER, CLOSET, DORMITORY, GEARS, ledsOf, LOOSE_BATTERIES, type Modules, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, SPARE_BOTTLE, spareBottlesOf, spotsOf, SPRINKLERS, STATION, WATER, WATER_POSTS, WHEEL, WHEEL_AXLE, WHEEL_REACH, wheelsOf, workSpotsOf, KITCHEN, KITCHEN_POSTS, SHAKER, shakersOf, wallThingsOf
 } from './furniture';
 import { DOOR_HEIGHT, DOOR_HALF, ROOM_INNER } from '../game/rooms';
 import { BACK_WALL, CM, DOOR_DEPTH, FREE_DEPTH, MODULE_WIDTH, RED_HEIGHT_CM, WALL_WIDTH } from './map';
@@ -266,5 +266,97 @@ describe('Sala de tratamento de água', () => {
     expect(pump.depth - pump.halfDepth - WATER_POSTS.filter.depth).toBeGreaterThan(15);
     expect(valve.x - valve.radius - WATER_POSTS.valve.x).toBeGreaterThan(10);
     expect(WATER_POSTS.valve.x - WATER_POSTS.filter.x).toBeGreaterThan(60);
+  });
+});
+
+describe('Cozinha', () => {
+  const { fridge, stove, pan, buffet, dish, exhaust, watch, calendar, shelves } = KITCHEN;
+  const half = MODULE_WIDTH / 2 - WALL_WIDTH;
+  const things = [
+    { name: 'geladeira', x: fridge.x, wide: fridge.halfWidth, depth: fridge.depth, deep: fridge.halfDepth },
+    { name: 'sanduicheira', x: stove.x, wide: stove.halfWidth, depth: (stove.front - stove.handle + stove.back) / 2, deep: (stove.back - stove.front + stove.handle) / 2 },
+    { name: 'buffet', x: buffet.x, wide: buffet.halfWidth, depth: buffet.depth, deep: buffet.halfDepth },
+  ];
+
+  it('tudo cabe na sala menor, fora do caminho das portas', () => {
+    for (const { name, x, wide, depth, deep } of things) {
+      expect(Math.abs(x) + wide, name).toBeLessThan(half);
+      expect(depth + deep, name).toBeLessThan(BACK_WALL);
+      expect(depth - deep, name).toBeGreaterThan(DOOR_DEPTH + DOOR_HALF);
+      expect(depth - deep, name).toBeGreaterThan(FREE_DEPTH.cook! + 15);
+    }
+  });
+
+  it('nenhum objeto encosta em outro, e os altos passam embaixo do cano de água', () => {
+    things.forEach((a, i) => things.slice(i + 1).forEach((b) => {
+      expect(Math.max(Math.abs(a.x - b.x) - a.wide - b.wide, Math.abs(a.depth - b.depth) - a.deep - b.deep), `${a.name} e ${b.name}`).toBeGreaterThan(0);
+    }));
+    // O cano de caneta corre a 166 unidades do chão, junto à parede do fundo
+    expect(Math.max(fridge.height + fridge.handle, stove.lid)).toBeLessThan(160);
+  });
+
+  it('o exaustor fica entre a sanduicheira aberta e o cano de água, sem encostar na geladeira', () => {
+    expect(exhaust.y - exhaust.half).toBeGreaterThan(stove.lid + 2);
+    expect(exhaust.y + exhaust.half).toBeLessThan(166 - WATER.joint - 2);
+    expect(exhaust.x - exhaust.half).toBeGreaterThan(fridge.x + fridge.halfWidth);
+    // O fio da sanduicheira sobe pela parede à direita dela
+    expect(exhaust.x + exhaust.half).toBeLessThan(stove.x + stove.halfWidth);
+  });
+
+  it('cada enfeite da parede fica em cima do buffet, longe do fio, do saleiro e da parede lateral', () => {
+    const wide = { watch: watch.radius * 1.25, calendar: calendar.half, shelves: shelves.half };
+    for (const modules of [1, 2, 3] as const) {
+      const things = wallThingsOf(modules);
+      expect(things).toHaveLength(modules);
+      things.forEach(({ kind, x }, i) => {
+        const from = x - ledsOf(modules)[i]!;
+        expect(Math.abs(from - buffet.x), `sala ${modules}`).toBeLessThan(buffet.halfWidth + 5);
+        expect(from - wide[kind]).toBeGreaterThan(stove.x + stove.halfWidth + 10);
+        expect(from + wide[kind]).toBeLessThan(half);
+        for (const shaker of shakersOf(modules)) expect(Math.abs(x - shaker)).toBeGreaterThan(wide[kind] + SHAKER.radius);
+      });
+    }
+    const pipe = 166 - WATER.joint;
+    expect(watch.y + watch.radius * 1.2).toBeLessThan(pipe);
+    expect(calendar.y + calendar.tall).toBeLessThan(pipe);
+    // A comida mais alta tem 2 cm
+    expect(shelves.high + 2.2 * CM).toBeLessThan(pipe);
+    expect(shelves.high - shelves.thick - shelves.low).toBeGreaterThan(2.2 * CM);
+  });
+
+  it('a sala média tem um calendário e um relógio, e a grande, também as prateleiras', () => {
+    expect(wallThingsOf(1).map(({ kind }) => kind)).toEqual(['watch']);
+    expect(wallThingsOf(2).map(({ kind }) => kind)).toEqual(['calendar', 'watch']);
+    expect(wallThingsOf(3).map(({ kind }) => kind)).toEqual(['calendar', 'watch', 'shelves']);
+  });
+
+  it('por módulo, uma geladeira, uma chapa e um buffet, e saleiros só entre os módulos', () => {
+    for (const modules of [1, 2, 3] as const) {
+      const kinds = workSpotsOf('cook', modules).map(({ kind }) => kind);
+      for (const kind of ['fridge', 'stove', 'buffet']) expect(kinds.filter((one) => one === kind)).toHaveLength(modules);
+      expect(shakersOf(modules)).toHaveLength(modules - 1);
+      for (const x of shakersOf(modules)) for (const led of ledsOf(modules)) for (const thing of things) {
+        expect(Math.abs(x - led - thing.x)).toBeGreaterThan(SHAKER.radius + thing.wide);
+      }
+    }
+    expect(SHAKER.depth + SHAKER.radius).toBeLessThan(BACK_WALL);
+  });
+
+  it('os objetos têm o tamanho real', () => {
+    const inCm = (units: number) => units / CM;
+    expect(inCm(stove.halfWidth * 2)).toBeCloseTo(12.6, 5);
+    expect(inCm(pan.radius * 2)).toBeCloseTo(4, 5);
+    // O cooler é menor que o de verdade (25,5 x 18 x 24 cm), que não caberia na sala
+    expect(inCm(fridge.halfWidth * 2)).toBeCloseTo(8.2, 5);
+  });
+
+  it('o buffet encosta na parede da direita, e quem serve cabe entre ele e a sanduicheira', () => {
+    expect(half - buffet.x - buffet.halfWidth).toBeLessThan(3);
+    const post = KITCHEN_POSTS.buffet;
+    expect(post.x - stove.x - stove.halfWidth).toBeGreaterThan(25);
+    expect(buffet.x - buffet.rail - post.x).toBeGreaterThan(10);
+    // A travessa em que põe a comida cabe no balcão, bem na frente de quem serve
+    expect(Math.abs(dish.x) + dish.radius).toBeLessThan(buffet.halfWidth);
+    expect(buffet.depth + dish.depth).toBe(post.depth);
   });
 });

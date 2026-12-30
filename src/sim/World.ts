@@ -1,4 +1,5 @@
 import { chooseActivity } from './chooseActivity';
+import { FOOD_IDS } from './food';
 import { CLOSET, hasCloset, ladderSide, type Spot, type SpotKind, spotsOf, workSpotsOf } from './furniture';
 import { FLOOR_COST, Layout, type Room } from './layout';
 import { BACK_WALL, DOOR_DEPTH, FLOORS, FREE_DEPTH, WORLD_WIDTH } from './map';
@@ -36,8 +37,17 @@ const CHANGE_SECONDS = { least: 2, extra: 2 };
 
 /** Segundos de cada turno na roda, no filtro ou no registro: longo, porque o caminho até lá também costuma ser. */
 const WORK_SECONDS = { least: 45, extra: 45 };
-/** Chance de quem está sem ter o que fazer ir trabalhar em uma roda ou na água, em vez de uma sala vazia. */
+/** Chance de quem está sem ter o que fazer ir trabalhar em uma roda, na água ou na cozinha, em vez de uma sala vazia. */
 const WORK_CHANCE = 0.25;
+
+/** Segundos para pegar algo na geladeira. É fixo: a porta e a mão seguem este relógio (Kitchen.ts). */
+export const FRIDGE_SECONDS = 3.6;
+/** Quem cozinha gasta uma parte pondo a comida na frigideira e outra tirando: ver PAN_SECONDS, em Kitchen.ts. */
+const COOK_SECONDS = { least: 8, extra: 6 };
+/** Segundos para pôr a comida no buffet. Também é fixo: a pose tem começo e fim. */
+export const SERVE_SECONDS = 2.8;
+/** Por módulo de cozinha: um na geladeira, um na chapa e um no buffet. */
+const KITCHEN_GUESTS = 3;
 
 /** Necessidade que cada atividade recupera. Ficar à toa ou trabalhar não recupera nenhuma. */
 export const NEED_OF: Partial<Record<Activity, keyof Needs>> = {
@@ -56,7 +66,7 @@ const bedsOf = (room: Room): Spot[] => spotsOf(room.modules).filter(({ kind }) =
 
 /** Quantos Reds uma sala recebe por conta própria. O jogador pode mandar mais. */
 const capacityOf = (room: Room): number => (
-  room.activity === 'sleep' ? bedsOf(room).length : workSpotsOf(room.activity, room.modules).length || Infinity
+  room.activity === 'sleep' ? bedsOf(room).length : room.activity === 'cook' ? room.modules * KITCHEN_GUESTS : workSpotsOf(room.activity, room.modules).length || Infinity
 );
 
 const clamp = (value: number) => Math.min(100, Math.max(0, value));
@@ -105,6 +115,8 @@ export class World {
       walked: 0,
       previousWalked: 0,
       spot: null,
+      meal: null,
+      cooked: false,
       changing: null,
       waited: 0,
       dayOutfit: data.look.outfit,
@@ -125,6 +137,7 @@ export class World {
       route: [],
       state: 'moving',
       remaining: 0,
+      elapsed: 0,
     };
     this.residents.push(resident);
     this.startNextActivity(resident);
@@ -236,9 +249,18 @@ export class World {
       }
       resident.state = 'doing';
       if (this.isAsleep(resident)) resident.running = false;
-      resident.remaining = spot && !inBunk
-        ? WORK_SECONDS.least + this.random() * WORK_SECONDS.extra : 4 + this.random() * 5;
+      if (spot === 'fridge') resident.meal = FOOD_IDS[Math.floor(this.random() * FOOD_IDS.length)]!;
+      resident.remaining = this.secondsAt(spot);
+      resident.elapsed = 0;
     }
+  }
+
+  private secondsAt(spot: SpotKind | null): number {
+    if (spot === 'fridge') return FRIDGE_SECONDS;
+    if (spot === 'buffet') return SERVE_SECONDS;
+    if (!spot || spot === 'lower' || spot === 'upper') return this.between(4, 9);
+    const { least, extra } = spot === 'stove' ? COOK_SECONDS : WORK_SECONDS;
+    return least + this.random() * extra;
   }
 
   /**
@@ -246,7 +268,8 @@ export class World {
    * cruza a sala de lado e, chegando ao ponto, entra até a profundidade final.
    */
   private walk(resident: Resident, x: number, finalDepth: number): void {
-    const stride = (resident.running ? RUN_SPEED : WALK_SPEED) * STEP_SECONDS;
+    // Ninguém corre com a comida na mão.
+    const stride = (resident.running && !resident.meal ? RUN_SPEED : WALK_SPEED) * STEP_SECONDS;
     const { x: fromX, depth: fromDepth, floor } = resident;
     const { layout } = this;
 
@@ -277,6 +300,9 @@ export class World {
       if (need) resident.needs[need] = clamp(resident.needs[need] + RECOVERY_PER_SECOND * STEP_SECONDS);
     }
     resident.remaining -= STEP_SECONDS;
+    resident.elapsed += STEP_SECONDS;
+    // Na metade do tempo na chapa, a comida fica pronta
+    if (resident.spot === 'stove' && resident.elapsed >= resident.remaining) resident.cooked = true;
     if (resident.remaining > 0) return;
     const room = this.layout.roomAt(resident.x, resident.floor)!;
     if (resident.changing === 'nightwear') {
@@ -284,6 +310,8 @@ export class World {
       this.goToBed(resident, room);
     } else if (this.isAsleep(resident)) {
       this.wakeUp(resident, room);
+    } else if (resident.activity === 'cook' && !resident.changing && resident.spot !== 'buffet') {
+      this.goToKitchen(resident, room);
     } else {
       if (resident.changing) {
         resident.dayOutfit = pickOutfit(resident.look.gender, resident.dayOutfit, this.random);
@@ -309,12 +337,18 @@ export class World {
   private startNextActivity(resident: Resident, ordered: Room | null = null): void {
     const { sentTo } = resident;
     resident.sentTo = null;
+    resident.meal = null;
+    resident.cooked = false;
     const room = ordered ?? (sentTo && this.layout.roomAt(sentTo.x, sentTo.floor)) ?? this.chooseRoom(resident);
     // Se não há lugar para o que ele queria, faz o que a sala escolhida oferece.
     resident.activity = room.activity === 'glass' ? 'idle' : room.activity;
     // Ninguém se deita com a roupa do dia: antes da cama, o banheiro do mesmo quarto.
     if (hasCloset(room.activity)) {
       this.goToCloset(resident, room, 'nightwear');
+      return;
+    }
+    if (room.activity === 'cook') {
+      this.goToKitchen(resident, room);
       return;
     }
     const work = this.layout.workSpots(room);
@@ -327,6 +361,11 @@ export class World {
       // O jogador o mandou para cá com todos os lugares ocupados: fica por perto, em pé.
       resident.activity = 'idle';
     }
+    this.standIn(resident, room);
+  }
+
+  /** Vai para um ponto qualquer da sala, sem reservar lugar nenhum. */
+  private standIn(resident: Resident, room: Room): void {
     const x = this.randomX(room);
     const [nearest, deepest] = this.layout.depthRange(x, room.floor);
     this.travel(resident, room, x, this.between(
@@ -334,8 +373,25 @@ export class World {
     ));
   }
 
+  /**
+   * O próximo passo de quem cozinha: geladeira, chapa e buffet, nesta ordem. Com o lugar ocupado, espera: de mãos
+   * vazias, por perto; com a comida, onde está, e tenta de novo no próximo passo. Não trava, porque o buffet sempre desocupa.
+   */
+  private goToKitchen(resident: Resident, room: Room): void {
+    const { meal, cooked, x } = resident;
+    const next: SpotKind = !meal ? 'fridge' : cooked ? 'buffet' : 'stove';
+    const spots = this.layout.workSpots(room).filter(({ kind }) => kind === next);
+    // O mais perto: em uma sala grande, ninguém atravessa tudo com a comida na mão à toa
+    const middle = room.left + room.width / 2;
+    spots.sort((a, b) => Math.abs(middle + a.x - x) - Math.abs(middle + b.x - x));
+    const free = spots.find((spot) => this.freeSpot(room, resident, [spot]));
+    if (free) this.travel(resident, room, middle + free.x, free.depth, next);
+    else if (meal) resident.remaining = 0;
+    else this.standIn(resident, room);
+  }
+
   private chooseRoom(resident: Resident): Room {
-    const crowd: Record<Activity, number> = { eat: 0, sleep: 0, party: 0, idle: 0, generate: 0, glass: 0, water: 0 };
+    const crowd: Record<Activity, number> = { eat: 0, sleep: 0, party: 0, idle: 0, generate: 0, glass: 0, water: 0, cook: 0 };
     for (const other of this.residents) {
       if (other !== resident) crowd[other.activity]++;
     }
@@ -424,7 +480,7 @@ export class World {
     // Sem lugar para o que queria, trabalha onde houver vaga ou fica à toa em uma sala vazia, de vidro ou não. Se não houver
     // nada disso, vai a qualquer sala.
     const wanted = withSpace(activity);
-    const jobs = wanted.length ? [] : withSpace('generate', 'water');
+    const jobs = wanted.length ? [] : withSpace('generate', 'water', 'cook');
     const works = jobs.length > 0 && this.random() < WORK_CHANCE;
     const offered = [wanted, works ? jobs : [], withSpace('idle', 'glass'), reachable].find((rooms) => rooms.length)!;
     // Vai a outra sala, se houver: senão, quem acabou de acordar poderia se deitar ali mesmo de novo.

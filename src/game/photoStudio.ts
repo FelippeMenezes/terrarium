@@ -1,12 +1,13 @@
+import type { Food } from '../sim/food';
 import type { Look, Personality } from '../sim/types';
 import {
   CHARACTER_SCALE, type Clip, CLIPS, FRAME_COUNT, FRAME_HEIGHT, frameTime, FRAME_WIDTH, GROUND, isLying, lieLift,
   SHEET_COLUMNS, SIDE_FROM, TILT,
 } from './characters';
 import type { View } from './gl';
-import { figureOf, FIGURES, footSize, solve } from './poses';
+import { figureOf, FIGURES, footSize, solve, WORK_YAW } from './poses';
 import { type Posed, ResidentModels } from './ResidentModels';
-import { BONES, restJoints, toBones } from './skeleton';
+import { BONES, POSE_SIZE, restingPan, restJoints, toBones } from './skeleton';
 
 // O estúdio fotografa um Red já vestido, em todas as poses, com os mesmos modelos do modo 3D. É
 // assim que o modo sem placa de vídeo acompanha qualquer roupa nova: fotos prontas de cada
@@ -45,7 +46,7 @@ const FRAMES = (Object.keys(CLIPS) as Clip[]).flatMap((clip) => (
 ));
 
 /** Gira os ossos para a câmera ver o Red um pouco de cima. */
-function tilt(pose: Float32Array): void {
+export function tilt(pose: Float32Array): void {
   const [cos, sin] = [Math.cos(TILT), Math.sin(TILT)];
   for (let bone = 0; bone < BONES.length; bone++) {
     for (let i = 0; i < 4; i++) {
@@ -77,6 +78,43 @@ export class PhotoStudio {
     canvas.height = Math.round(VIEW.height * OVERSIZE);
     const gl = canvas.getContext('webgl', { antialias: false });
     return gl && new PhotoStudio(gl, canvas);
+  }
+
+  /** Uma comida sozinha, no meio de um quadro igual aos dos Reds. */
+  photographFood(food: Food, cooked: boolean): Promise<HTMLCanvasElement> {
+    const pose = new Float32Array(POSE_SIZE);
+    // Todos os ossos no lugar, virados um pouco para a comida mostrar um lado
+    for (let bone = 0; bone < BONES.length; bone++) {
+      pose.set([Math.cos(0.5), 0, Math.sin(0.5), 0, 0, 1, 0, 0, -Math.sin(0.5), 0, Math.cos(0.5), 0], bone * 12);
+    }
+    tilt(pose);
+    for (let bone = 0; bone < BONES.length; bone++) pose[bone * 12 + 7]! += GROUND - FRAME_HEIGHT / 2;
+    return this.still(() => this.models.drawFood(food, cooked, pose, LIGHT));
+  }
+
+  /** A frigideira na chapa, no quadro de quem estaria cozinhando ali. */
+  photographPan(): Promise<HTMLCanvasElement> {
+    const pose = restingPan(WORK_YAW.cook);
+    tilt(pose);
+    return this.still(() => this.models.drawPan({ x: 0, y: 0, depth: 0, yaw: 0, pose, light: LIGHT }, false));
+  }
+
+  private async still(draw: () => void): Promise<HTMLCanvasElement> {
+    await this.models.load('residents');
+    const { gl, models, canvas } = this;
+    const [width, height] = [canvas.width / SHEET_COLUMNS, canvas.height];
+    gl.viewport(0, 0, width, height);
+    gl.scissor(0, 0, width, height);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    models.begin(VIEW, 'solid');
+    draw();
+    const photo = document.createElement('canvas');
+    photo.width = Math.round(VIEW.width);
+    photo.height = Math.round(VIEW.height);
+    const context = photo.getContext('2d')!;
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(canvas, 0, 0, width, height, 0, 0, photo.width, photo.height);
+    return photo;
   }
 
   /** Uma folha com todos os quadros, em pixels de mapa: 1 unidade do Red = CHARACTER_SCALE. */

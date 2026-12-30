@@ -19,8 +19,9 @@ export const forceCanvas = params.get('renderer') === 'canvas';
  */
 const DEMO_AQUARIUM = 2;
 const random = createRandom(DEMO_AQUARIUM);
-// As salas de água entram no fim, no lugar de três vazias: assim o resto do sorteio continua igual.
-const layout = new Layout(addWorkRooms(addGlassFloor(randomPlan(random)), random, 'water'));
+// As salas de água e as cozinhas entram no fim, no lugar de salas vazias: assim o resto do sorteio continua igual.
+const watered = addWorkRooms(addGlassFloor(randomPlan(random)), random, 'water');
+const layout = new Layout(addWorkRooms(watered, random, 'cook'));
 
 export const world = new World(Date.now(), layout);
 

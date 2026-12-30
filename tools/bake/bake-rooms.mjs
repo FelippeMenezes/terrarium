@@ -7,15 +7,19 @@ import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/closetBrand.ts';
 import * as layout from '../../src/game/rooms.ts';
 import { lightingOf } from '../../src/game/roomLights.ts';
 import {
-  AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, CHARGER, CLOSET, DORMITORY, GEARS, hasCloset, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
-  SPARE_BOTTLE, spareBottlesOf, SPRINKLERS, STATION, WATER, WHEEL, WHEEL_AXLE, WHEEL_REACH,
+  AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, CHARGER, CLOSET, DORMITORY, GEARS, hasCloset, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
+  SHAKER, shakersOf, wallThingsOf, SPARE_BOTTLE, spareBottlesOf, SPRINKLERS, STATION, WATER, WHEEL, WHEEL_AXLE, WHEEL_REACH,
 } from '../../src/sim/furniture.ts';
-import { CM, MODULE_WIDTH } from '../../src/sim/map.ts';
+import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/map.ts';
 import { cutCharts, extractSurface, flatten, normalOf, simplify, unwrap } from './mesh.js';
 import { openBrowser, requireGpu } from './browser.mjs';
 import { paintBoxes } from './paint-boxes.js';
+import { paintBadge } from './paint-badge.js';
+import { paintCalendar } from './paint-calendar.js';
 import { paintCharger } from './paint-charger.js';
+import { paintExhaust } from './paint-exhaust.js';
 import { paintMotherboards } from './paint-motherboard.js';
+import { paintWatch } from './paint-watch.js';
 import { paintWater } from './paint-water.js';
 
 const output = new URL('../../public/rooms/', import.meta.url);
@@ -46,6 +50,27 @@ const stationNumbers = () => {
     bottle.x, bottle.radius, bottle.height, z(bottle.depth),
     inlet.x, inlet.height, inlet.radius, riser.x, riser.bottom,
     SPARE_BOTTLE.x - MODULE_WIDTH / 2, z(SPARE_BOTTLE.depth),
+  ];
+};
+
+/** Lugar de cada pintura na folha, de 0 a 1: canto de baixo e tamanho. */
+const printPlaces = (prints, sheet) => prints.flatMap(({ x, y, width, height }) => [
+  x / sheet.width, 1 - (y + height) / sheet.height, width / sheet.width, height / sheet.height,
+]);
+/** Na ordem dos #define de FRIDGE_AT em diante, em rooms.glsl. */
+const kitchenNumbers = () => {
+  const { fridge, stove, buffet, exhaust, watch, calendar, shelves, badge } = KITCHEN;
+  const z = (depth) => layout.AISLE + layout.FLOOR_LIP - depth;
+  return [
+    fridge.x, fridge.halfWidth, fridge.height, fridge.halfDepth, z(fridge.depth), fridge.handle,
+    stove.x, stove.halfWidth, stove.height, stove.lid, z(stove.front), z(stove.back), stove.handle,
+    buffet.x, buffet.halfWidth, buffet.height, z(buffet.depth), buffet.halfDepth,
+    SHAKER.radius, SHAKER.height, z(SHAKER.depth), -MODULE_WIDTH / 2,
+    exhaust.x, exhaust.y, exhaust.half, exhaust.thick, exhaust.frame,
+    watch.y, watch.radius, watch.thick, watch.dial,
+    calendar.y, calendar.half, calendar.tall, calendar.thick,
+    shelves.low, shelves.high, shelves.half, shelves.deep, shelves.thick,
+    badge.ratio, badge.y, badge.half,
   ];
 };
 
@@ -97,6 +122,7 @@ try {
       gl.uniform1f(at('uHalf'), room.half);
       gl.uniform1fv(at('uAt'), room.furniture);
       gl.uniform1fv(at('uLeds'), room.leds);
+      gl.uniform3f(at('uWall'), ...room.wall);
       gl.uniform1f(at('uOutlet'), room.outlet);
       gl.uniform3fv(at('uLoose'), room.loose);
       gl.uniform4f(at('uSprinklers'), ...room.sprinklers);
@@ -217,6 +243,11 @@ try {
     gl.uniform1fv(at('uStation'), l.station);
     gl.uniform1i(at('uWaterPrints'), 3);
     gl.uniform4fv(at('uPrints'), l.prints);
+    gl.uniform1fv(at('uKitchen'), l.kitchen);
+    gl.uniform1i(at('uExhaust'), 4);
+    gl.uniform1i(at('uWatch'), 5);
+    gl.uniform1i(at('uCalendar'), 6);
+    gl.uniform1i(at('uBadge'), 7);
     window.retries = 0;
 
     /** Guarda uma pintura em uma vaga de textura. A vaga 0 é das fotos. */
@@ -289,9 +320,8 @@ try {
     battery: [BATTERY.radius, BATTERY.length, BATTERY.bottom, 0],
     batteries: BATTERY.at,
     station: stationNumbers(),
-    prints: WATER_PRINTS.flatMap(({ x, y, width, height }) => [
-      x / WATER_SHEET.width, 1 - (y + height) / WATER_SHEET.height, width / WATER_SHEET.width, height / WATER_SHEET.height,
-    ]),
+    prints: printPlaces(WATER_PRINTS, WATER_SHEET),
+    kitchen: kitchenNumbers(),
     motherboards: MOTHERBOARDS.width * MOTHERBOARDS.count,
   }]);
   requireGpu(gpu);
@@ -302,6 +332,14 @@ try {
 
   const waterPrints = await page.evaluate(paintWater, { prints: WATER_PRINTS, sheet: WATER_SHEET });
   await page.evaluate((image) => window.usePainting(3, image), waterPrints);
+  const exhaust = await page.evaluate(paintExhaust, KITCHEN.exhaust);
+  await page.evaluate((image) => window.usePainting(4, image), exhaust);
+  const watch = await page.evaluate(paintWatch, KITCHEN.watch);
+  await page.evaluate((image) => window.usePainting(5, image), watch);
+  const calendar = await page.evaluate(paintCalendar, KITCHEN.calendar);
+  await page.evaluate((image) => window.usePainting(6, image), calendar);
+  const badge = await page.evaluate(paintBadge, KITCHEN.badge);
+  await page.evaluate((image) => window.usePainting(7, image), badge);
 
   await mkdir(output, { recursive: true });
   // Peças avulsas: os números são os de rooms.glsl, a partir de LOOSE.
@@ -358,6 +396,7 @@ function roomOf(activity, modules) {
     half: layout.innerHalf(modules),
     furniture: furnitureOf(activity, modules),
     leds: Array.from({ length: 3 }, (_, i) => ledsOf(modules)[i] ?? AWAY),
+    wall: ['watch', 'calendar', 'shelves'].map((kind) => wallThingsOf(modules).find((thing) => thing.kind === kind)?.x ?? AWAY),
     sprinklers: [sprinklers.at[0], sprinklers.at[1] ?? AWAY, sprinklers.tube, front - sprinklers.depth],
     outlet: AIR_OUTLET[modules],
     // Em pé, o giro não importa: 9 é o aviso
@@ -378,7 +417,7 @@ function furnitureOf(activity, modules) {
       return [...list(bunks, 6), stamps, photo];
     }
     // Só os furos do canudo de ar, na mesma posição da lista dos beliches. O resto fica em volta de cada LED.
-    if (['idle', 'generate', 'water'].includes(activity)) return airHolesOf(modules);
+    if (['idle', 'generate', 'water', 'cook'].includes(activity)) return airHolesOf(modules);
     // Só o vidro
     if (activity === 'glass') return [];
     throw new Error(`Faltam os móveis do ambiente ${activity}`);
@@ -420,6 +459,30 @@ function waterPiece(x, y, depth, modules) {
   if (Math.abs(from - valve.x) < 13 && y > 26 && y < valve.height + 12 && depth < valve.depth + 17) return `valve${module}`;
   if (Math.hypot(from - bottle.x, depth - bottle.depth) < bottle.radius + 1) return `bottle${module}`;
   if (Math.abs(from - filter.x) < filter.leg + 10 && y > 44) return `filter${module}`;
+  return null;
+}
+
+/** O mesmo, na cozinha: a geladeira por dentro, a sanduicheira e o buffet. */
+function kitchenPiece(x, y, depth, modules) {
+  const shaker = shakersOf(modules).findIndex((at) => Math.abs(x - at) < SHAKER.radius + 2);
+  if (shaker >= 0) return `shaker${shaker}`;
+  const leds = ledsOf(modules);
+  const module = leds.reduce((near, led, i) => (Math.abs(x - led) < Math.abs(x - leds[near]) ? i : near), 0);
+  const from = x - leds[module];
+  const { fridge, stove, buffet, exhaust, watch, calendar, shelves, badge } = KITCHEN;
+  const onWall = wallThingsOf(modules).find(({ kind, x: at }) => ({
+    watch: Math.hypot(x - at, y - watch.y) < watch.radius * 1.5 && depth > BACK_WALL - watch.thick - 2,
+    calendar: Math.abs(x - at) < calendar.half + 1 && Math.abs(y - calendar.y) < calendar.tall + 1 && depth > BACK_WALL - calendar.thick - 2,
+    shelves: Math.abs(x - at) < shelves.half + 1 && y > shelves.low - 15 && depth > BACK_WALL - shelves.deep - 2 && (y > shelves.low - 4 || depth > BACK_WALL - 10),
+  })[kind]);
+  if (onWall) return onWall.kind;
+  if (y > exhaust.y - exhaust.half - 1 && Math.abs(from - exhaust.x) < exhaust.half + 1) return `exhaust${module}`;
+  if (Math.abs(from - fridge.x) < fridge.halfWidth + 1) return `fridge${module}`;
+  if (from > buffet.x - buffet.rail - 2) return `${y > buffet.height - 1 ? 'dishes' : 'buffet'}${module}`;
+  // A marca precisa de mais pontos, por causa das letras
+  if (Math.abs(from - stove.x) < badge.half + 1 && Math.abs(y - badge.y) < badge.half / badge.ratio + 1
+    && Math.abs(depth - stove.front + 1) < 1.4) return `badge${module}`;
+  if (Math.abs(from - stove.x) < stove.halfWidth + 1) return `${y > stove.height + 4 && depth > stove.back - 18 ? 'lid' : 'stove'}${module}`;
   return null;
 }
 
@@ -507,12 +570,13 @@ async function buildMesh(page, scene) {
     const sprinkler = at.findIndex((middle) => Math.abs(x - middle) < 8);
     if (sprinkler >= 0 && y > H - 40 && Math.abs(z - (edge - depth)) < 8) piece = `sprinkler${sprinkler}`;
     if (scene.activity === 'water' && y < H - 32) piece = waterPiece(x, y, edge - z, scene.modules) ?? 'furniture';
+    if (scene.activity === 'cook' && y < H - 32) piece = kitchenPiece(x, y, edge - z, scene.modules) ?? 'furniture';
     if (!pieces.has(piece)) pieces.set(piece, []);
     pieces.get(piece).push(t);
   }
   const furniture = [...pieces].flatMap(([piece, triangles]) =>
     cutCharts({ positions: light.positions, triangles })
-      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(charger|battery|sprinkler|valve)/.test(piece) ? 3 : piece.startsWith('pump') ? 1.5 : 2 })));
+      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge)/.test(piece) ? 8 : piece === 'calendar' ? 6 : /^(charger|battery|sprinkler|valve)/.test(piece) ? 3 : piece.startsWith('pump') ? 1.5 : 2 })));
   const mesh = unwrap([...shell, ...furniture], ...layout.atlasSize(scene.activity, scene.modules), layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];
