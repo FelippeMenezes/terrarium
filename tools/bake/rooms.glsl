@@ -8,7 +8,7 @@ precision highp float;
 uniform vec2 uSize;      // tamanho da imagem, em unidades do jogo
 uniform float uScale;    // pixels por unidade
 uniform vec2 uOffset;    // canto do ladrilho, em pixels
-uniform int uPiece;      // ambiente (0 = dormitório, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro e 4 = tratamento de água, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
+uniform int uPiece;      // ambiente (0 = dormitório, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água e 5 = cozinha, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
 uniform float uHalf;     // salas: do meio até o lado de dentro da parede
 uniform float uAt[12];   // onde fica cada móvel: ver furnitureOf, em bake-rooms.mjs
 uniform vec3 uAmbient;   // luz da sala: ver roomLights.ts
@@ -42,6 +42,12 @@ uniform float uMotherboards;    // largura de todas juntas
 uniform float uStation[27]; // tratamento de água: ver os #define de PUMP_AT em diante, e STATION (sim/furniture.ts)
 uniform sampler2D uWaterPrints; // rótulos da sala de água (paint-water.js)
 uniform vec4 uPrints[3];  // lugar de cada um na folha, de 0 a 1: canto de baixo e tamanho
+uniform float uKitchen[43]; // cozinha: ver os #define de FRIDGE_AT em diante, e KITCHEN (sim/furniture.ts)
+uniform sampler2D uExhaust; // a frente do exaustor da cozinha (paint-exhaust.js)
+uniform vec3 uWall;       // enfeites da parede da cozinha: x do relógio, do calendário e das prateleiras
+uniform sampler2D uWatch; // a frente do relógio (paint-watch.js)
+uniform sampler2D uBadge; // a marca da sanduicheira (paint-badge.js)
+uniform sampler2D uCalendar; // e a do calendário (paint-calendar.js)
 uniform vec2 uSleeper;   // profundidade do quadril de quem dorme; e o lado da escada
 uniform float uAisle;    // piso livre na frente dos móveis (0 nas peças avulsas)
 uniform vec2 uEye;       // posição da câmera: lado e altura
@@ -67,7 +73,9 @@ const vec3 DOOR_AT = vec3(64., 34., 98.);
 const float WALL = 1., FLOOR = 2., SLABM = 3., WOOD = 4., CARD = 5., PENCIL = 6., COTTON = 7.,
   CLOTH = 8., PAPER = 12., METAL = 13., BLACK = 14., MATCH = 15.,
   MAT = 27., GRAVEL = 30., STRIPE = 34., DOOR = 35., GLASS = 36., STRAW = 40., WIRE = 41., COPPER = 42., LED = 43., CHARGER = 44., BATTERY = 45., CHARGING = 46., PEN = 47., CAP = 48., GOLD = 49., SPRAY = 50., LOOSE_BATTERY = 51.,
-  PUMP = 52., FILTER = 53., HOSE = 54., STICK = 55., BOTTLE = 57., PVC = 58., BRONZE = 59.;
+  PUMP = 52., FILTER = 53., HOSE = 54., STICK = 55., BOTTLE = 57., PVC = 58., BRONZE = 59.,
+  COOLER = 60., TRAY = 61., GELPACK = 62., ICE = 63., GRIDDLE = 65., SANDWICH = 66., POT = 68., GRANITE = 69., MOSAIC = 70., DISH = 71., LETTUCE = 73., SHAKER = 74.,
+  CHEESE = 75., BROCCOLI = 76., CARROT = 77., EGG = 78., SAUSAGE = 79., TOMATO = 80., POPCORN = 81., EXHAUST = 82., WATCH = 83., CALENDAR = 84., RULER = 85., BADGE = 86.;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float hash3(vec3 p) { return hash(p.xy + p.z * 17.17); }
@@ -557,6 +565,305 @@ void water(inout vec2 m, vec3 p) {
   vec3 hole = s - vec3(0, tip + tall * .5, uWater[8]);
   add(m, uMode == 1 ? button : max(button, -cylz(hole, 1., 1.7, .1)), SPRAY);
 }
+// Geladeira (x, meia largura, altura, meia fundura, z e altura da alça), sanduicheira (x, meia largura, altura da chapa e
+// da tampa, z da frente e de trás e avanço da alça), buffet (x, meia largura, altura, z e meia fundura)
+// e saleiro (raio, altura, z e x a partir do meio do módulo da direita) e exaustor.
+#define FRIDGE_AT vec3(uKitchen[0], 0., uKitchen[4])
+#define FRIDGE_SIZE vec3(uKitchen[1], uKitchen[2], uKitchen[3])
+/** O meio da sanduicheira, no chão. */
+#define STOVE_AT vec3(uKitchen[6], 0., (uKitchen[10] + uKitchen[11]) * .5)
+#define STOVE_SIZE vec3(uKitchen[7], uKitchen[8], (uKitchen[10] - uKitchen[11]) * .5)
+/** Exaustor: o meio dele, na parede; e metade do lado, grossura e moldura. */
+#define EXHAUST_AT vec3(uKitchen[22], uKitchen[23], BACK)
+#define EXHAUST_SIZE vec3(uKitchen[24], uKitchen[25], uKitchen[26])
+/** Relógio: altura do meio, raio, grossura e mostrador. */
+#define WATCH_SIZE vec3(uKitchen[28], uKitchen[29], uKitchen[30])
+/** Marca na frente da sanduicheira: largura dividida pela altura; altura do meio e metade da largura. */
+#define BADGE_RATIO uKitchen[40]
+#define BADGE_FRONT vec2(uKitchen[41], uKitchen[42])
+/** Calendário: altura do meio; e metade da largura, da altura e a grossura. */
+#define CALENDAR_AT vec3(uWall.y, uKitchen[31], BACK)
+#define CALENDAR_SIZE vec3(uKitchen[32], uKitchen[33], uKitchen[34])
+/** Prateleiras: altura das duas; metade da largura, fundura e grossura. */
+#define SHELF_LOW uKitchen[35]
+#define SHELF_HIGH uKitchen[36]
+#define SHELF_SIZE vec3(uKitchen[37], uKitchen[38], uKitchen[39])
+/** Um ponto a partir do meio do relógio, na parede. */
+vec3 fromWatch(vec3 p) { return p - vec3(uWall.x, uKitchen[27], BACK); }
+#define BUFFET_AT vec3(uKitchen[13], 0., uKitchen[16])
+/** Travessas do buffet: 2 colunas de 4, com o centro em (coluna * 48 - 24, fileira * 32 - 48). */
+#define DISH_WIDE 12.9
+vec2 dishCell(vec3 b) { return vec2(step(0., b.x), clamp(floor(b.z / 32. + 2.), 0., 3.)); }
+vec2 dishAt(vec2 cell) { return vec2(cell.x * 48. - 24., cell.y * 32. - 48.); }
+float dishId(vec2 cell) { return cell.x * 4. + cell.y; }
+/** Quanto a travessa fica acima do tampo: a coluna da parede sobe em degraus, para as da frente não esconderem as outras. */
+float dishLift(vec2 cell) { return cell.x * (3. - cell.y) * 9.; }
+/** Rodelas quase deitadas, duas a duas: baixas, porque ficam na frente da travessa em que os Reds servem. */
+vec3 flatAt(vec3 d, float i) {
+  vec3 q = d - vec3(mod(i, 2.) * 15.6 - 7.8, 7.4, 6.4 - floor(i / 2.) * 11.);
+  q.yz = rot(-1.05) * q.yz;
+  return q;
+}
+/** Rodelas em fila, inclinadas como telhas, de cara para o vidro. `d`: a partir do meio da travessa; o eixo é z. */
+vec3 sliceAt(vec3 d, float i) {
+  vec3 q = d - vec3(mod(i, 2.) * 2.4 - 1.2, 10., 9. - i * 5.5);
+  q.yz = rot(-.6) * q.yz;
+  return q;
+}
+/** Os três tomates da travessa. */
+vec3 tomatoAt(vec3 d, float i) { float a = i * 2.0944 + .52; return d - vec3(cos(a) * 8.4, 9., sin(a) * 8.4); }
+/** Prateleira da geladeira. */
+const float SHELF = 62.;
+/** Panelinha na chapa: a partir do meio da sanduicheira. */
+const vec3 POT_AT = vec3(-30., 0., 22.);
+const float POT_TALL = 19.;
+/** Alça em arco, no plano xy: começa em x = `wide` e avança `out_`. É simétrica. */
+float arch(vec3 p, float wide, float out_, float r) {
+  p.x = abs(p.x);
+  vec3 a = vec3(wide, -4., 0), b = vec3(wide - 2., out_ * .55, 0), c = vec3(wide - 12., out_ - r, 0);
+  return min(min(cap(p, a, b, r), cap(p, b, c, r)), cap(p, c, vec3(0, out_ - r + 1., 0), r));
+}
+/** Raminho de brócolis em pé, de uns 14 de altura. */
+float broccoli(vec3 q) {
+  float d = ell(q - vec3(0, 10.4, 0), vec3(4.6, 4., 4.6));
+  for (int i = 0; i < 5; i++) { float a = float(i) * 1.2566; d = min(d, length(q - vec3(cos(a) * 4., 8.8, sin(a) * 4.)) - 3.1); }
+  d += .3 * sin(q.x * 2.3) * sin(q.y * 2.4) * sin(q.z * 2.2);
+  return min(d, cap(q, vec3(0, 1.4, 0), vec3(0, 7., 0), 1.7));
+}
+float popcorn(vec3 q) {
+  float d = length(q - vec3(0, 5., 0)) - 5.;
+  d = smin(d, length(q - vec3(4.4, 4., 1.5)) - 4., 1.);
+  d = smin(d, length(q - vec3(-4., 4.4, 1.)) - 4.2, 1.);
+  return smin(d, length(q - vec3(.6, 8.4, 2.)) - 3.6, 1.);
+}
+/**
+ * Cozinha: uma estação por módulo. O mini cooler, a sanduicheira aberta e o balcão de buffet.
+ * A porta do cooler e a frigideira são do jogo (Kitchen.ts).
+ */
+void kitchen(inout vec2 m, vec3 p) {
+  vec3 whole = p;
+  p.x = inModule(p.x);
+  // Longe de tudo, basta uma distância aproximada
+  float bound = max(p.z - (uKitchen[16] + uKitchen[17] + 3.), p.y - 159.);
+  if (bound > 12.) { add(m, bound, COOLER); return; }
+
+  // A geladeira: um mini cooler de cantos redondos, aberto para a frente
+  vec3 size = FRIDGE_SIZE, k = p - FRIDGE_AT;
+  float around = box(k - vec3(0, 74., 0), vec3(size.x, 76., size.z) + 2., 0.);
+  if (around > 10.) add(m, around, COOLER);
+  else {
+    float hollow = box(k - vec3(0, size.y * .5 + 1., 8.), vec3(size.x - 9., size.y * .5 - 10., size.z), 6.);
+    add(m, max(box(k - vec3(0, size.y * .5 + 1.5, -1.), vec3(size.x, size.y * .5 - 1.5, size.z - 1.), 11.), -hollow), COOLER);
+    // Os pezinhos e a alça
+    add(m, cyl(vec3(abs(k.x) - size.x + 13., k.y - 2., abs(k.z) - size.z + 12.), 3., 4.5, .8), COOLER);
+    vec3 h = k - vec3(0, size.y, 2.);
+    add(m, arch(vec3(h.xy, h.z * .55), 19., uKitchen[5], 3.2), COOLER);
+    // A grade preta do meio
+    add(m, box(k - vec3(0, SHELF, 0.), vec3(size.x - 8.5, 1.2, size.z - 7.), .6), TRAY);
+    // Embaixo: o gelox azul, encostado no fundo, e cubos de gelo de 2 cm
+    float ground = 11.;
+    add(m, box(k - vec3(-4., ground + 18., -21.), vec3(18., 18., 5.), 4.), GELPACK);
+    vec3 i = k - vec3(-15., ground + 8.6, 6.);
+    add(m, box(vec3(rot(.12) * i.xz, i.y).xzy, vec3(8.6), 2.), ICE);
+    i = k - vec3(-12., ground + 25.8, 5.);
+    add(m, box(vec3(rot(.6) * i.xz, i.y).xzy, vec3(8.6), 2.), ICE);
+    // Ao lado do gelo, dois tomates-cereja
+    add(m, ell(k - vec3(6.4, ground + 8., 11.), vec3(8., 8., 8.)), TOMATO);
+    add(m, ell(k - vec3(17., ground + 8., -2.), vec3(8., 8., 8.)), TOMATO);
+    // Em cima: cubinhos de queijo, rodelas de salsicha e de cenoura e brócolis
+    float shelf = SHELF + 1.2;
+    add(m, box(k - vec3(-19., shelf + 5.6, 8.), vec3(5.6), 1.), CHEESE);
+    add(m, box(k - vec3(-18.6, shelf + 5.6, -6.), vec3(5.6), 1.), CHEESE);
+    i = k - vec3(-18.8, shelf + 16.8, 2.);
+    add(m, box(vec3(rot(.4) * i.xz, i.y).xzy, vec3(5.6), 1.), CHEESE);
+    for (int b = 0; b < 3; b++) add(m, cyl(k - vec3(-3. + float(b) * .6, shelf + 2.6 + float(b) * 5.1, 9.), 2.5, 8., .8), SAUSAGE);
+    for (int b = 0; b < 4; b++) add(m, cyl(k - vec3(-2. - float(b) * .5, shelf + 2.6 + float(b) * 5.1, -9.), 2.5, 8., .8), CARROT);
+    add(m, broccoli(k - vec3(15.4, shelf, 9.)), BROCCOLI);
+    add(m, broccoli(k - vec3(18., shelf, -5.)), BROCCOLI);
+  }
+
+  // O relógio de pulso, sem a pulseira: a caixa com o aro alto, as quatro garras, a coroa e os dois botões
+  vec3 w = fromWatch(whole), clock = WATCH_SIZE;
+  float away = length(w) - clock.x * 1.5;
+  if (away > 8.) add(m, away, WATCH);
+  else {
+    add(m, max(cylz(w, clock.y, clock.x, 1.2), -cylz(w - vec3(0, 0, clock.y), 1.6, clock.x * clock.z, 0.)), WATCH);
+    add(m, box(vec3(abs(w.x) - clock.x * .5, abs(w.y) - clock.x * .92, w.z - 3.), vec3(2.4, clock.x * .27, 3.), 1.2), WATCH);
+    add(m, cyl((w - vec3(clock.x + 1.6, 0, clock.y * .5)).yxz, 2.4, 3., .7), WATCH);
+    vec3 side = vec3(w.x, abs(w.y), w.z - clock.y * .5);
+    side.xy = rot(.5) * side.xy;
+    if (side.x < 0.) side.x = 0.;
+    add(m, cyl((side - vec3(clock.x + 1.2, 0, 0)).yxz, 2.4, 2.1, .6), WATCH);
+  }
+
+  // O calendário, em outra estação
+  vec3 page = CALENDAR_SIZE;
+  add(m, box(whole - CALENDAR_AT - vec3(0, 0, page.z * .5), vec3(page.xy, page.z * .5 + .4), .5), CALENDAR);
+
+  // As prateleiras, com comidas cruas
+  vec3 r = whole - vec3(uWall.z, SHELF_LOW, BACK), ruler = SHELF_SIZE;
+  float gap = SHELF_HIGH - SHELF_LOW;
+  away = box(r - vec3(0, gap * .5, ruler.y * .5), vec3(ruler.x, gap * .5 + 22., ruler.y * .5) + 2., 0.);
+  if (away > 8.) add(m, away, RULER);
+  else {
+    for (int i = 0; i < 2; i++) {
+      vec3 s = r - vec3(0, float(i) * gap, 0);
+      add(m, box(s - vec3(0, -ruler.z * .5, ruler.y * .5), vec3(ruler.x, ruler.z * .5, ruler.y * .5), .4), RULER);
+      // Palitos de fósforo como mão-francesa
+      s.x = abs(s.x);
+      add(m, cap(s, vec3(ruler.x - 7., -14., 1.), vec3(ruler.x - 7., -ruler.z - .6, ruler.y * .7), 1.2), RULER);
+    }
+    add(m, ell(r - vec3(-29., 7.6, 13.), vec3(8., 7.6, 8.)), TOMATO);
+    add(m, ell(r - vec3(-11.6, 7.6, 11.), vec3(8., 7.6, 8.)), TOMATO);
+    for (int i = 0; i < 3; i++) add(m, cyl(r - vec3(8. + float(i) * .7, 2.6 + float(i) * 5.1, 12.), 2.5, 8.4, .8), CARROT);
+    add(m, broccoli((r - vec3(28., 0, 12.)) / 1.2) * 1.2, BROCCOLI);
+    vec3 u = r - vec3(0, gap, 0);
+    add(m, box(u - vec3(-31., 5.6, 12.), vec3(5.6), 1.), CHEESE);
+    add(m, box(u - vec3(-18.6, 5.6, 13.), vec3(5.6), 1.), CHEESE);
+    vec3 top = u - vec3(-25., 16.8, 12.);
+    top.xz = rot(.4) * top.xz;
+    add(m, box(top, vec3(5.6), 1.), CHEESE);
+    for (int i = 0; i < 3; i++) add(m, cyl(u - vec3(3. - float(i) * .6, 2.6 + float(i) * 5.1, 12.), 2.5, 8., .8), SAUSAGE);
+    add(m, ell(u - vec3(26., 7.6, 12.), vec3(8., 7.6, 8.)), TOMATO);
+  }
+
+  // O exaustor: uma caixa de aço, com as venezianas recuadas dentro da moldura
+  vec3 fan = p - EXHAUST_AT, steel = EXHAUST_SIZE;
+  float opening = steel.x * (1. - 2. * steel.z);
+  add(m, max(box(fan, vec3(steel.x, steel.x, steel.y), .6), -box(fan - vec3(0, 0, steel.y), vec3(opening, opening, 2.), 0.)), EXHAUST);
+
+  // A sanduicheira aberta: a base, com a chapa e a alça para a frente, e a tampa em pé, com a chapa e a alça dela
+  vec3 g = p - STOVE_AT, plate = STOVE_SIZE;
+  float reach = uKitchen[12];
+  around = box(g - vec3(0, 60., reach * .5), vec3(plate.x, 64., plate.z + reach * .5) + 2., 0.);
+  if (around > 10.) add(m, around, SANDWICH);
+  else {
+    const float RIM = 5.;
+    float lid = uKitchen[9] - 16.;
+    float bed = box(g - vec3(0, plate.y + 6., 7.), vec3(plate.x - RIM, 7.2, plate.z - 7. - RIM), 3.);
+    add(m, max(box(g - vec3(0, plate.y * .5 + 2.5, 0), vec3(plate.x, plate.y * .5 - .5, plate.z), 8.), -bed), SANDWICH);
+    add(m, box(vec3(abs(g.x), g.y, abs(g.z)) - vec3(plate.x - 13., 2.4, plate.z - 13.), vec3(5., 2.4, 5.), 1.), SANDWICH);
+    // A plaquinha da marca, na frente, embaixo da alça
+    add(m, box(g - vec3(0, BADGE_FRONT.x, plate.z), vec3(BADGE_FRONT.y, BADGE_FRONT.y / BADGE_RATIO, 1.5), .4), BADGE);
+    // Ranhuras de verdade, como as da chapa de grelhar, no sentido da largura
+    float groove = .8 * cos(g.z * .95);
+    add(m, box(g - vec3(0, plate.y - 4., 7.), vec3(plate.x - RIM - .4, 3.4 + groove * .5, plate.z - 7.4 - RIM), 1.) * .85, GRIDDLE);
+    add(m, arch(vec3(g.x, g.z - plate.z, (g.y - plate.y * .62) * .8), 36., reach, 3.6), SANDWICH);
+    // A tampa, atrás
+    vec3 l = g - vec3(0, plate.y + (lid - plate.y) * .5 + 1., 8. - plate.z);
+    vec3 half_ = vec3(plate.x, (lid - plate.y) * .5, 8.);
+    float well = box(l - vec3(0, 0, 10.), vec3(half_.x - RIM, half_.y - RIM, 5.5), 3.);
+    add(m, max(box(l, half_, 6.5), -well), SANDWICH);
+    groove = .8 * cos(l.y * .95);
+    add(m, box(l - vec3(0, 0, 3.4), vec3(half_.x - RIM - .4, half_.y - RIM - .4, 2.2 + groove * .5), 1.) * .85, GRIDDLE);
+    add(m, arch(vec3(l.x, l.y - half_.y, l.z * .8), 36., 16., 3.6), SANDWICH);
+    // As dobradiças
+    add(m, cyl(vec3(g.y - plate.y - 1., abs(g.x) - 34., g.z + plate.z - 17.), 5., 3.4, .6), SANDWICH);
+
+    // Na chapa: uma panelinha de pipoca, um ovo de codorna frito e rodelas de salsicha. O lugar da frigideira, que é do
+    // jogo, fica livre na frente, à direita
+    vec3 f = g - vec3(0, plate.y, 0), c = f - POT_AT;
+    float wide = length(c.xz);
+    add(m, max(max(wide - 15.5, abs(c.y - POT_TALL * .5) - POT_TALL * .5), -max(wide - 14.3, 1.2 - c.y)) * .9, POT);
+    add(m, torus(c - vec3(0, POT_TALL, 0), 15., 1.1), POT);
+    add(m, box(vec3(abs(c.x) - 18.6, c.y - 13., c.z), vec3(3.4, 1.2, 4.2), 1.), POT);
+    for (int i = 0; i < 6; i++) {
+      float a = float(i) * 1.2566;
+      vec3 at = i == 5 ? vec3(0, POT_TALL - 3., 0) : vec3(cos(a) * 8.2, POT_TALL - 6.5, sin(a) * 8.2);
+      vec3 q = c - at;
+      q.xz = rot(a * 2.) * q.xz;
+      add(m, popcorn(q), POPCORN);
+    }
+    vec3 o = f - vec3(-29., 0, -15.);
+    float edge = 17. + 1.8 * sin(atan(o.z, o.x) * 3. + 1.) + 1.2 * sin(atan(o.z, o.x) * 7.);
+    add(m, max(length(o.xz) - edge, abs(o.y - .7) - 1.) * .8, EGG);
+    add(m, max(ell(o - vec3(2., 1.2, 1.), vec3(7.4, 5.2, 7.4)), -o.y), EGG);
+    add(m, cyl(f - vec3(8., 2.4, -14.), 2.4, 8.2, .7), SAUSAGE);
+    add(m, cyl(f - vec3(28., 2.4, -10.), 2.4, 8.2, .7), SAUSAGE);
+    vec3 r = f - vec3(20., 6., -17.);
+    r.xy = rot(-.5) * r.xy;
+    add(m, cyl(r, 2.4, 8.2, .7), SAUSAGE);
+  }
+  // O fio dela sobe pela parede até os do teto
+  vec3 cord = vec3(uKitchen[6] + uKitchen[7] + 7., 24., BACK + 3.);
+  add(m, cap(p, vec3(cord.x - 10., 18., uKitchen[11] + 10.), cord, uPower[0]), WIRE);
+  add(m, cap(p, cord, vec3(cord.x, H - 5., cord.z), uPower[0]), WIRE);
+
+  // O buffet: um balcão de pastilhas brancas, com o tampo de granito e dois canos de metal na frente
+  vec3 b = p - BUFFET_AT;
+  vec2 counter = vec2(uKitchen[14], uKitchen[17]);
+  float high = uKitchen[15];
+  around = box(b - vec3(-6., 42., 0), vec3(counter.x + 6., 44., counter.y) + 2., 0.);
+  // De longe basta a caixa em volta, mas ela precisa contar: sem isso, o raio pula o balcão
+  if (around > 10.) add(m, around, MOSAIC);
+  else {
+    add(m, box(b - vec3(2.5, high * .5 - 2., 0), vec3(counter.x - 2.5, high * .5 - 2., counter.y - 3.), .6), MOSAIC);
+    add(m, box(b - vec3(0, high - 2.6, 0), vec3(counter.x, 2.6, counter.y), .9), GRANITE);
+    vec3 r = vec3(b.xy, abs(b.z));
+    add(m, cylz(r - vec3(-counter.x - 4.4, high - 8., 0), counter.y - 1., 2.5, .5), METAL);
+    add(m, cylz(r - vec3(-counter.x - 8.4, high - 15., 0), counter.y - 1., 2.5, .5), METAL);
+    add(m, cap(r, vec3(-counter.x + 6., high - 17., 38.), vec3(-counter.x - 8.4, high - 17., 38.), 1.3), METAL);
+    // Um prato branco em cada lugar, e o que há em cada um: ver dishId
+    vec2 cell = dishCell(b), at = dishAt(cell);
+    float id = dishId(cell);
+    vec3 d = b - vec3(at.x, high + dishLift(cell), at.y);
+    for (int i = 0; i < 3; i++) {
+      float up = float(3 - i) * 4.5;
+      add(m, box(b - vec3(24., high + up - 1., float(i) * 32. - 48.), vec3(15.6, up + 1., 15.95), .7), GRANITE);
+    }
+    float wide = length(d.xz), turn = atan(d.z, d.x);
+    if (id < .5) {
+      // No canto, junto à parede: a pilha de pratos limpos
+      float pile = 24.;
+      add(m, max(wide - DISH_WIDE + 1.2 - .7 * cos(d.y * 3.14), abs(d.y - pile * .5) - pile * .5) * .8, DISH);
+    } else {
+      add(m, max(max(wide - 9.4 - d.y * 1.1, abs(d.y - 1.7) - 1.7), 0. - (wide * .02 + d.y + .2)) * .7, DISH);
+      // A beirada de alface crespa
+      float curl = wide - 10.6 - .7 * sin(turn * 9.);
+      add(m, (length(vec2(curl, d.y - 3.6 - 1.1 * sin(turn * 13. + 1.))) - 1.5) * .6, LETTUCE);
+      if (id == 2.) {
+        // A travessa em que os Reds põem a comida: só a cama de alface
+        add(m, (ell(d - vec3(0, 2., 0), vec3(9.6, 3.2, 9.6)) + .5 * sin(d.x * 1.4) * sin(d.z * 1.5)) * .7, LETTUCE);
+      } else if (id == 3.) {
+        // As mesmas comidas da geladeira, no mesmo tamanho (FOOD_SIZE, em sim/food.ts), já prontas
+        for (int i = 0; i < 4; i++) add(m, cylz(flatAt(d, float(i)), 2.6, 8.1, .8), SAUSAGE);
+      } else if (id == 1. || id == 4.) {
+        for (int i = 0; i < 3; i++) {
+          float a = float(i) * 2.0944 + 1.57;
+          add(m, broccoli((d - vec3(cos(a) * 6.8, 3., sin(a) * 6.8)) / 1.2) * 1.2, BROCCOLI);
+        }
+      } else if (id == 5.) {
+        for (int i = 0; i < 4; i++) {
+          float a = float(i) * 2.0944 + .52;
+          vec3 q = d - (i == 3 ? vec3(0, 19.4, 0) : vec3(cos(a) * 8., 8., sin(a) * 8.));
+          q.xz = rot(a * 1.7) * q.xz;
+          add(m, box(q, vec3(5.6), 1.), CHEESE);
+        }
+      } else if (id == 7.) {
+        for (int i = 0; i < 3; i++) add(m, ell(tomatoAt(d, float(i)), vec3(7.4, 6.9, 7.4)), TOMATO);
+      } else {
+        for (int i = 0; i < 4; i++) add(m, cylz(sliceAt(d, float(i)), 2.6, 8.6, .8), CARROT);
+      }
+      // Pinças: grampos de cabelo, deitados no granito entre as duas colunas
+      if (cell.x > .5) {
+        vec3 a = vec3(-21.6, .9 - dishLift(cell), -10.), e = vec3(-20., .9 - dishLift(cell), 10.);
+        add(m, min(cap(d, a, e, .75), cap(d, a, e - vec3(3.6, 0, 0), .75)), METAL);
+      }
+    }
+  }
+
+  // Saleiro e pimenteiro, entre dois módulos
+  for (int i = 1; i < 3; i++) {
+    vec3 v = whole - vec3(uLeds[i] + uKitchen[21], 0, uKitchen[20]);
+    float r = uKitchen[18], tall = uKitchen[19];
+    float glassy = r - 2.8 * smoothstep(0., tall * .8, v.y);
+    // Vidro em oito faces
+    float a = mod(atan(v.x, v.z) + .3927, .7854) - .3927;
+    add(m, max(length(v.xz) * cos(a) - glassy, max(-v.y, v.y - tall * .8)) * .9, SHAKER);
+    add(m, max(cyl(v - vec3(0, tall * .8 + 3., 0), 4., r - 2.6, 1.), -1e3), METAL);
+    add(m, max(ell(v - vec3(0, tall * .8 + 7., 0), vec3(r - 2.8, tall * .2 - 7., r - 2.8)), tall * .8 + 6. - v.y), METAL);
+  }
+}
 void airAndPower(inout vec2 m, vec3 p) {
   add(m, straws(p).x, STRAW);
   water(m, p);
@@ -607,7 +914,8 @@ vec2 map(vec3 p) {
   }
   if (uMode != 1) shell(m, p);
   if (room == 0) dormitory(m, p);
-  if (room == 1 || room == 2 || room == 4) airAndPower(m, p);
+  if (room == 1 || room == 2 || room == 4 || room == 5) airAndPower(m, p);
+  if (room == 5) kitchen(m, p);
   if (room == 4) waterworks(m, p);
   if (room == 2) generator(m, p);
   return m;
@@ -944,8 +1252,50 @@ vec3 blueTiles(vec2 u, out float gloss) {
   gloss *= 1. - line_;
   return mix(c, grout, line_);
 }
+/**
+ * Parede da cozinha: azulejos de metrô de gente grande, de 24 x 6,5 cm, brancos e brilhantes, um em cima do outro, com
+ * rejunte escuro. Deitado, um deles é mais comprido que dois Reds. O primeiro começa no chão, e o de cima sai cortado.
+ */
+vec3 metro(vec2 u) {
+  vec2 size = vec2(24., 6.5) * uCm, at = u / size + vec2(.5, 0.), cell = floor(at);
+  vec2 f = (fract(at) - .5) * size, away = size * .5 - abs(f);
+  float edge = min(away.x, away.y);
+  // Cada peça sai do forno em um tom um pouco diferente, e o esmalte ondula
+  vec3 c = vec3(.6, .6, .585) * (.93 + .1 * hash(cell + 3.)) * (.95 + .1 * fbm(u * vec2(.012, .04) + cell * 7.));
+  // A beirada arredondada: a de cima pega a luz, e a de baixo fica na sombra
+  float rim = smoothstep(5.5, 1.6, edge);
+  c *= 1. + rim * (away.y < away.x ? (f.y > 0. ? .22 : -.24) : -.06);
+  vec3 grout = vec3(.1, .1, .105) * (.8 + .4 * noise(u * .4));
+  return mix(grout, c, smoothstep(.9, 1.7, edge));
+}
+/**
+ * Piso da cozinha: caquinhos, os cacos de cerâmica vermelha, creme e preta dos quintais antigos. É só pintado na tábua,
+ * sem espessura, como o azulejo da sala de água, e gasto no mesmo caminho.
+ */
+vec3 shards(vec2 u, out float gloss) {
+  float size = 4.6 * uCm;
+  vec2 cell = floor(u / size);
+  // Os dois cacos mais próximos: a linha entre eles é o rejunte
+  float near = 1e3, next = 1e3;
+  vec2 own = vec2(0);
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 k = cell + vec2(x, y);
+    float d = length(u / size - k - .5 - (vec2(hash(k + 31.), hash(k + 57.)) - .5) * .85);
+    if (d < near) { next = near; near = d; own = k; } else next = min(next, d);
+  }
+  float edge = (next - near) * size * .5, seed = hash(own + 12.);
+  vec3 c = seed < .64 ? vec3(.36, .06, .035) : seed < .86 ? vec3(.6, .43, .22) : vec3(.045, .04, .042);
+  c *= .84 + .3 * hash(own + 3.) + .14 * (fbm(u * .06) - .5);
+  float off = abs(u.y - 44.) + (fbm(u * vec2(.018, .05) + 14.) - .5) * 34.;
+  float path = smoothstep(40., 16., off);
+  float scuff = noise(u * vec2(.035, .5) + 110.) * .6 + noise(u * vec2(.09, .9) + 130.) * .4;
+  c = mix(c, mix(c, vec3(.24, .18, .15), .5) * (.65 + .7 * scuff), path * .7);
+  float grout = smoothstep(1.7, .9, edge);
+  gloss = mix(.45, .12, path) * (1. - grout);
+  return mix(c, mix(vec3(.33, .3, .27), vec3(.17, .15, .13), path) * (.85 + .3 * noise(u * .4)), grout);
+}
 /** O que cobre a parede do fundo de cada ambiente. */
-vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : cardboard(u); }
+vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : cardboard(u); }
 /** Pedrinhas soltas, uma por casa. `size`: tamanho delas; `tone`: cor média. */
 vec3 pebbles(vec2 u, float size, vec3 tone) {
   vec2 cell = floor(u / size);
@@ -1059,6 +1409,11 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
       gloss = .75;
       return tiles(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y));
     }
+    if (room == 5) {
+      gloss = .75;
+      // Nas laterais, o primeiro começa inteiro na quina
+      return metro(abs(n.z) > .5 ? u : vec2(p.z - BACK + 12. * uCm, p.y));
+    }
     return cardboard(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
   }
   if (id == FLOOR) {
@@ -1072,6 +1427,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     gloss = .22; mirror = .05;
     vec3 c = board(p.xz);
     if (room == 4) { c = blueTiles(p.xz, gloss); mirror = 0.; }
+    if (room == 5) { c = shards(p.xz, gloss); mirror = 0.; }
     if (room == 2) {
       c = rubber(p.xz, gloss);
       mirror = 0.;
@@ -1236,6 +1592,162 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     // O plástico escurece perto da beirada, e só ela clareia
     c *= 1. - vec3(.4, .3, .2) * smoothstep(.55, .88, abs(v)) * smoothstep(1., .92, abs(v));
     return throughPlastic(c, v);
+  }
+  if (id == BADGE) {
+    gloss = .4;
+    vec3 g = vec3(inModule(p.x), p.yz) - STOVE_AT;
+    vec2 u = vec2(g.x, g.y - BADGE_FRONT.x) / BADGE_FRONT.y * vec2(.5, .5 * BADGE_RATIO) + .5;
+    return n.z > .6 ? pow(texture(uBadge, clamp(u, .003, .997)).rgb, vec3(2.2)) : vec3(.011, .011, .012);
+  }
+  if (id == CALENDAR) {
+    gloss = .3;
+    vec2 u = (p.xy - CALENDAR_AT.xy) / (2. * CALENDAR_SIZE.xy) + .5;
+    return n.z > .5 ? pow(texture(uCalendar, clamp(u, .003, .997)).rgb, vec3(2.2)) : vec3(.6, .58, .52);
+  }
+  if (id == RULER) {
+    gloss = .3;
+    vec3 k = p - vec3(uWall.z, SHELF_LOW, BACK);
+    vec3 c = vec3(.72, .5, .22) * (.85 + .22 * noise(p.xy * vec2(.06, 1.4) + p.z * .9));
+    // Os riscos de centímetro e de meio centímetro, a partir da beirada da frente
+    float half_ = abs(fract(k.x / uCm * 2.) - .5), whole = abs(fract(k.x / uCm) - .5);
+    float reach = SHELF_SIZE.y - k.z;
+    bool mark = (half_ > .42 && reach < 4.) || (whole > .46 && reach < 8.);
+    return n.y > .7 && mark ? vec3(.07, .05, .04) : c;
+  }
+  if (id == WATCH) {
+    gloss = .85; mirror = .12;
+    vec3 k = fromWatch(p);
+    // Fora do aro e nos lados, o dourado liso
+    return n.z > .6 && length(k.xy) < WATCH_SIZE.x ? pow(texture(uWatch, k.xy / (2. * WATCH_SIZE.x) + .5).rgb, vec3(2.2)) : vec3(.74, .46, .14);
+  }
+  if (id == EXHAUST) {
+    gloss = .7; mirror = .12;
+    vec2 u = (vec2(inModule(p.x), p.y) - EXHAUST_AT.xy) / (2. * EXHAUST_SIZE.x) + .5;
+    // Pintado só no que olha para a frente; os lados são de aço liso
+    vec3 c = n.z > .5 ? pow(texture(uExhaust, clamp(u, .003, .997)).rgb, vec3(2.2)) : vec3(.24, .26, .27);
+    return c * (.9 + .18 * noise(p.xy * .35));
+  }
+  if (id >= COOLER && id <= POPCORN) {
+    vec3 q = vec3(inModule(p.x), p.yz);
+    if (id == COOLER) {
+      gloss = .55;
+      vec3 k = q - FRIDGE_AT;
+      // Por dentro, o forro azulado
+      bool inside = abs(k.x) < uKitchen[1] - 6. && k.y > 8. && k.y < uKitchen[2] - 6. && k.z < uKitchen[3] - 1.5;
+      if (inside) { gloss = .3; return vec3(.34, .53, .66) * (.92 + .1 * noise(k.xy * .1)); }
+      vec3 c = vec3(.74, .75, .76);
+      // A emenda da casca, e as grades de ar do lado
+      if (abs(k.z - uKitchen[3] + 14.) < .6 && abs(n.z) < .5) c *= .55;
+      if (abs(n.x) > .7 && k.y < 62. && k.y > 14. && k.z < 8.) c *= mix(.45, 1., smoothstep(-.1, .5, cos(k.y * 1.5)));
+      return c;
+    }
+    if (id == TRAY) { gloss = .4; return vec3(.03, .032, .036); }
+    if (id == GELPACK) { gloss = .6; return vec3(.02, .16, .55) * (.8 + .5 * noise(q.xy * .12)); }
+    if (id == ICE) { gloss = .95; return mix(vec3(.5, .68, .78), vec3(.85, .93, .96), smoothstep(.35, .7, fbm(q.xy * .16 + q.z * .1))); }
+    if (id == GRIDDLE) {
+      gloss = .4; mirror = .01;
+      // Antiaderente escuro, com as ranhuras gastas e a gordura tostada
+      vec3 c = vec3(.045, .045, .049) * (.85 + .3 * noise(q.xz * vec2(.05, .8)));
+      float ridge = cos((n.y > .5 ? q.z - STOVE_AT.z : q.y - (STOVE_SIZE.y + uKitchen[9] - 16. + 2.) * .5) * .95);
+      c *= mix(.55, 1.5, smoothstep(-.4, .9, ridge));
+      return mix(c, vec3(.2, .1, .04), .35 * smoothstep(.5, .75, fbm(q.xz * .07 + q.y * .05 + 8.)));
+    }
+    if (id == SANDWICH) {
+      gloss = .4; mirror = .008;
+      // As duas luzinhas da frente: vermelha, ligada; verde, já quente
+      vec2 light = abs(q.xy - vec2(STOVE_AT.x + 44., 22.));
+      if (n.z > .4 && length(light - vec2(0, 3.4)) < 1.7) { glow = q.y > 22. ? vec3(1., .05, .03) : vec3(.05, .9, .15); return vec3(.02); }
+      return vec3(.011, .011, .012);
+    }
+    if (id == POT) {
+      gloss = .85;
+      // Esmaltada, azul com pintinhas claras, e a borda preta
+      vec3 c = q - STOVE_AT - POT_AT - vec3(0, uKitchen[8], 0);
+      if (c.y > POT_TALL - .9) return vec3(.03);
+      vec2 u = vec2(atan(c.x, c.z) * 15.5, c.y) / 2.6, k = floor(u);
+      float dot_ = length(u - k - .3 - .4 * vec2(hash(k), hash(k + 5.)));
+      return mix(vec3(.03, .12, .36), vec3(.7, .76, .8), smoothstep(.2, .12, dot_) * step(.45, hash(k + 9.)));
+    }
+    // As comidas do buffet têm a cor de prontas (FOOD_COLORS, em game/Kitchen.ts); as da geladeira, a de cruas
+    vec3 served = q - BUFFET_AT - vec3(0, uKitchen[15], 0);
+    bool cooked = served.x > -50. && q.y < SHELF_LOW - 2.;
+    vec2 servedCell = dishCell(served);
+    served -= vec3(dishAt(servedCell), dishLift(servedCell)).xzy;
+    if (id == GRANITE) {
+      gloss = .9; mirror = .05;
+      vec2 u = abs(n.y) > .5 ? q.xz : vec2(q.x + q.z, q.y);
+      return vec3(.02, .023, .022) + vec3(.11, .12, .11) * smoothstep(.68, .9, noise(u * .9)) + vec3(.05, .07, .06) * smoothstep(.5, .8, fbm(u * .12));
+    }
+    if (id == MOSAIC) {
+      gloss = .7;
+      // Pastilhas de vidro, de 1 cm
+      vec2 u = (abs(n.z) > .5 ? q.xy : q.zy) / uCm + vec2(.5, 0.), k = floor(u), f = abs(fract(u) - .5);
+      return mix(vec3(.93, .95, .94) * (.88 + .16 * hash(k + 2.)), vec3(.5, .51, .51), smoothstep(.42, .48, max(f.x, f.y)));
+    }
+    if (id == DISH) {
+      gloss = .85;
+      vec3 b = q - BUFFET_AT;
+      return vec3(.8, .81, .8) * (dishId(dishCell(b)) < .5 && n.y < .6 ? .62 + .38 * smoothstep(-.7, .5, cos((b.y - uKitchen[15]) * 3.14)) : 1.);
+    }
+    if (id == LETTUCE) { gloss = .35; return mix(vec3(.2, .52, .04), vec3(.62, .88, .2), fbm(q.xz * .45 + q.y * .5)); }
+    if (id == BROCCOLI) return n.y < -.2 ? vec3(.3, .44, .12) : (cooked ? vec3(.06, .24, .035) : vec3(.09, .32, .05)) * (.7 + .7 * noise(q.xz * 1.6 + q.y));
+    if (id == CARROT) {
+      gloss = .3;
+      if (!cooked) return vec3(.86, .3, .03) * (.88 + .2 * noise(q.xz * .6 + q.y));
+      vec3 k = sliceAt(served, 0.);
+      for (int i = 1; i < 4; i++) { vec3 o = sliceAt(served, float(i)); if (abs(o.z) < abs(k.z)) k = o; }
+      float r = length(k.xy);
+      // O miolo mais claro, e a beirada tostada
+      vec3 c = mix(vec3(.98, .4, .06), vec3(.8, .22, .025), smoothstep(3.4, 4.2, r));
+      return mix(c, vec3(.34, .1, .015), .7 * smoothstep(6.6, 8.6, r + noise(k.xy * .7))) * (.9 + .2 * noise(k.xy * .5));
+    }
+    if (id == SHAKER) {
+      gloss = .95;
+      bool pepper = p.x > 0. && uLeds[2] < 4000.;
+      float full = uKitchen[19] * .56, v = clamp((p.x - (pepper ? uLeds[2] : uLeds[1]) - uKitchen[21]) / uKitchen[18], -1., 1.);
+      vec3 inside = p.y > full + 2. * noise(p.xz * .2) ? metro(p.xy) * .85
+        : pepper ? pebbles(p.xy, 2., vec3(.13, .09, .06)) : vec3(1.05) * (.86 + .2 * noise(p.xy * 1.8));
+      return throughPlastic(inside, v);
+    }
+    if (id == CHEESE) {
+      gloss = .3;
+      vec3 c = mix(vec3(.85, .52, .08), vec3(.55, .28, .03), smoothstep(.68, .74, noise(q.xy * .5 + q.z * .5)));
+      return cooked ? mix(c * vec3(1.05, .8, .5), vec3(.4, .15, .02), .75 * smoothstep(.45, .8, noise(q.xz * .45 + q.y * .3))) : c;
+    }
+    if (id == EGG) {
+      gloss = .6;
+      vec3 o = q - STOVE_AT - vec3(-29., uKitchen[8], -15.);
+      if (length(o.xz - vec2(2., 1.)) < 7.3) return vec3(.95, .48, .02);
+      return mix(vec3(.88, .87, .82), vec3(.5, .27, .09), smoothstep(14., 19., length(o.xz)) * .7);
+    }
+    if (id == SAUSAGE) {
+      gloss = .5;
+      if (!cooked) return n.y > .7 ? mix(vec3(.72, .3, .22), vec3(.32, .12, .06), smoothstep(.5, .7, noise(q.xz * .4))) : vec3(.5, .1, .06);
+      vec3 k = flatAt(served, 0.);
+      for (int i = 1; i < 4; i++) { vec3 o = flatAt(served, float(i)); if (abs(o.z) < abs(k.z)) k = o; }
+      vec3 c = mix(vec3(.78, .22, .13), vec3(.42, .1, .05), smoothstep(.5, .75, noise(k.xy * .5)));
+      return mix(c, vec3(.36, .06, .03), smoothstep(6.6, 7.4, length(k.xy)));
+    }
+    if (id == TOMATO) {
+      gloss = .85;
+      if (cooked) {
+        vec3 k = tomatoAt(served, 0.);
+        for (int i = 1; i < 3; i++) { vec3 o = tomatoAt(served, float(i)); if (length(o) < length(k)) k = o; }
+        // O cabinho em estrela, e a pele que murchou no calor
+        float star = 2.6 + 1.7 * cos(atan(k.z, k.x) * 5.);
+        return k.y > 0. && length(k.xz) < star ? vec3(.12, .32, .05) : mix(vec3(.72, .06, .025), vec3(.36, .03, .015), smoothstep(.55, .8, noise(k.xy * .5 + k.z * .4)));
+      }
+      vec3 r = p - vec3(uWall.z, SHELF_LOW, BACK);
+      if (abs(r.x) < SHELF_SIZE.x && r.y > -2.) {
+        bool upper = r.y > SHELF_HIGH - SHELF_LOW - 2.;
+        r -= upper ? vec3(26., SHELF_HIGH - SHELF_LOW, 12.) : r.x < -20.3 ? vec3(-29., 0, 13.) : vec3(-11.6, 0, 11.);
+        return r.y > 9. && length(r.xz) < 2.4 + 1.6 * cos(atan(r.z, r.x) * 5.) ? vec3(.1, .3, .05) : vec3(.72, .04, .02);
+      }
+      vec2 k = q.xz - FRIDGE_AT.xz;
+      return q.y > 25. && min(length(k - vec2(6.4, 11.)), length(k - vec2(17., -2.))) < 3. ? vec3(.1, .3, .05) : vec3(.72, .04, .02);
+    }
+    if (id == POPCORN) return mix(vec3(.9, .83, .6), vec3(.72, .4, .08), .8 * smoothstep(.55, .75, noise(q.xy * .45 + q.z * .3)));
+    return vec3(.5);
   }
   if (id == PVC) { gloss = .5; return vec3(.27, .115, .055) * (.88 + .22 * fbm(p.xy * .09)); }
   if (id == CHARGING) { glow = vec3(.06, .95, .16); return vec3(.02); }
