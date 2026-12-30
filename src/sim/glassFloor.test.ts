@@ -33,21 +33,23 @@ describe('addGlassFloor', () => {
   });
 });
 
-describe('salas de água, depois do andar de vidro', () => {
+describe('salas de água e cozinhas, depois do andar de vidro', () => {
   const random = createRandom(2);
   const plan = addGlassFloor(randomPlan(random));
-  const [before, after] = [new Layout(plan), new Layout(addWorkRooms(plan, random, 'water'))];
+  const watered = addWorkRooms(plan, random, 'water');
+  const stages = { water: [plan, watered], cook: [watered, addWorkRooms(watered, random, 'cook')] } as const;
 
-  it('entram no lugar de três salas vazias, uma de cada tamanho, em andares diferentes', () => {
-    const water = after.rooms.filter(({ activity }) => activity === 'water');
-    expect(water.map(({ modules }) => modules).sort()).toEqual([1, 2, 3]);
-    expect(new Set(water.map(({ floor }) => floor)).size).toBe(3);
-    expect(water.some(({ locked }) => locked)).toBe(false);
+  it.each(['water', 'cook'] as const)('%s: três salas vazias, uma de cada tamanho, em andares diferentes', (kind) => {
+    const rooms = new Layout(stages[kind][1]).rooms.filter(({ activity }) => activity === kind);
+    expect(rooms.map(({ modules }) => modules).sort()).toEqual([1, 2, 3]);
+    expect(new Set(rooms.map(({ floor }) => floor)).size).toBe(3);
+    expect(rooms.some(({ locked }) => locked)).toBe(false);
   });
 
-  it('quartos, energia, vidro e salas trancadas continuam iguais', () => {
-    const others = (layout: Layout) => layout.rooms.filter(({ activity, locked }) => locked || !['idle', 'water'].includes(activity))
+  it.each(['water', 'cook'] as const)('%s: as outras salas continuam iguais', (kind) => {
+    const others = (layout: Layout) => layout.rooms.filter(({ activity, locked }) => locked || !['idle', kind].includes(activity))
       .map(({ activity, left, width, floor, locked }) => ({ activity, left, width, floor, locked }));
-    expect(others(after)).toEqual(others(before));
+    const [before, after] = stages[kind];
+    expect(others(new Layout(after))).toEqual(others(new Layout(before)));
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BUNK, CLOSET, spotsOf, WHEEL_DEPTH, wheelsOf, workSpotsOf } from './furniture';
+import { BUNK, CLOSET, KITCHEN_POSTS, spotsOf, WHEEL_DEPTH, wheelsOf, workSpotsOf } from './furniture';
 import { Layout, readPlan, type Room } from './layout';
 import { BACK_WALL, DOOR_DEPTH, FLOORS, WALL_WIDTH, WORLD_WIDTH } from './map';
 import { createRandom } from './random';
@@ -397,6 +397,58 @@ describe('World', () => {
         .filter(({ state, x, floor }) => state === 'doing' && world.layout.roomAt(x, floor) === water).map(({ spot }) => spot);
     }
     expect(together.map(String).sort()).toEqual(['filter', 'null', 'valve']);
+  });
+
+  it('na cozinha, pega na geladeira, cozinha, põe no buffet e vai embora, nesta ordem', () => {
+    const world = new World(54, new Layout(readPlan(['ic|cc', 'i|i'])));
+    for (let i = 0; i < 25; i++) world.add(someone);
+    const next: Record<string, string> = { fridge: 'stove', stove: 'buffet' };
+    const last = new Map<number, string>();
+    let [served, left] = [0, 0];
+    for (let i = 0; i < 9000; i++) {
+      const before = world.residents.map((resident) => ({ ...resident, needs: { ...resident.needs } }));
+      world.step();
+      const used = new Set<string>();
+      world.residents.forEach((resident, at) => {
+        const { id, spot, state, activity, meal, cooked, x, depth, targetX, targetFloor, needs } = resident;
+        const was = before[at]!;
+        // É trabalho: não mata a fome nem recupera nada
+        if (was.activity === 'cook') for (const need of ['food', 'energy', 'fun'] as const) expect(needs[need]).toBeLessThanOrEqual(was.needs[need]);
+        if (activity !== 'cook') {
+          expect([meal, cooked]).toEqual([null, false]);
+          if (was.activity === 'cook' && last.get(id) === 'buffet') left++;
+          last.delete(id);
+          return;
+        }
+        if (!spot) return;
+        expect(used.has(`${targetFloor} ${targetX}`)).toBe(false);
+        used.add(`${targetFloor} ${targetX}`);
+        if (spot === 'stove') expect(meal).not.toBeNull();
+        if (spot === 'buffet') expect(cooked && meal !== null).toBe(true);
+        if (state !== 'doing' || last.get(id) === spot) return;
+        expect(world.layout.roomAt(x, targetFloor)!.activity).toBe('cook');
+        expect(depth).toBe(KITCHEN_POSTS[spot as keyof typeof KITCHEN_POSTS].depth);
+        // Do buffet, só se volta à geladeira
+        expect(spot).toBe(next[last.get(id) ?? ''] ?? 'fridge');
+        last.set(id, spot);
+        if (spot === 'buffet') served++;
+      });
+    }
+    expect(served).toBeGreaterThan(10);
+    expect(left).toBeGreaterThan(5);
+  });
+
+  it('na cozinha cheia, quem o jogador manda espera a vez e acaba servindo', () => {
+    const world = new World(55, new Layout(readPlan(['ic|i'])));
+    const kitchen = world.layout.rooms.find(({ activity }) => activity === 'cook')!;
+    const residents = Array.from({ length: 6 }, () => world.add(someone)!);
+    for (const { id } of residents) world.send(id, kitchen.left + kitchen.width / 2, 0);
+    const served = new Set<number>();
+    for (let i = 0; i < 4000 && served.size < residents.length; i++) {
+      world.step();
+      for (const { id, spot, state } of residents) if (spot === 'buffet' && state === 'doing') served.add(id);
+    }
+    expect(served.size).toBe(residents.length);
   });
 
   it('ninguém nasce, entra nem passa em uma sala trancada', () => {

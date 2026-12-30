@@ -254,7 +254,7 @@ export class Layout {
 }
 
 /** Uma letra por módulo, da esquerda para a direita; | é um elevador, x é uma sala vazia trancada, v é uma sala de vidro e . é uma casa vazia. */
-const LETTERS: Record<string, Placement['kind']> = { s: 'sleep', p: 'party', e: 'eat', i: 'idle', g: 'generate', x: 'idle', v: 'glass', w: 'water', '|': 'elevator' };
+const LETTERS: Record<string, Placement['kind']> = { s: 'sleep', p: 'party', e: 'eat', i: 'idle', g: 'generate', x: 'idle', v: 'glass', w: 'water', c: 'cook', '|': 'elevator' };
 
 /** Lê uma planta escrita com LETTERS, um texto por andar. */
 export function readPlan(floors: string[]): Placement[] {

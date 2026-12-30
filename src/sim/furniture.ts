@@ -6,7 +6,7 @@ import type { Activity } from './types.ts';
 // Tudo em `x` a partir do meio da sala. Mudou algo? Rode "npm run bake:rooms".
 
 /** Ambientes que já existem. Para criar outro, comece por aqui. */
-export const ROOMS: Activity[] = ['sleep', 'idle', 'generate', 'glass', 'water'];
+export const ROOMS: Activity[] = ['sleep', 'idle', 'generate', 'glass', 'water', 'cook'];
 
 /** Quantos módulos vizinhos e iguais formam a sala. */
 export type Modules = 1 | 2 | 3;
@@ -238,9 +238,73 @@ export const WATER_POSTS = {
   valve: { x: STATION.valve.x - 36, depth: STATION.valve.front },
 };
 
-/** Lugares de trabalho de uma sala, a partir do meio dela, e a profundidade de cada um. */
+/**
+ * Cozinha: uma estação por módulo. À esquerda, a geladeira; no meio, a sanduicheira aberta, que serve de chapa; à
+ * direita, o buffet. `x`: a partir do meio do módulo; `depth`: do vidro até o meio do objeto.
+ */
+export const KITCHEN = {
+  /**
+   * Mini cooler vermelho. O de verdade tem 25,5 cm (30 com a alça), mais que os 22 cm da sala: este tem
+   * 13,8 cm (16,3 com a alça), e é um pouco mais estreito, para o buffet caber. A dobradiça fica à esquerda, e a porta aberta encosta na parede.
+   */
+  fridge: { x: -122, halfWidth: 4.1 * CM, height: 13.8 * CM, handle: 2.5 * CM, halfDepth: 4.4 * CM, depth: 204, door: 1.4 * CM },
+  /** Sanduicheira de um pão só, de 12,6 cm. `height`: a chapa, onde se cozinha; `lid`: o alto da tampa aberta. */
+  stove: { x: -24, halfWidth: 6.3 * CM, height: 4.4 * CM, lid: 13.7 * CM, front: 150, back: 242, handle: 16 },
+  /** Plaquinha com a marca, no meio da frente da sanduicheira, embaixo da alça. `half`: metade da largura; a altura sai de `ratio`. */
+  badge: { ratio: 4.4, y: 13, half: 24 },
+  /** Frigideira de 4 cm. Sem ninguém cozinhando, fica encostada na frente da sanduicheira. `x` e `depth`: o fundo dela. */
+  pan: { radius: 2 * CM, x: 2, depth: 132 },
+  /**
+   * Balcão de buffet, de 9,3 x 15 cm, encostado na parede da direita. Nas salas maiores, os que não têm parede ao lado
+   * ficam no mesmo lugar, como ilhas. `rail`: até onde os canos da frente dele avançam.
+   */
+  buffet: { x: 128, halfWidth: 40, height: 33, depth: 176, halfDepth: 64, rail: 51 },
+  /** A travessa em que se põe a comida pronta, a partir do meio do balcão. */
+  dish: { x: -24, depth: -16, radius: 1.5 * CM },
+  /**
+   * Exaustor de 4 cm, do tamanho de uma ventoinha pequena de computador, na parede, em cima da sanduicheira. `y`: o meio
+   * dele, no meio da terceira fileira de azulejos (6,5 cm cada). `frame`: moldura, em relação ao lado. Só enfeite.
+   */
+  exhaust: { x: -24, y: 2.5 * 6.5 * CM, half: 2 * CM, thick: 0.8 * CM, frame: 0.1 },
+  /** Relógio de pulso sem a pulseira, na parede: caixa de 4,5 cm. `dial`: o mostrador, em relação a ela. Só enfeite. */
+  watch: { y: 2 * 6.5 * CM, radius: 2.25 * CM, thick: 1.1 * CM, dial: 0.76 },
+  /** Calendário de ímã, de 5 x 6,5 cm. `half` e `tall`: metade da largura e da altura. */
+  calendar: { y: 2 * 6.5 * CM, half: 2.5 * CM, tall: 3.25 * CM, thick: 0.3 * CM },
+  /**
+   * Prateleiras: dois pedaços de régua de madeira, de 9,2 x 3 cm, com comidas cruas em cima, só de enfeite.
+   * `low` e `high`: a altura de cada uma. A de baixo passa por cima da comida do buffet.
+   */
+  shelves: { low: 95, high: 129, half: 4.6 * CM, deep: 3 * CM, thick: 0.3 * CM },
+};
+/** Largura do azulejo da cozinha. Um deles fica centrado no meio da sala: ver metro, em rooms.glsl. */
+const KITCHEN_TILE = 24 * CM;
+export type WallThing = 'watch' | 'calendar' | 'shelves';
+/** O que enfeita a parede em cima de cada buffet, da esquerda para a direita (escolha do dono). */
+const WALL_THINGS: Record<Modules, WallThing[]> = { 1: ['watch'], 2: ['calendar', 'watch'], 3: ['calendar', 'watch', 'shelves'] };
+/** Cada enfeite fica no encontro de quatro azulejos mais perto do buffet, e eles não seguem os módulos. */
+export const wallThingsOf = (modules: Modules): { kind: WallThing; x: number }[] =>
+  ledsOf(modules).map((middle, i) => ({
+    kind: WALL_THINGS[modules][i]!,
+    x: (Math.round((middle + KITCHEN.buffet.x) / KITCHEN_TILE - 0.5) + 0.5) * KITCHEN_TILE,
+  }));
+/** Saleiro ou pimenteiro entre uma estação e a outra: 1 na sala média e 2 na maior. Só enfeite. */
+export const SHAKER = { radius: 2 * CM, height: 9 * CM, depth: 216 };
+export const shakersOf = (modules: Modules): number[] => ledsOf(modules).slice(1).map((middle) => middle - MODULE_WIDTH / 2);
+/** Onde fica cada Red da cozinha. O da geladeira fica fora do caminho da porta. */
+export const KITCHEN_POSTS = {
+  fridge: { x: -74, depth: 134 },
+  stove: { x: -22, depth: 118 },
+  buffet: { x: 65, depth: KITCHEN.buffet.depth + KITCHEN.dish.depth },
+} as const;
+const KITCHEN_KINDS = ['fridge', 'stove', 'buffet'] as const;
+
+/** Lugares reserváveis de uma sala (os de trabalho e os da cozinha), a partir do meio dela, e a profundidade de cada um. */
 export function workSpotsOf(activity: Activity, modules: Modules): (Spot & { depth: number })[] {
   if (activity === 'generate') return wheelsOf(modules).map((x) => ({ kind: 'wheel', x, depth: WHEEL_DEPTH }));
+  if (activity === 'cook') {
+    return ledsOf(modules).flatMap((middle) => KITCHEN_KINDS
+      .map((kind) => ({ kind, x: middle + KITCHEN_POSTS[kind].x, depth: KITCHEN_POSTS[kind].depth })));
+  }
   if (activity !== 'water') return [];
   return ledsOf(modules).flatMap((middle) => (['filter', 'valve'] as const)
     .map((kind) => ({ kind, x: middle + WATER_POSTS[kind].x, depth: WATER_POSTS[kind].depth })));
@@ -249,8 +313,8 @@ export function workSpotsOf(activity: Activity, modules: Modules): (Spot & { dep
 /** Para que lado do beliche fica a escada: 1 = direita, -1 = esquerda. `x`: a partir do meio da sala. */
 export const ladderSide = (x: number): 1 | -1 => (x < 0 ? 1 : -1);
 
-/** Lugar que um Red reserva só para si: a cama de baixo, a de cima, o closet, uma roda, ou o filtro ou o registro da água. */
-export type SpotKind = 'lower' | 'upper' | 'closet' | 'wheel' | 'filter' | 'valve';
+/** Lugar que um Red reserva só para si: a cama de baixo, a de cima, o closet, uma roda, o filtro ou o registro da água, ou um da cozinha. */
+export type SpotKind = 'lower' | 'upper' | 'closet' | 'wheel' | 'filter' | 'valve' | 'fridge' | 'stove' | 'buffet';
 export interface Spot { kind: SpotKind; /** Onde se para para usá-lo. */ x: number }
 
 /** Lugares de um quarto, a partir do meio dele. */

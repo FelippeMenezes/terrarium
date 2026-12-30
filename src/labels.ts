@@ -23,6 +23,7 @@ export const ACTIVITY_LABELS: Record<Activity, string> = {
   generate: 'gerar energia',
   glass: 'ficar à toa',
   water: 'tratar a água',
+  cook: 'cozinhar',
 };
 
 export const GENDER_LABELS: Record<Gender, string> = {
