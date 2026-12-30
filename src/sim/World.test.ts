@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { CHANGE } from './changing';
 import { BUNK, CLOSET, KITCHEN_POSTS, spotsOf, WHEEL_DEPTH, wheelsOf, workSpotsOf } from './furniture';
 import { Layout, readPlan, type Room } from './layout';
-import { BACK_WALL, DOOR_DEPTH, FLOORS, WALL_WIDTH, WORLD_WIDTH } from './map';
+import { DOOR_DEPTH, FLOORS, WALL_WIDTH, WORLD_WIDTH } from './map';
 import { createRandom } from './random';
 import { randomPlan } from './randomPlan';
 import type { NewResident, Resident } from './types';
@@ -20,7 +21,7 @@ const someone: NewResident = {
   },
 };
 
-/** Um aquário só de quartos, para camas e banheiros terem bastante movimento. */
+/** Um aquário só de quartos, para camas e armários terem bastante movimento. */
 const crowded = (seed: number) => new World(seed, new Layout(
   randomPlan(createRandom(seed)).map((piece) => (piece.kind === 'elevator' ? piece : { ...piece, kind: 'sleep', locked: false })),
 ));
@@ -122,7 +123,7 @@ describe('World', () => {
     expect(crossings).toBeGreaterThan(0);
   });
 
-  it('cada cama e cada closet têm no máximo um dono, e só se caminha depois de descer dela', () => {
+  it('cada cama e cada armário têm no máximo um dono, e só se caminha depois de descer dela', () => {
     const world = crowded(11);
     for (let i = 0; i < MAX_RESIDENTS; i++) world.add(someone);
     let sleepers = 0;
@@ -180,7 +181,7 @@ describe('World', () => {
         else if (asleep) {
           woke++;
           if (resident.running) ran++;
-        // Só o sono muda a decisão: nem o closet, nem o elevador.
+        // Só o sono muda a decisão: nem o armário, nem o elevador.
         } else expect(resident.running).toBe(running);
       }
     }
@@ -206,24 +207,28 @@ describe('World', () => {
   it('só dorme de pijama, e só sai do quarto com outra roupa', () => {
     const world = crowded(31);
     for (let i = 0; i < 100; i++) world.add(someone);
-    const before = new Map<number, { look: Resident['look']; day: Resident['dayOutfit'] }>();
+    const before = new Map<number, Resident['look']>();
+    /** A última roupa do dia que cada um vestiu. */
+    const worn = new Map<number, Resident['dayOutfit']>();
     const changes = { nightwear: 0, daywear: 0 };
     for (let i = 0; i < 4000; i++) {
-      for (const { id, look, dayOutfit } of world.residents) before.set(id, { look, day: dayOutfit });
+      for (const { id, look } of world.residents) before.set(id, look);
       world.step();
-      for (const { id, look, dayOutfit, state, changing, activity, depth, floor, previousFloor } of world.residents) {
+      for (const { id, look, dayOutfit, state, changing, activity, elapsed, spot, floor, previousFloor } of world.residents) {
         const inPajamas = look.outfit === PAJAMAS;
         if (state === 'doing' && activity === 'sleep' && !changing) expect(inPajamas).toBe(true);
         // De pijama não se pega o elevador.
         if (floor !== previousFloor) expect(inPajamas).toBe(false);
-        const { look: old, day } = before.get(id)!;
+        const old = before.get(id)!;
         if (look === old) continue;
-        // A troca acontece lá dentro, longe dos olhos.
-        expect(depth).toBe(CLOSET.inside);
+        // A troca acontece diante do armário, no alto do salto.
+        expect(spot).toBe('closet');
+        expect(elapsed).toBeCloseTo(CHANGE.dress, 0);
+        if (inPajamas) worn.set(id, old.outfit);
         changes[inPajamas ? 'nightwear' : 'daywear']++;
         if (!inPajamas) {
           expect(look.outfit).toBe(dayOutfit);
-          expect(look.outfit.top.item).not.toBe(day.top.item);
+          expect(look.outfit.top.item).not.toBe(worn.get(id)!.top.item);
         }
       }
     }
@@ -231,8 +236,8 @@ describe('World', () => {
     expect(changes.daywear).toBeGreaterThan(200);
   });
 
-  it('com o quarto lotado, a fila do banheiro anda, um de cada vez', () => {
-    // Um quarto só: 15 Reds para um banheiro e 4 camas.
+  it('com o quarto lotado, a fila do armário anda, um de cada vez', () => {
+    // Um quarto só: 15 Reds para um armário e 4 camas.
     const world = new World(37, new Layout(readPlan(['s|'])));
     for (let i = 0; i < 15; i++) world.add(someone);
     const visits = new Map<number, number>();
@@ -240,7 +245,7 @@ describe('World', () => {
     let queued = 0;
     for (let i = 0; i < 12000; i++) {
       world.step();
-      expect(world.residents.filter(({ depth }) => depth > BACK_WALL).length).toBeLessThanOrEqual(1);
+      expect(world.residents.filter(({ depth }) => depth > BUNK.standing).length).toBeLessThanOrEqual(1);
       for (const { id, look, waited, state } of world.residents) {
         if (state === 'waiting') queued++;
         longest = Math.max(longest, waited);
@@ -253,25 +258,38 @@ describe('World', () => {
     expect(longest).toBeLessThan(15 * 15);
   });
 
-  it('entra no banheiro andando para o fundo, não dorme lá e sai pelo mesmo lugar', () => {
+  it('vai até as portas do armário, recua para elas abrirem e não dorme ali', () => {
     const world = crowded(19);
     for (let i = 0; i < 40; i++) world.add(someone);
-    let visits = 0;
-    let exits = 0;
+    const depths = new Set<number>();
     for (let i = 0; i < 4000; i++) {
       world.step();
       for (const { spot, state, depth, previousDepth, x, previousX, inBed } of world.residents) {
         if (spot === 'closet' && state === 'doing') {
-          visits++;
-          expect([depth, inBed]).toEqual([CLOSET.inside, 0]);
+          expect(inBed).toBe(0);
+          expect(depth).toBeLessThanOrEqual(CLOSET.reach);
+          expect(depth).toBeGreaterThanOrEqual(CLOSET.clear);
+          depths.add(depth);
         }
-        // Atrás da parede, só se anda em linha reta, para dentro ou para fora.
-        if (previousDepth > BACK_WALL) expect(x).toBe(previousX);
-        if (previousDepth > BACK_WALL && depth <= BACK_WALL) exits++;
+        // Entre os beliches e o armário, só se anda em linha reta.
+        if (previousDepth > BUNK.standing) expect(x).toBe(previousX);
       }
     }
-    expect(visits).toBeGreaterThan(0);
-    expect(exits).toBeGreaterThan(0);
+    expect(Math.max(...depths)).toBe(CLOSET.reach);
+    expect(Math.min(...depths)).toBe(CLOSET.clear);
+  });
+
+  it('chamado no meio do salto, já com a roupa do dia, sai com ela', () => {
+    const world = new World(7, new Layout(readPlan(['s|i'])));
+    const [, idle] = world.layout.rooms as [Room, Room];
+    const resident = world.add(someone)!;
+    for (let i = 0; i < 40000 && !(resident.changing === 'daywear' && resident.elapsed > CHANGE.dress && resident.state === 'doing'); i++) world.step();
+    const { outfit } = resident.look;
+    expect(outfit).toBe(resident.dayOutfit);
+    expect(world.send(resident.id, idle.left + idle.width / 2, 0)).toBe(true);
+    for (let i = 0; i < 20000 && resident.state !== 'doing'; i++) world.step();
+    expect(world.layout.roomAt(resident.x, resident.floor)).toBe(idle);
+    expect(resident.look.outfit).toBe(outfit);
   });
 
   it('troca de elevador quando um só não chega ao destino', () => {
@@ -309,7 +327,7 @@ describe('World', () => {
       }
     }
     expect(idle).toBeGreaterThan(0);
-    // As camas rodam entre os Reds, e a fila do banheiro não cresce sem parar.
+    // As camas rodam entre os Reds, e a fila do armário não cresce sem parar.
     expect(slept.size).toBeGreaterThan(30);
     expect(longest).toBeLessThan(180);
   });
@@ -516,7 +534,7 @@ describe('World', () => {
       }
     });
 
-    it('de pijama, passa antes pelo banheiro, e só então vai', () => {
+    it('de pijama, passa antes pelo armário, e só então vai', () => {
       const world = new World(7, new Layout(readPlan(['s|i'])));
       const [bedroom, idle] = world.layout.rooms as [Room, Room];
       const resident = world.add(someone)!;
@@ -554,14 +572,14 @@ describe('World', () => {
       expect(resident.look.outfit).toBe(PAJAMAS);
     });
 
-    it('obedece dentro do banheiro e na fila dele', () => {
+    it('obedece no meio da troca de roupa e na fila do armário', () => {
       for (const seed of [1, 2, 3]) {
         const world = new World(seed, new Layout(readPlan(['s|i'])));
         const [bedroom, idle] = world.layout.rooms as [Room, Room];
         const all = Array.from({ length: 3 }, () => world.add(someone)!);
         for (const resident of all) send(world, resident, bedroom);
         const waits = () => all.find(({ state }) => state === 'waiting');
-        const inside = () => all.find(({ depth }) => depth > BACK_WALL + 10);
+        const inside = () => all.find(({ spot, state, elapsed }) => spot === 'closet' && state === 'doing' && elapsed > CHANGE.jump.from);
         for (const find of [waits, inside]) {
           for (let i = 0; i < 20000 && !find(); i++) {
             world.step();

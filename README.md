@@ -40,6 +40,7 @@ Depois, abra <http://localhost:5173>.
 Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `CM`, em `src/sim/map.ts`: quantas unidades do mundo valem 1 cm. Para criar um objeto, meça o de verdade e multiplique.
 
 - **Beliche:** caixa de smartphone, de 16 x 8,7 x 2,6 cm; o fundo é a cama de baixo e a tampa, a de cima
+- **Armário do quarto:** caixas de creme dental achatadas, de 8,7 x 16 x 5 cm no total e uns 3 mm de grossura, com um palito de dente como cabideiro, cabides de clipe de papel e cabeças de alfinete como puxadores
 - **Elevador:** cano de PVC de 100 mm
 - **Roda de hamster:** 16 cm por dentro e 7 cm de largura, com engrenagens de 4 e 1 cm no meio, que giram um motorzinho de brinquedo
 - **Carregador de pilhas:** 7 x 11,5 x 2,8 cm, com 4 pilhas AA de 5 cm; é mais alto que um Red
@@ -97,6 +98,7 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
   - `layout.ts`: a planta do aquário; funde salas iguais e vizinhas (até 3 módulos), liga as portas e calcula os caminhos
   - `glassFloor.ts`: desce o último andar e põe em cima outro igual, de salas de vidro
   - `randomPlan.ts`: sorteia o aquário de demonstração, com um quarto de cada tamanho nos cantos, uma sala de energia de cada tamanho e salas vazias no resto, e tranca parte delas sem isolar nenhuma sala aberta; também troca salas vazias pelas de água e pelas cozinhas
+  - `changing.ts`: o relógio da troca de roupa diante do armário
   - `food.ts`: as comidas e o tamanho real de cada uma
   - `wardrobe.ts`: corpos e roupas que existem, quem pode vestir e as cores
   - `furniture.ts`: os ambientes que existem, e o tamanho e o lugar de cada móvel
@@ -106,7 +108,7 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
   - `Walls3D.ts` e `Elevators3D.ts`: paredes com portas e elevadores
   - `Doors.ts`: quando cada porta abre e fecha
   - `pipeBrand.ts` e `PipePrints.ts`: a marca impressa nos canos
-  - `Closets3D.ts` e `SaloonDoors.ts`: o banheiro (`closet` no código), onde os Reds trocam de roupa, e a porta de saloon dele, feita de duas caixas de creme dental; `closetBrand.ts` sorteia a marca de cada folha
+  - `ClosetDoors.ts`: quando as portas do armário (`closet` no código) abrem; `closetVisit.ts`: o salto, o giro e as portas no mesmo relógio; `Closets3D.ts` e `ClosetDrawings.ts` as desenham em 3D e em imagens; `closetBrand.ts` sorteia a marca de cada folha
   - `Wheels.ts`: o giro das rodas de hamster e das engrenagens; `Wheels3D.ts` e `WheelDrawings.ts` as desenham em 3D e em imagens
   - `Valves.ts`: o giro dos volantes da sala de água, no mesmo ritmo das mãos de quem os gira
   - `Kitchen.ts`: a porta das geladeiras, a frigideira e a cor das comidas; `work.ts`: para que lado se vira quem usa cada lugar

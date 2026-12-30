@@ -3,6 +3,7 @@ import type { Layout, Room } from '../sim/layout';
 import type { Actor } from './Actor';
 import { type Carry, GRIP } from './Carry';
 import { CHARACTER_SCALE } from './characters';
+import type { ClosetDoors } from './ClosetDoors';
 import { Closets3D } from './Closets3D';
 import type { Doors } from './Doors';
 import { Elevators3D } from './Elevators3D';
@@ -16,7 +17,6 @@ import { figureOf, WORK_YAW } from './poses';
 import { ResidentModels } from './ResidentModels';
 import { isUnlit, lightAt, LIGHT_SIZE } from './roomLights';
 import { BOARD_THICKNESS, FLOOR_HEIGHT, floorY, MAX_TEXTURE } from './rooms';
-import type { SaloonDoors } from './SaloonDoors';
 import { Shadows } from './Shadows';
 import { POSE_SIZE, restingPan, samplePose, tiltPose } from './skeleton';
 import { SNORE_ZOOM } from './snore';
@@ -119,7 +119,7 @@ export class Scenery3D {
 
   constructor(
     front: HTMLCanvasElement, private readonly layout: Layout, private readonly doors: Doors,
-    private readonly saloon: SaloonDoors, private readonly wheels: Wheels,
+    private readonly closetDoors: ClosetDoors, private readonly wheels: Wheels,
   ) {
     const { canvas } = this;
     this.stoves = stovesOf(layout);
@@ -145,7 +145,7 @@ export class Scenery3D {
     const height = screenHeight * this.oversize;
     const state = `${view.x},${view.y},${view.width},${view.distance},${width},${height}`;
     const still = state === this.lastState;
-    const quiet = still && !actors.length && !carry && !this.hadActors && !this.doors.moving && !this.saloon.moving
+    const quiet = still && !actors.length && !carry && !this.hadActors && !this.doors.moving && !this.closetDoors.moving
       && !this.wheels.moving;
     if (quiet || gl.isContextLost()) return;
     this.lastState = state;
@@ -161,10 +161,10 @@ export class Scenery3D {
     const far = screenWidth / view.width < FAR_ZOOM;
     if (still && modules > MANY_MODULES) {
       this.pastePhoto(view, visible, state);
-      this.closets.draw(view, visible, 'overPhoto');
       this.walls.drawDepth(view);
-    } else this.drawRooms(view, visible, 'all');
+    } else this.drawRooms(view, visible);
     // Fora da foto da visão de longe, porque giram; e depois da profundidade das paredes, que podem cobri-las.
+    this.closets.draw(view, visible);
     this.wheels3D.draw(view, visible);
     this.tank.drawFrame(view);
     this.walls.draw(view);
@@ -176,7 +176,7 @@ export class Scenery3D {
     if (carry) this.drawCarried(view, carry);
   }
 
-  private drawRooms(view: View, visible: Room[], closets: 'all' | 'closed'): void {
+  private drawRooms(view: View, visible: Room[]): void {
     const { gl, rooms: { uniforms } } = this;
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0.06, 0.14, 0.16, 1);
@@ -197,7 +197,6 @@ export class Scenery3D {
         if (room.floor === 0 && room.activity !== 'glass') this.drawCeilingBoard(view, mesh, room);
       }
     }
-    this.closets.draw(view, visible, closets);
     this.tank.drawGlass(view);
   }
 
@@ -242,7 +241,7 @@ export class Scenery3D {
       gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
       gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, width, height);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-      this.drawRooms(view, visible, 'closed');
+      this.drawRooms(view, visible);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.deleteRenderbuffer(depth);
       this.photo = { target, texture, state: key };
@@ -394,10 +393,7 @@ export class Scenery3D {
     this.house = new House3D(gl);
     this.tank = new Tank3D(gl, this.layout);
     this.walls = new Walls3D(gl, this.layout, this.doors);
-    this.closets = new Closets3D(gl, this.saloon, () => {
-      this.dropPhoto();
-      refresh();
-    });
+    this.closets = new Closets3D(gl, this.closetDoors, refresh);
     this.wheels3D = new Wheels3D(gl, this.wheels);
     this.elevators = new Elevators3D(gl, this.layout, this.doors);
     this.shadows = new Shadows(gl);

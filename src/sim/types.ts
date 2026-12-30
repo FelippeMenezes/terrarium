@@ -51,11 +51,11 @@ export interface Resident {
   meal: Food | null;
   /** Ela já passou pela frigideira. */
   cooked: boolean;
-  /** O que vai vestir no banheiro: o pijama, antes de dormir, ou a roupa do dia, ao acordar. */
+  /** O que vai vestir diante do armário: o pijama, antes de dormir, ou a roupa do dia, ao acordar. */
   changing: 'nightwear' | 'daywear' | null;
-  /** Há quantos segundos espera o banheiro. Quem espera há mais tempo entra primeiro. */
+  /** Há quantos segundos espera o armário. Quem espera há mais tempo o usa primeiro. */
   waited: number;
-  /** A última roupa do dia, para a próxima ser outra. */
+  /** A última roupa do dia, para a próxima ser outra. Ao acordar, já é a que ele vai vestir. */
   dayOutfit: Outfit;
   leavingBed: boolean;
   /** De que lado do beliche está a escada: 1 = direita, -1 = esquerda. Vale até sair da cama. */
@@ -92,7 +92,7 @@ export interface Resident {
   sentTo: Stop | null;
   /** Viagens de elevador que faltam até o destino. */
   route: Stop[];
-  /** 'waiting': parado diante do banheiro ocupado. */
+  /** 'waiting': parado diante do armário ocupado. */
   state: 'moving' | 'waiting' | 'doing';
   /** Segundos que faltam para terminar a atividade atual. */
   remaining: number;

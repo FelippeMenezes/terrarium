@@ -134,11 +134,11 @@ describe('Layout: por onde se anda', () => {
     }
   });
 
-  it('há caminho até toda cama e até o closet', () => {
+  it('há caminho até toda cama e até o armário', () => {
     for (const modules of [1, 2, 3] as const) {
       const layout = layoutOf('s'.repeat(modules));
       for (const { kind, x } of spotsOf(modules)) {
-        const deepest = kind === 'closet' ? CLOSET.inside : BUNK.standing;
+        const deepest = kind === 'closet' ? CLOSET.reach : BUNK.standing;
         expect(layout.depthRange((modules * MODULE_WIDTH) / 2 + x, 0)[1]).toBe(deepest);
       }
     }

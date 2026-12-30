@@ -1,8 +1,9 @@
+import { CHANGE, changingDepth } from './changing';
 import { chooseActivity } from './chooseActivity';
 import { FOOD_IDS } from './food';
-import { CLOSET, hasCloset, ladderSide, type Spot, type SpotKind, spotsOf, workSpotsOf } from './furniture';
+import { BUNK, CLOSET, hasCloset, ladderSide, type Spot, type SpotKind, spotsOf, workSpotsOf } from './furniture';
 import { FLOOR_COST, Layout, type Room } from './layout';
-import { BACK_WALL, DOOR_DEPTH, FLOORS, FREE_DEPTH, WORLD_WIDTH } from './map';
+import { DOOR_DEPTH, FLOORS, FREE_DEPTH, WORLD_WIDTH } from './map';
 import { createRandom } from './random';
 import { randomPlan } from './randomPlan';
 import type { Activity, Needs, NewResident, Resident, Stop } from './types';
@@ -30,10 +31,8 @@ const LIE_SECONDS = 3;
 /** Segundos para subir ou descer a escada do beliche. */
 const LADDER_SECONDS = 4;
 
-/** Onde se espera o banheiro: dos dois lados da porta, sem ficar no caminho de quem sai. */
+/** Onde se espera o armário: dos dois lados dele, sem ficar no caminho de quem sai. */
 const QUEUE = { from: 28, to: 58, near: 30, deep: 74 };
-/** Segundos para trocar de roupa. */
-const CHANGE_SECONDS = { least: 2, extra: 2 };
 
 /** Segundos de cada turno na roda, no filtro ou no registro: longo, porque o caminho até lá também costuma ser. */
 const WORK_SECONDS = { least: 45, extra: 45 };
@@ -176,7 +175,7 @@ export class World {
       this.startNextActivity(resident, room);
       return true;
     }
-    // De pijama ninguém sai do quarto: antes, o banheiro.
+    // De pijama ninguém sai do quarto: antes, o armário.
     const here = layout.roomAt(resident.x, resident.floor)!;
     resident.sentTo = here === room ? null : { x: room.left + room.width / 2, floor: room.floor };
     if (here === room) this.goToBed(resident, room);
@@ -194,7 +193,7 @@ export class World {
       resident.previousClimbed = resident.climbed;
       resident.previousInBed = resident.inBed;
       this.updateNeeds(resident);
-      if (resident.changing && resident.spot !== 'closet') this.enterCloset(resident);
+      if (resident.changing && resident.spot !== 'closet') this.takeCloset(resident);
       if (resident.state === 'moving') this.move(resident);
       else if (resident.state === 'waiting') resident.waited += STEP_SECONDS;
       else this.perform(resident);
@@ -232,7 +231,8 @@ export class World {
       const { spot } = resident;
       if (resident.changing) {
         resident.state = spot === 'closet' ? 'doing' : 'waiting';
-        resident.remaining = CHANGE_SECONDS.least + this.random() * CHANGE_SECONDS.extra;
+        resident.remaining = CHANGE.seconds;
+        resident.elapsed = 0;
         return;
       }
       const inBunk = spot === 'lower' || spot === 'upper';
@@ -294,7 +294,7 @@ export class World {
   private perform(resident: Resident): void {
     // Na roda, corre sem sair do lugar: a distância move as pernas, como em qualquer corrida.
     if (resident.spot === 'wheel') resident.walked += RUN_SPEED * STEP_SECONDS;
-    // No banheiro só se troca de roupa: estar lá não recupera nada.
+    // Diante do armário só se troca de roupa: estar lá não recupera nada.
     if (!resident.changing) {
       const need = NEED_OF[resident.activity];
       if (need) resident.needs[need] = clamp(resident.needs[need] + RECOVERY_PER_SECOND * STEP_SECONDS);
@@ -303,32 +303,38 @@ export class World {
     resident.elapsed += STEP_SECONDS;
     // Na metade do tempo na chapa, a comida fica pronta
     if (resident.spot === 'stove' && resident.elapsed >= resident.remaining) resident.cooked = true;
+    if (resident.changing) this.change(resident);
     if (resident.remaining > 0) return;
     const room = this.layout.roomAt(resident.x, resident.floor)!;
     if (resident.changing === 'nightwear') {
-      this.dress(resident, PAJAMAS);
       this.goToBed(resident, room);
     } else if (this.isAsleep(resident)) {
       this.wakeUp(resident, room);
     } else if (resident.activity === 'cook' && !resident.changing && resident.spot !== 'buffet') {
       this.goToKitchen(resident, room);
     } else {
-      if (resident.changing) {
-        resident.dayOutfit = pickOutfit(resident.look.gender, resident.dayOutfit, this.random);
-        this.dress(resident, resident.dayOutfit);
-        resident.changing = null;
-      }
+      resident.changing = null;
       this.startNextActivity(resident);
     }
+  }
+
+  /** Recua para as portas abrirem e, no alto do salto, já está com a outra roupa. */
+  private change(resident: Resident): void {
+    resident.depth = changingDepth(resident.elapsed);
+    const outfit = resident.changing === 'nightwear' ? PAJAMAS : resident.dayOutfit;
+    // A folga é da soma dos passos de 0,1 s, que não dá um número redondo
+    if (resident.elapsed > CHANGE.dress - 0.01 && resident.look.outfit !== outfit) this.dress(resident, outfit);
   }
 
   private wakeUp(resident: Resident, room: Room): void {
     // Sorteia ao acordar, e vale até dormir de novo, mesmo que faça outras coisas no caminho.
     resident.running = this.random() < RUN_CHANCE;
+    // Já escolhe a roupa: o modo de imagens precisa de tempo para fotografá-la antes da troca.
+    resident.dayOutfit = pickOutfit(resident.look.gender, resident.dayOutfit, this.random);
     this.goToCloset(resident, room, 'daywear');
   }
 
-  /** No closet, a atividade da sala é dormir, mas ninguém dorme. */
+  /** Diante do armário, a atividade da sala é dormir, mas ninguém dorme. */
   private isAsleep({ state, activity, spot }: Resident): boolean {
     return state === 'doing' && activity === 'sleep' && spot !== 'closet';
   }
@@ -342,7 +348,7 @@ export class World {
     const room = ordered ?? (sentTo && this.layout.roomAt(sentTo.x, sentTo.floor)) ?? this.chooseRoom(resident);
     // Se não há lugar para o que ele queria, faz o que a sala escolhida oferece.
     resident.activity = room.activity === 'glass' ? 'idle' : room.activity;
-    // Ninguém se deita com a roupa do dia: antes da cama, o banheiro do mesmo quarto.
+    // Ninguém se deita com a roupa do dia: antes da cama, o armário do mesmo quarto.
     if (hasCloset(room.activity)) {
       this.goToCloset(resident, room, 'nightwear');
       return;
@@ -399,7 +405,7 @@ export class World {
     return this.pickRoom(resident);
   }
 
-  /** Vai para perto da porta. Quem entra, e quando, é com `enterCloset`. */
+  /** Vai para perto do armário. Quem o usa, e quando, é com `takeCloset`. */
   private goToCloset(resident: Resident, room: Room, changing: 'nightwear' | 'daywear'): void {
     const side = this.random() < 0.5 ? -1 : 1;
     const x = room.left + room.width / 2 + side * this.between(QUEUE.from, QUEUE.to);
@@ -417,8 +423,8 @@ export class World {
     this.travel(resident, room, x, bed ? deepest : this.between(RUG.from, RUG.to), bed?.kind);
   }
 
-  /** Se já está no quarto, o banheiro está livre e é a vez dele, reserva e entra. */
-  private enterCloset(resident: Resident): void {
+  /** Se já está no quarto, o armário está livre e é a vez dele, reserva e vai até as portas. */
+  private takeCloset(resident: Resident): void {
     const { x, floor, targetX, targetFloor, leavingBed, route } = resident;
     if (leavingBed || route.length > 0 || floor !== targetFloor) return;
     const room = this.layout.roomAt(targetX, targetFloor)!;
@@ -427,13 +433,13 @@ export class World {
       && this.layout.roomAt(other.targetX, floor) === room;
     for (const other of this.residents) {
       if (other === resident || other.floor !== floor) continue;
-      // Quem acabou de se trocar ainda está passando pela porta.
-      const inside = other.depth > BACK_WALL - 20 && this.layout.roomAt(other.x, floor) === room;
+      // Quem acabou de se trocar ainda está saindo: entre os beliches e o armário não cabem dois.
+      const inside = other.depth > BUNK.standing && this.layout.roomAt(other.x, floor) === room;
       if (inside || (other.changing && here(other) && (other.spot === 'closet' || other.waited > resident.waited))) return;
     }
     resident.spot = 'closet';
     resident.targetX = room.left + room.width / 2;
-    resident.targetDepth = CLOSET.inside;
+    resident.targetDepth = CLOSET.reach;
     if (resident.state === 'waiting') {
       // Sai de onde está parado, sem voltar antes para a faixa de travessia.
       resident.state = 'moving';
@@ -492,7 +498,7 @@ export class World {
 
   /**
    * Quantos Reds estão em cada sala, ou a caminho. Um quarto só recebe gente até o número de camas, e as
-   * de trabalho, até o de lugares: senão, com poucos quartos, o aquário inteiro acabaria na fila do banheiro.
+   * de trabalho, até o de lugares: senão, com poucos quartos, o aquário inteiro acabaria na fila do armário.
    */
   private guestsByRoom(): Map<Room, number> {
     const count = new Map<Room, number>();

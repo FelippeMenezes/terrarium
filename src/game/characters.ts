@@ -1,6 +1,7 @@
 // Animações dos Reds e formato das folhas de imagens do modo sem placa de vídeo, fotografadas por
 // photoStudio.ts.
 
+import { CHANGE } from '../sim/changing.ts';
 import { BUNK } from '../sim/furniture.ts';
 import { CM, RED_HEIGHT_CM } from '../sim/map.ts';
 
@@ -14,7 +15,7 @@ export const TILT = 0.13;
 
 export type Clip = 'walk' | 'ride' | 'eat' | 'dance' | 'sleep' | 'away' | 'toward' | 'lie' | 'climb' | 'lieSide' | 'sleepSide'
   | 'run' | 'runAway' | 'runToward' | 'dangle' | 'inspect' | 'valve'
-  | 'carry' | 'carryAway' | 'carryToward' | 'fetch' | 'cook' | 'pan' | 'serve';
+  | 'carry' | 'carryAway' | 'carryToward' | 'fetch' | 'cook' | 'pan' | 'serve' | 'change';
 const LENGTHS: Record<Clip, number> = {
   walk: 14,
   /** Parado. Os instantes de cada foto estão em RIDE_TIMES. */
@@ -56,6 +57,8 @@ const LENGTHS: Record<Clip, number> = {
   pan: 6,
   /** Pondo a comida pronta no buffet. */
   serve: 6,
+  /** Abrindo o armário e trocando de roupa em um salto giratório. Os instantes estão em CHANGE_TIMES. */
+  change: 20,
 };
 
 /** Primeiro quadro e quantidade de quadros de cada animação, em sequência na folha. */
@@ -74,21 +77,28 @@ export const IDLE_SECONDS = 9.6;
  * (troca a perna de apoio, vira a cabeça) e raras onde ele fica quieto.
  */
 const RIDE_TIMES = [0, 0.13, 0.19, 0.32, 0.45, 0.51, 0.6, 0.66, 0.84, 0.95];
+/** Os de `change`, em segundos: a mesma ideia, com mais fotos no ar, uma a cada oitavo do salto. */
+const CHANGE_TIMES = [
+  0, 0.3, 0.55, 0.7, 0.85, 1, 1.25, 1.65,
+  ...Array.from({ length: 8 }, (_, i) => CHANGE.jump.from + ((i + 0.01) / 8) * (CHANGE.jump.to - CHANGE.jump.from)),
+  CHANGE.jump.to, 2.8, 3, 3.4,
+].map((seconds) => seconds / CHANGE.seconds);
+/** Animações de fotos em instantes desiguais. */
+const TIMES: Partial<Record<Clip, number[]>> = { ride: RIDE_TIMES, change: CHANGE_TIMES };
 
 /** Têm começo e fim, em vez de se repetir. */
-export const hasEnd = (clip: Clip) => clip === 'fetch' || clip === 'pan' || clip === 'serve';
+export const hasEnd = (clip: Clip) => clip === 'fetch' || clip === 'pan' || clip === 'serve' || clip === 'change';
 
 /** Quadro de uma animação que se repete, a partir do seu começo na folha. */
 export function frameAt(clip: Clip, cycle: number): number {
-  const t = ((cycle % 1) + 1) % 1;
+  const t = hasEnd(clip) ? cycle : ((cycle % 1) + 1) % 1;
+  const times = TIMES[clip];
+  if (times) return times.filter((from) => from <= t).length - 1;
   if (hasEnd(clip)) return Math.min(CLIPS[clip].length - 1, Math.floor(cycle * CLIPS[clip].length));
-  if (clip !== 'ride') return Math.floor(t * CLIPS[clip].length);
-  return RIDE_TIMES.filter((from) => from <= t).length - 1;
+  return Math.floor(t * CLIPS[clip].length);
 }
 /** Ponto do ciclo em que esse quadro é fotografado. */
-export const frameTime = (clip: Clip, index: number): number => (
-  clip === 'ride' ? RIDE_TIMES[index]! : index / CLIPS[clip].length
-);
+export const frameTime = (clip: Clip, index: number): number => TIMES[clip]?.[index] ?? index / CLIPS[clip].length;
 
 /** Passagem suave de 0 a 1 enquanto `t` vai de `from` a `to`. */
 export function smooth(t: number, from: number, to: number): number {

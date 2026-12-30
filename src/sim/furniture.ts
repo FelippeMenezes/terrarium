@@ -20,7 +20,7 @@ export const PHONE_BOX = { length: 16 * CM, width: 8.7 * CM, height: 2.6 * CM };
 
 /**
  * Os beliches ficam com a ponta virada para o vidro: o primeiro encostado na parede lateral, e
- * os outros com um vão entre eles, por onde um Red passa. No meio da parede do fundo, o closet.
+ * os outros com um vão entre eles, por onde um Red passa. No meio da parede do fundo, o armário.
  */
 export const DORMITORY: BySize<{ bunks: number[]; stamps?: number; photo?: number }> = {
   1: { bunks: [-126, 126] },
@@ -55,13 +55,18 @@ export const BUNK = {
 };
 
 /**
- * Closet, que para quem joga é o banheiro, onde os Reds trocam de roupa: um vão na parede do fundo, no meio da sala, fechado por uma porta de
- * saloon. As duas folhas são caixas de creme dental em pé, e o vão tem o tamanho de uma caixa de
- * smartphone. `inside`: a profundidade em que o Red fica lá dentro, já longe do
- * giro das folhas.
+ * Armário do quarto, onde os Reds trocam de roupa: encostado no meio da parede do fundo e feito de caixas de creme dental
+ * achatadas. As duas portas abrem para fora. Medidas a partir do meio da sala, do piso e, em `reach` e `clear`, do vidro.
  */
 export const CLOSET = {
-  halfWidth: PHONE_BOX.width / 2, height: PHONE_BOX.length, deep: 92, inside: BACK_WALL + 64,
+  halfWidth: PHONE_BOX.width / 2, height: PHONE_BOX.length, deep: 5 * CM,
+  /** Grossura de cada caixa achatada, uns 3 mm: a mesma nas portas e no resto. */
+  thick: PHONE_BOX.height / 8,
+  /** Puxador, uma cabeça de alfinete: distância da ponta da folha, altura e quanto sai dela. */
+  knob: { inset: 4, height: 54, radius: 2, out: 4.5 },
+  /** Onde o Red alcança os puxadores, e onde fica com as portas abertas, fora do caminho delas. */
+  reach: BACK_WALL - 5 * CM - 24,
+  clear: BACK_WALL - 5 * CM - 56,
 };
 export const hasCloset = (activity: Activity) => activity === 'sleep';
 
@@ -313,7 +318,7 @@ export function workSpotsOf(activity: Activity, modules: Modules): (Spot & { dep
 /** Para que lado do beliche fica a escada: 1 = direita, -1 = esquerda. `x`: a partir do meio da sala. */
 export const ladderSide = (x: number): 1 | -1 => (x < 0 ? 1 : -1);
 
-/** Lugar que um Red reserva só para si: a cama de baixo, a de cima, o closet, uma roda, o filtro ou o registro da água, ou um da cozinha. */
+/** Lugar que um Red reserva só para si: a cama de baixo, a de cima, o armário, uma roda, o filtro ou o registro da água, ou um da cozinha. */
 export type SpotKind = 'lower' | 'upper' | 'closet' | 'wheel' | 'filter' | 'valve' | 'fridge' | 'stove' | 'buffet';
 export interface Spot { kind: SpotKind; /** Onde se para para usá-lo. */ x: number }
 

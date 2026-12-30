@@ -13,7 +13,7 @@ describe('Quarto', () => {
     expect(PHONE_BOX.length).toBeGreaterThan(RED_HEIGHT_CM * CM);
   });
 
-  it.each([1, 2, 3] as Modules[])('com %i módulo(s), um Red passa entre um beliche e outro, e na frente do closet', (modules) => {
+  it.each([1, 2, 3] as Modules[])('com %i módulo(s), um Red passa entre um beliche e outro, e na frente do armário', (modules) => {
     const items = [
       ...DORMITORY[modules].bunks.map((x) => {
         const [left, right] = x < 0 ? [BUNK.halfWidth, BUNK.ladderReach] : [BUNK.ladderReach, BUNK.halfWidth];
@@ -45,11 +45,11 @@ describe('Quarto', () => {
     expect(BUNK.front).toBeGreaterThan(DOOR_DEPTH + DOOR_HALF);
   });
 
-  it('os canudos de ar passam acima das portas, do closet e dos beliches', () => {
+  it('os canudos de ar passam acima das portas, do armário e dos beliches', () => {
     // A saída do meio do teto é o ponto mais baixo: desce menos de 30 a partir do canudo principal
     const lowest = ROOM_INNER.height - AIR.inset - 30;
     // O lápis do beliche termina a 128 do chão (bunkBed, em rooms.glsl)
-    expect(lowest).toBeGreaterThan(Math.max(128, DOOR_HEIGHT, CLOSET.height + 7));
+    expect(lowest).toBeGreaterThan(Math.max(128, DOOR_HEIGHT, CLOSET.height));
   });
 
   it('os canudos de ar não atravessam o teto, e a saída do meio fica dentro da sala', () => {
@@ -77,10 +77,16 @@ describe('Quarto', () => {
     expect(ledsOf(3)).toEqual([-MODULE_WIDTH, 0, MODULE_WIDTH]);
   });
 
-  it('dentro do closet, o Red fica todo atrás da parede do fundo', () => {
-    const body = 20;
-    expect(CLOSET.inside - body).toBeGreaterThan(BACK_WALL);
-    expect(CLOSET.inside + body).toBeLessThan(BACK_WALL + CLOSET.deep);
+  it('as portas do armário têm a grossura de uma caixa de creme dental achatada: 3 mm', () => {
+    expect((CLOSET.thick / CM) * 10).toBeGreaterThan(2.9);
+    expect((CLOSET.thick / CM) * 10).toBeLessThan(3.5);
+  });
+
+  it('o Red cabe entre o armário e os beliches, na frente das portas', () => {
+    const front = BACK_WALL - CLOSET.deep - CLOSET.thick;
+    expect(CLOSET.reach).toBeLessThan(front);
+    expect(CLOSET.clear).toBeLessThan(front - CLOSET.halfWidth);
+    expect(CLOSET.clear).toBeGreaterThan(BUNK.standing);
   });
 });
 
@@ -112,9 +118,9 @@ describe('Encanamento contra incêndio', () => {
     expect(SPRINKLERS[3].depth).toBe(POWER.led.depth);
   });
 
-  it('o cano passa entre o canudo de ar e o closet, e o ramal, na frente do canudo', () => {
+  it('o cano passa entre o canudo de ar e o armário, e o ramal, na frente do canudo', () => {
     expect(WATER.drop - WATER.joint).toBeGreaterThan(AIR.inset + AIR.main);
-    expect(ROOM_INNER.height - WATER.drop - WATER.joint).toBeGreaterThan(Math.max(CLOSET.height + 7, DOOR_HEIGHT));
+    expect(ROOM_INNER.height - WATER.drop - WATER.joint).toBeGreaterThan(Math.max(CLOSET.height, DOOR_HEIGHT));
     expect(WATER.rise - WATER.joint).toBeGreaterThan(AIR.inset + AIR.main);
     expect(WATER.gap).toBeGreaterThan(WATER.joint);
     // O ramal passa por baixo dos fios do teto

@@ -7,7 +7,7 @@ import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/closetBrand.ts';
 import * as layout from '../../src/game/rooms.ts';
 import { lightingOf } from '../../src/game/roomLights.ts';
 import {
-  AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, CHARGER, CLOSET, DORMITORY, GEARS, hasCloset, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
+  AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, CHARGER, CLOSET, DORMITORY, GEARS, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
   SHAKER, shakersOf, wallThingsOf, SPARE_BOTTLE, spareBottlesOf, SPRINKLERS, STATION, WATER, WHEEL, WHEEL_AXLE, WHEEL_REACH,
 } from '../../src/sim/furniture.ts';
 import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/map.ts';
@@ -227,7 +227,7 @@ try {
     gl.uniform1f(at('uRise'), l.bunk.rise);
     gl.uniform1f(at('uRungs'), l.bunk.rungs);
     gl.uniform2f(at('uMarks'), l.marks.y, l.marks.z);
-    gl.uniform3f(at('uCloset'), l.closet.halfWidth, l.closet.height, l.closet.deep);
+    gl.uniform4f(at('uCloset'), l.closet.halfWidth, l.closet.height, l.closet.deep, l.closet.thick);
     gl.uniform2f(at('uSleeper'), l.bunk.hip, l.bunk.ladder);
     gl.uniform1fv(at('uAir'), l.air);
     gl.uniform1fv(at('uPower'), l.power);
@@ -248,6 +248,7 @@ try {
     gl.uniform1i(at('uWatch'), 5);
     gl.uniform1i(at('uCalendar'), 6);
     gl.uniform1i(at('uBadge'), 7);
+    gl.uniform1i(at('uBoxes'), 8);
     window.retries = 0;
 
     /** Guarda uma pintura em uma vaga de textura. A vaga 0 é das fotos. */
@@ -340,6 +341,9 @@ try {
   await page.evaluate((image) => window.usePainting(6, image), calendar);
   const badge = await page.evaluate(paintBadge, KITCHEN.badge);
   await page.evaluate((image) => window.usePainting(7, image), badge);
+  // As caixas de creme dental do armário. Com mais pontos que o resto: são vistas de perto, e têm letras.
+  const boxes = await page.evaluate(paintBoxes, { brands: CLOSET_BRANDS, size: 1024, ratio: CLOSET.height / CLOSET.halfWidth });
+  await page.evaluate((image) => window.usePainting(8, image), boxes);
 
   await mkdir(output, { recursive: true });
   // Peças avulsas: os números são os de rooms.glsl, a partir de LOOSE.
@@ -355,10 +359,9 @@ try {
     const size = [modules * MODULE_WIDTH, layout.FLOOR_HEIGHT];
     jobs.push({ name: `${name}-flat`, piece, room, size, eye: [0, layout.FLAT_EYE_Y] });
   }
-  // Caixas da porta do closet, nos dois modos. Com mais pontos que o resto: são vistas de perto, e têm letras.
+  // As mesmas caixas, para as portas, que são do jogo nos dois modos
   if (!only || CLOSET_SHEET.startsWith(only)) {
-    const boxes = { brands: CLOSET_BRANDS, size: 1024, ratio: CLOSET.height / CLOSET.halfWidth };
-    const data = Buffer.from(await page.evaluate(paintBoxes, boxes), 'base64');
+    const data = Buffer.from(boxes, 'base64');
     await writeFile(new URL(`${CLOSET_SHEET}.webp`, output), data);
     console.log(`${CLOSET_SHEET}.webp  ${Math.round(data.length / 1024)} kB`);
   }
@@ -506,11 +509,8 @@ async function buildMesh(page, scene) {
   };
   const wall = (from, to, bottom) =>
     quad([[from, bottom, back], [to, bottom, back], [to, H, back], [from, H, back]], [0, 0, 1]);
-  const { halfWidth, height } = CLOSET;
   const shell = [
-    // Fundo, em volta do vão do closet, que o jogo desenha (Closets3D.ts)
-    ...(hasCloset(scene.activity)
-      ? [wall(-W, -halfWidth, 0), wall(halfWidth, W, 0), wall(-halfWidth, halfWidth, height)] : [wall(-W, W, 0)]),
+    wall(-W, W, 0),
     quad([[-P, 0, edge], [P, 0, edge], [P, 0, back], [-P, 0, back]], [0, 1, 0]),
     quad([[-P, H, edge], [P, H, edge], [P, H, back], [-P, H, back]], [0, -1, 0], 0.7),
     // A frente das tábuas do piso e do teto de baixo, e a beirada delas que aparece acima e abaixo do vidro
@@ -549,7 +549,7 @@ async function buildMesh(page, scene) {
     }) && !(n[1] < -0.9 && surface.positions[t[0]][1] < 3);
   });
   // A sala de vidro não tem móvel nenhum para simplificar
-  const light = !seen.length ? { positions: [], triangles: [] } : simplify({ positions: surface.positions, triangles: seen }, layout.furnitureTriangles(scene.activity) * scene.modules);
+  const light = !seen.length ? { positions: [], triangles: [] } : simplify({ positions: surface.positions, triangles: seen }, layout.furnitureTriangles(scene.activity, scene.modules));
   // Os canudos de ar e os fios são finos: ganham o dobro de pontos na textura. Cada trecho reto é
   // recortado à parte, senão formariam um "T", com muita textura vazia em volta. O do fundo vai em duas
   // metades: inteiro, o da sala de 3 módulos não caberia na largura da textura. O carregador ganha o triplo, por causa
@@ -571,12 +571,14 @@ async function buildMesh(page, scene) {
     if (sprinkler >= 0 && y > H - 40 && Math.abs(z - (edge - depth)) < 8) piece = `sprinkler${sprinkler}`;
     if (scene.activity === 'water' && y < H - 32) piece = waterPiece(x, y, edge - z, scene.modules) ?? 'furniture';
     if (scene.activity === 'cook' && y < H - 32) piece = kitchenPiece(x, y, edge - z, scene.modules) ?? 'furniture';
+    // O armário, com as roupas: as estampas são miúdas
+    if (scene.activity === 'sleep' && Math.abs(x) < CLOSET.halfWidth + 1 && y < CLOSET.height + 1 && z < back + CLOSET.deep + 1) piece = 'closet';
     if (!pieces.has(piece)) pieces.set(piece, []);
     pieces.get(piece).push(t);
   }
   const furniture = [...pieces].flatMap(([piece, triangles]) =>
     cutCharts({ positions: light.positions, triangles })
-      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge)/.test(piece) ? 8 : piece === 'calendar' ? 6 : /^(charger|battery|sprinkler|valve)/.test(piece) ? 3 : piece.startsWith('pump') ? 1.5 : 2 })));
+      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge)/.test(piece) ? 8 : piece === 'calendar' ? 6 : /^(charger|battery|sprinkler|valve)/.test(piece) ? 3 : piece === 'closet' ? 1.2 : piece.startsWith('pump') ? 1.5 : 2 })));
   const mesh = unwrap([...shell, ...furniture], ...layout.atlasSize(scene.activity, scene.modules), layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];

@@ -1,5 +1,5 @@
 /**
- * Pinta as caixas de creme dental da porta do closet, em pé, uma por coluna. Roda dentro do
+ * Pinta as caixas de creme dental do armário do quarto, em pé, uma por coluna. Roda dentro do
  * navegador (page.evaluate): por isso não usa nada de fora da função. As marcas são de brincadeira
  * e o desenho é todo por código, sem foto nem logotipo de verdade.
  * `ratio`: comprimento da caixa dividido pela largura.

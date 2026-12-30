@@ -22,7 +22,8 @@ uniform float uBedDepth; // meio do beliche, a partir do vidro
 uniform float uRise;     // quanto a cama de cima está acima da de baixo
 uniform float uRungs;    // degraus até ela
 uniform vec2 uMarks;     // meio das marcas da caixa: altura, na ponta; e z, embaixo da tampa
-uniform vec3 uCloset;    // closet no meio da parede do fundo: meia largura, altura e fundura
+uniform vec4 uCloset;    // armário no meio da parede do fundo do quarto: meia largura, altura, fundura e grossura das caixas
+uniform sampler2D uBoxes; // as caixas de creme dental, lado a lado (paint-boxes.js)
 uniform float uAir[4];   // canudos de ar: raio, raio dos furos, distância da quina e z da saída do teto
 uniform float uPower[6]; // fios e LED: raio do fio e do cobre, distância do teto; raio, altura e z da LED
 uniform float uLeds[3];  // x de cada LED
@@ -75,7 +76,8 @@ const float WALL = 1., FLOOR = 2., SLABM = 3., WOOD = 4., CARD = 5., PENCIL = 6.
   MAT = 27., GRAVEL = 30., STRIPE = 34., DOOR = 35., GLASS = 36., STRAW = 40., WIRE = 41., COPPER = 42., LED = 43., CHARGER = 44., BATTERY = 45., CHARGING = 46., PEN = 47., CAP = 48., GOLD = 49., SPRAY = 50., LOOSE_BATTERY = 51.,
   PUMP = 52., FILTER = 53., HOSE = 54., STICK = 55., BOTTLE = 57., PVC = 58., BRONZE = 59.,
   COOLER = 60., TRAY = 61., GELPACK = 62., ICE = 63., GRIDDLE = 65., SANDWICH = 66., POT = 68., GRANITE = 69., MOSAIC = 70., DISH = 71., LETTUCE = 73., SHAKER = 74.,
-  CHEESE = 75., BROCCOLI = 76., CARROT = 77., EGG = 78., SAUSAGE = 79., TOMATO = 80., POPCORN = 81., EXHAUST = 82., WATCH = 83., CALENDAR = 84., RULER = 85., BADGE = 86.;
+  CHEESE = 75., BROCCOLI = 76., CARROT = 77., EGG = 78., SAUSAGE = 79., TOMATO = 80., POPCORN = 81., EXHAUST = 82., WATCH = 83., CALENDAR = 84., RULER = 85., BADGE = 86.,
+  CARTON = 87., GARMENT = 88., TOOTHPICK = 93., FOLDED = 94., SHOE = 95.;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float hash3(vec3 p) { return hash(p.xy + p.z * 17.17); }
@@ -137,10 +139,8 @@ vec3 glassColor(vec3 p) {
 
 // ---------- Casca da sala ----------
 void shell(inout vec2 m, vec3 p) {
-  // A parede do fundo, com o vão do closet
-  float closet = room == 0 ? max(abs(p.x) - uCloset.x, p.y - uCloset.y) : 1e3;
-  add(m, max(p.z - BACK, -closet), WALL);
-  add(m, p.z - BACK + uCloset.z, WALL);
+  // A parede do fundo
+  add(m, p.z - BACK, WALL);
   // Paredes laterais, com o vão da porta: a tábua do lado da sala e, recuado, o vidro (o jogo o cobre com o dele,
   // que muda conforme o vizinho). A folha fica recuada dentro da parede.
   float x = abs(p.x) - W;
@@ -870,14 +870,82 @@ void airAndPower(inout vec2 m, vec3 p) {
   power(m, p);
 }
 
+// ---------- Armário ----------
+/** Altura do palito que serve de cabideiro, e de cada prateleira. */
+const float RAIL = 121.;
+const vec2 CLOSET_SHELVES = vec2(27., 53.);
+/** Uma das 5 roupas penduradas, meio de lado para mostrar a frente. x: ombro a ombro; y: a partir do palito, para baixo. */
+vec3 fromHanger(vec3 q, float i) {
+  vec3 g = q - vec3((i - 2.) * 11., RAIL, uCloset.z * .5);
+  g.xz = rot(.95) * g.xz;
+  return vec3(g.x, -g.y - 5., g.z);
+}
+float garment(vec3 g, float i) {
+  float x = abs(g.x), d;
+  if (i == 3.) {
+    // Calça, presa pela cintura
+    vec2 leg = vec2(x - 4.5 - .03 * g.y, g.y - 23.);
+    d = min(box(vec3(leg, 0), vec3(3.9, 22., 1.), 1.), box(vec3(x, g.y - 5.5, 0), vec3(8.2, 5.5, 1.), 1.));
+  } else {
+    bool dress = i == 1.;
+    float tall = dress ? 47. : i == 2. ? 25. : 28., wide = dress ? 7. + max(g.y - 12., 0.) * .19 : 10.;
+    d = max(x - wide, max(g.y - tall, x * .42 - g.y));
+    // Mangas curtas no vestido e na camiseta; compridas nas outras
+    vec2 cuff_ = dress ? vec2(12., 9.) : i == 2. ? vec2(15.5, 12.) : vec2(14.5, 25.);
+    d = smin(d, cap(vec3(x, g.y, 0), vec3(7.5, 5.6, 0), vec3(cuff_, 0), dress ? 2.8 : 3.3), 1.5);
+    d = max(d, 3.4 - length(vec2(x, g.y + .4)));
+  }
+  // Pregas do pano pendurado, mais fundas perto da barra
+  float thick = 1.9 + .9 * sin(g.x * .85 + i * 2.) * smoothstep(2., 26., g.y);
+  vec2 e = vec2(d + 1.2, abs(g.z) - thick + 1.2);
+  return (min(max(e.x, e.y), 0.) + length(max(e, 0.)) - 1.2) * .75;
+}
+/**
+ * O armário do quarto: caixas de creme dental achatadas, um palito de dente como cabideiro, cabides de clipe de
+ * papel e roupas, que são só enfeite. As portas são do jogo (Closets3D.ts).
+ */
+void wardrobe(inout vec2 m, vec3 p) {
+  vec3 q = p - vec3(0, 0, BACK);
+  float w = uCloset.x, h = uCloset.y, d = uCloset.z, t = uCloset.w * .5;
+  float around = box(q - vec3(0, h * .5, d * .5), vec3(w, h * .5, d * .5) + 2., 0.);
+  if (around > 10.) { add(m, around, CARTON); return; }
+  add(m, box(vec3(abs(q.x) - w + t, q.y - h * .5, q.z - d * .5), vec3(t, h * .5, d * .5), .5), CARTON);
+  add(m, box(vec3(q.x, abs(q.y - h * .5) - h * .5 + t, q.z - d * .5), vec3(w, t, d * .5), .5), CARTON);
+  add(m, box(q - vec3(0, h * .5, 1.), vec3(w - 1., h * .5 - 1., 1.), .3), CARTON);
+  for (int i = 0; i < 2; i++) {
+    float shelf = i == 0 ? CLOSET_SHELVES.x : CLOSET_SHELVES.y;
+    add(m, box(q - vec3(0, shelf, d * .5 - 1.), vec3(w - t, t, d * .5 - 1.), .5), CARTON);
+    // Três pilhas de roupa dobrada em cada uma
+    float pile = clamp(floor(q.x / 22. + .5), -1., 1.);
+    for (int j = 0; j < 3; j++) {
+      if (i == 1 && j == 2) continue;
+      vec3 f = q - vec3(pile * 22. + (hash(vec2(float(j), pile + float(i) * 3.)) - .5) * 1.6, shelf + t + 2.4 + float(j) * 4.7, d * .5 + 1.);
+      add(m, box(f, vec3(9.2, 2.35, 13.5), 2.1), FOLDED);
+    }
+  }
+  add(m, cap(q, vec3(-w, RAIL, d * .5), vec3(w, RAIL, d * .5), 1.15), TOOTHPICK);
+  for (int i = 0; i < 5; i++) {
+    vec3 g = fromHanger(q, float(i));
+    add(m, garment(g, float(i)), GARMENT + float(i));
+    // O gancho do cabide
+    add(m, max(torus(vec3(g.x, g.z, g.y + 4.2), 2.2, .7), g.y + 4.2 - 1.6), METAL);
+    add(m, cap(g, vec3(0, -2.4, 0), vec3(0, 3., 0), .7), METAL);
+    if (i == 3) add(m, cap(g, vec3(-8., 1.2, 0), vec3(8., 1.2, 0), .8), METAL);
+  }
+  // Embaixo, três pares de tênis
+  vec3 s = q - vec3(clamp(floor(q.x / 22. + .5), -1., 1.) * 22., 2. * t, d * .5 + 2.);
+  s.x = abs(s.x) - 4.7;
+  float shoe = cap(s, vec3(0, 3.4, -5.), vec3(0, 2.8, 6.5), 3.7);
+  shoe = smin(shoe, cap(s, vec3(0, 3.4, -5.), vec3(0, 7.6, -5.4), 3.3), 3.);
+  shoe = max(shoe, -cap(s, vec3(0, 8., -5.4), vec3(0, 14., -5.6), 2.3));
+  add(m, max(shoe, -s.y), SHOE);
+}
+
 void dormitory(inout vec2 m, vec3 p) {
   airAndPower(m, p);
   int bed = BED;
   bunkBed(m, vec3((p.x - uAt[bed]) * INNER(bed), p.y, p.z - BED_Z));
-  // Batente do closet. A porta é desenhada pelo jogo (Closets3D.ts), com as caixas de paint-boxes.js
-  vec3 q = vec3(abs(p.x), p.y, p.z - BACK);
-  add(m, box(q - vec3(uCloset.x + 3.5, uCloset.y * .5, 0), vec3(3.5, uCloset.y * .5, 3.5), 1.), WOOD);
-  add(m, box(q - vec3(0, uCloset.y + 3.5, 0), vec3(uCloset.x + 7., 3.5, 3.5), 1.), WOOD);
+  wardrobe(m, p);
 
   // Três selos e uma foto instantânea (5,4 x 8,6 cm)
   for (int i = 0; i < 3; i++) {
@@ -1390,6 +1458,55 @@ vec3 clearGlass(vec3 p, vec3 n, out float gloss, out vec3 glow) {
   glow = c * .72;
   return c * .3;
 }
+/** Cores das roupas do armário. */
+vec3 clothTint(float i) {
+  return i < 1. ? vec3(.62, .07, .07) : i < 2. ? vec3(.86, .6, .1) : i < 3. ? vec3(.07, .4, .4) : i < 4. ? vec3(.78, .75, .68)
+    : i < 5. ? vec3(.1, .2, .5) : i < 6. ? vec3(.72, .28, .38) : vec3(.2, .42, .16);
+}
+vec3 garmentColor(vec3 g, float i) {
+  float weave = .94 + .08 * noise(g.xy * 2.2);
+  if (i == 0.) {
+    // Camisa xadrez, com os botões
+    vec2 k = abs(fract(vec2(g.x, g.y) / 5.2) - .5);
+    vec3 c = mix(vec3(.6, .06, .05), vec3(.1, .02, .03), .42 * step(.27, k.x) + .42 * step(.27, k.y));
+    if (abs(g.x) < 1.3) c = vec3(.5, .05, .045);
+    if (length(vec2(g.x, (fract(g.y / 5.) - .5) * 5.)) < .7) c = vec3(.85, .82, .75);
+    return c * weave;
+  }
+  if (i == 1.) {
+    // Vestido de bolinhas
+    vec2 u = vec2(g.x + 2.5 * mod(floor(g.y / 4.4), 2.), g.y), k = fract(u / vec2(5., 4.4)) - .5;
+    return mix(vec3(.88, .62, .1), vec3(.92, .9, .84), smoothstep(1.15, .85, length(k * vec2(5., 4.4)))) * weave;
+  }
+  // Camiseta listrada
+  if (i == 2.) return mix(vec3(.84, .84, .8), vec3(.06, .16, .42), step(.5, fract(g.y / 5.))) * weave;
+  if (i == 3.) {
+    // Jeans, com a costura do lado
+    vec3 c = vec3(.09, .2, .42) * (.8 + .35 * noise(g.xy * vec2(1.8, .3)));
+    if (g.y < 2.6) c *= .75;
+    return abs(abs(g.x) - 7.) < .3 ? vec3(.7, .42, .12) : c;
+  }
+  // Moletom verde, com o bolso e o punho
+  vec3 c = vec3(.08, .42, .36);
+  if (abs(g.x) < 6. && g.y > 15. && g.y < 23.) c *= .78;
+  if (g.y > 25.) c *= .7;
+  return c * weave;
+}
+/** Caixa achatada: impressa por fora, papelão claro por dentro e na grossura. */
+vec3 cartonColor(vec3 q, vec3 n, out float gloss) {
+  gloss = .25;
+  float side = abs(q.x) - uCloset.x, top = q.y - uCloset.y;
+  vec2 u = vec2(-1.);
+  if (side > -.5 && abs(n.x) > .6) u = vec2((q.x < 0. ? .0 : 3.) + (q.x < 0. ? q.z / uCloset.z : 1. - q.z / uCloset.z), q.y / uCloset.y);
+  if (top > -.5 && n.y > .6) u = vec2(1. + 1. - q.z / uCloset.z, q.x / (2. * uCloset.x) + .5);
+  // A pintura já traz a luz fria do quarto: aqui ela é desfeita
+  if (u.x >= 0.) return pow(textureLod(uBoxes, vec2(clamp(fract(u.x), .02, .98) + floor(u.x), clamp(u.y, .01, .99)) * vec2(.25, 1.), 1.).rgb / vec3(.7, .73, .88), vec3(2.2));
+  gloss = .05;
+  vec3 c = vec3(.5, .46, .4) * (.86 + .22 * fbm(q.xy * .12 + q.z * .1));
+  // Na grossura aparecem as duas camadas da caixa achatada
+  if (n.z > .7 && q.z > uCloset.z - 1.5) c = vec3(.42, .34, .26) * (.8 + .3 * noise(q.xy * .8));
+  return c;
+}
 vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out vec3 glow) {
   gloss = .08; mirror = 0.; glow = vec3(0);
   if (id == STRIPE + 200.) { gloss = .55; return pipeColor(p) * .8; }
@@ -1408,11 +1525,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
       return vec3(0);
     }
     vec2 u = abs(n.z) > .5 ? p.xy : vec2(p.z + 30., p.y);
-    if (room == 0) {
-      // Dentro do closet: escurece para o fundo
-      if (p.z < BACK - .5) return vec3(.06, .04, .035) * mix(.25, 1., smoothstep(-uCloset.z, 0., p.z - BACK));
-      return notebook(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
-    }
+    if (room == 0) return notebook(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
     if (room == 2) {
       gloss = .3;
       // Nas paredes laterais, uma placa inteira logo depois da porta
@@ -1506,6 +1619,24 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     if (abs(u.x) > frame.x || abs(u.y) > frame.y) return vec3(.82, .78, .68);
     float hill = step(u.y, frame.y * (.3 * sin(u.x * .13 + seed) - .2));
     return mix(mix(vec3(.75, .55, .35), vec3(.4, .55, .65), u.y / frame.y * .5 + .5), fabric(seed) * 1.2, hill);
+  }
+  if (id == CARTON) return cartonColor(p - vec3(0, 0, BACK), n, gloss);
+  if (id >= GARMENT && id < TOOTHPICK) return garmentColor(fromHanger(p - vec3(0, 0, BACK), id - GARMENT), id - GARMENT);
+  if (id == TOOTHPICK) return vec3(.72, .52, .3) * (.88 + .2 * noise(p.xy * vec2(.2, 2.)));
+  if (id == FOLDED) {
+    vec3 q = p - vec3(0, 0, BACK);
+    float pile = clamp(floor(q.x / 22. + .5), -1., 1.), up = q.y > CLOSET_SHELVES.y ? 1. : 0.;
+    float layer = floor((q.y - (up > .5 ? CLOSET_SHELVES.y : CLOSET_SHELVES.x) - uCloset.w * .5) / 4.7);
+    vec3 c = clothTint(mod(pile + 1. + layer * 2. + up * 4., 7.));
+    // A dobra, no meio da frente
+    if (n.z > .5) c *= 1. - .45 * smoothstep(.7, .2, abs(fract((q.y - (up > .5 ? CLOSET_SHELVES.y : CLOSET_SHELVES.x) - uCloset.w * .5) / 4.7) - .5) * 4.7);
+    return c;
+  }
+  if (id == SHOE) {
+    vec3 q = p - vec3(0, 0, BACK);
+    float pair = clamp(floor(q.x / 22. + .5), -1., 1.);
+    if (q.y < uCloset.w + 2.2) return vec3(.78, .77, .74);
+    return pair < 0. ? vec3(.55, .05, .06) : pair < .5 ? vec3(.7, .7, .68) : vec3(.05, .16, .36);
   }
   if (id == STRAW) return strawColor(p, gloss);
   if (id == PEN) return penColor(p, n, gloss);
