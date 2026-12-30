@@ -1,7 +1,7 @@
 import type { Personality } from '../sim/types.ts';
-import { CLIPS, isLying, type Clip } from './characters.ts';
+import { CLIPS, hasEnd, isLying, type Clip } from './characters.ts';
 import {
-  add, ANKLE, apply, ARM as ARM_LENGTH, dot, FIGURES, footSize, legOf, mul, NECK, scale, shoulderOf, solve, SPINE, SPINE_BENDS,
+  add, ANKLE, apply, ARM as ARM_LENGTH, dot, FIGURES, footSize, legOf, mul, NECK, panAt, scale, shoulderOf, solve, SPINE, SPINE_BENDS,
   sub, thighOf, TOE_JOINT, unit,
   type Figure, type FigureId, type Mat3, type Solved, type Vec3,
 } from './poses.ts';
@@ -17,8 +17,10 @@ export const BONES = [
   // Giram metade do que a junta dobra: seguram a grossura do cotovelo e do joelho, que com dois ossos
   // só murchariam como uma mangueira. Também é onde uma cotoveleira ou joelheira se prende.
   'elbowL', 'elbowR', 'kneeL', 'kneeR',
-  // A prancheta e o lápis. Como a comida, só aparecem em uma animação.
+  // A prancheta e o lápis, que na cozinha é a espátula. Como a comida, só aparecem em uma animação.
   'board', 'pencil',
+  // A frigideira, só de quem cozinha.
+  'pan',
 ] as const;
 export type Bone = (typeof BONES)[number];
 export const boneIndex = (bone: Bone) => BONES.indexOf(bone);
@@ -129,27 +131,34 @@ export function toBones(pose: Solved, rest: Vec3[], size: number): Float32Array<
     set(`toes${side}`, pose.toes[i]!, add(ankle, toes), add(joint(leg + 2), apply(foot, toes)));
   });
   const hands = scale(add(joint(5), joint(8)), 0.5);
-  if (pose.food) set('food', pose.body, [0, 0, 0], add(hands, apply(pose.body, [0, 1.6, 2.6])));
+  if (pose.foodAt) set('food', pose.body, [0, 0, 0], apply(pose.body, pose.foodAt));
+  else if (pose.food) set('food', pose.body, [0, 0, 0], add(hands, apply(pose.body, [0, 1.6, 2.6])));
   else hide('food', hands);
   if (pose.board) set('board', mul(pose.body, pose.board.turn), [0, 0, 0], apply(pose.body, pose.board.at));
   else hide('board', hands);
   if (pose.board) set('pencil', mul(pose.body, PENCIL), [0, 0, 0], apply(pose.body, pose.board.tip));
+  else if (pose.tool) set('pencil', mul(pose.body, arc([0, 1, 0], pose.tool.way)), [0, 0, 0], apply(pose.body, pose.tool.at));
   else hide('pencil', hands);
+  if (pose.pan) set('pan', mul(pose.body, pose.pan.turn), [0, 0, 0], apply(pose.body, pose.pan.at));
+  else hide('pan', hands);
   out.set([pose.eyeOpen, pose.smile, pose.mouthOpen, ...pose.gaze], FACE);
   return out;
 }
 
 /** Animações do modelo 3D. De costas e de frente são o mesmo andar (ou correr), com o Red girado. */
-export type ModelClip = Exclude<Clip, 'away' | 'toward' | 'runAway' | 'runToward'>;
+export type ModelClip = Exclude<Clip, 'away' | 'toward' | 'runAway' | 'runToward' | 'carryAway' | 'carryToward'>;
 export function modelClip(clip: Clip): ModelClip {
   if (clip === 'away' || clip === 'toward') return 'walk';
+  if (clip === 'carryAway' || clip === 'carryToward') return 'carry';
   return clip === 'runAway' || clip === 'runToward' ? 'run' : clip;
 }
 
 /** Quem está parado tem um ciclo de quase 10 segundos, e por isso mais amostras. */
 const samplesIn = (clip: ModelClip) => (clip === 'ride' ? 96 : 32);
 /** Nestas, quem vira o Red é o jogo: a pose sai de frente. */
-const FORWARD: ModelClip[] = ['walk', 'run', 'climb', 'inspect', 'valve'];
+const FORWARD: ModelClip[] = ['walk', 'run', 'climb', 'inspect', 'valve', 'carry', 'fetch', 'cook', 'pan', 'serve', 'eat'];
+/** Têm começo e fim; as outras animações se repetem. */
+const playsOnce = (clip: ModelClip) => isLying(clip) || hasEnd(clip);
 const tables = new Map<string, Float32Array[]>();
 
 /**
@@ -161,16 +170,26 @@ function samplesOf(personality: Personality, figure: FigureId, clip: ModelClip):
   let table = tables.get(key);
   if (!table) {
     const rest = restJoints(FIGURES[figure]);
-    // Deitar tem começo e fim; as outras animações se repetem.
+    const once = playsOnce(clip);
     const end = isLying(clip) ? (CLIPS.lie.length - 1) / CLIPS.lie.length : 1;
     const samples = samplesIn(clip);
-    const steps = isLying(clip) ? samples - 1 : samples;
+    const steps = once ? samples - 1 : samples;
     table = Array.from({ length: samples }, (_, i) => (
       toBones(solve(clip, (i / steps) * end, personality, figure, FORWARD.includes(clip) ? 0 : undefined), rest, footSize(FIGURES[figure]))
     ));
     tables.set(key, table);
   }
   return table;
+}
+
+/** Um osso encolhido a zero esconde a peça presa nele. */
+export function isShown(pose: Float32Array, bone: Bone): boolean {
+  const at = boneIndex(bone) * 12;
+  return Math.abs(pose[at]!) + Math.abs(pose[at + 4]!) + Math.abs(pose[at + 8]!) > 0.02;
+}
+export function copyBone(out: Float32Array, from: Float32Array, bone: Bone): void {
+  const at = boneIndex(bone) * 12;
+  for (let i = at; i < at + 12; i++) out[i] = from[i]!;
 }
 
 const mix = (out: Float32Array, a: Float32Array, b: Float32Array, amount: number) => {
@@ -183,10 +202,13 @@ export function samplePose(
 ): void {
   const table = samplesOf(personality, figure, clip);
   const { length } = table;
-  const position = isLying(clip) ? cycle * (length - 1) : (cycle % 1) * length;
+  const once = playsOnce(clip);
+  const position = once ? Math.min(1, cycle) * (length - 1) : (cycle % 1) * length;
   const index = Math.min(length - 1, Math.floor(position));
-  const next = isLying(clip) ? Math.min(length - 1, index + 1) : (index + 1) % length;
+  const next = once ? Math.min(length - 1, index + 1) : (index + 1) % length;
   mix(out, table[index]!, table[next]!, position - index);
+  // A frigideira nunca aparece pela metade: ou está com ele, ou no lugar dela.
+  if (!isShown(table[index]!, 'pan') || !isShown(table[next]!, 'pan')) copyBone(out, table[index]!, 'pan');
 }
 
 /** Tomba a pose inteira em volta de um ponto à altura `pivot`. Positivo: sentido do relógio, para quem olha. */
@@ -204,3 +226,13 @@ export function tiltPose(pose: Float32Array, angle: number, pivot: number): void
 /** Aproxima `out` de `target`: funde uma animação na outra. */
 export const blendPose = (out: Float32Array, target: Float32Array, amount: number) =>
   mix(out, out, target, amount);
+
+/** Só a frigideira, encostada na sanduicheira, vista por quem cozinha. `yaw`: giro já gravado, para as fotos. */
+export function restingPan(yaw = 0): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(POSE_SIZE);
+  const { at, turn } = panAt(0);
+  const spun = spin([0, 1, 0], yaw);
+  const [place, rows] = [apply(spun, at), mul(spun, turn)];
+  rows.forEach((row, i) => out.set([...row, place[i]!], boneIndex('pan') * 12 + i * 4));
+  return out;
+}

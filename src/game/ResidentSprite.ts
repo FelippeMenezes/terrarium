@@ -3,8 +3,8 @@ import { CHARACTER_SCALE, type Clip, CLIPS, frameAt, FRAME_WIDTH, isLying, lieFr
 import type { Look } from '../sim/types';
 import type { Place, ResidentMotion } from './ResidentMotion';
 import { floorY } from './rooms';
-import { isTreatingWater } from './Valves';
 import { isRunningInWheel, wheelSide } from './Wheels';
+import { workYaw } from './work';
 
 /** Duração da fusão entre uma animação e outra, em milissegundos. */
 const FADE = 150;
@@ -29,7 +29,8 @@ export class ResidentSprite {
   private ghost: Phaser.GameObjects.Image | null = null;
   private previous: Drawn | null = null;
   private last: Drawn | null = null;
-  private clip: ResidentMotion['clip'] | null = null;
+  /** A animação da foto mostrada, e o quadro dela. */
+  clip: ResidentMotion['clip'] | null = null;
   private changedAt = 0;
   private turnedAt = -Infinity;
   private facesLeft = false;
@@ -71,7 +72,7 @@ export class ResidentSprite {
     this.face(now);
     const turning = now - this.turnedAt < TURN;
     const clip = turning && motion.clip === 'walk' ? 'toward'
-      : turning && motion.clip === 'run' ? 'runToward' : motion.clip;
+      : turning && motion.clip === 'run' ? 'runToward' : turning && motion.clip === 'carry' ? 'carryToward' : motion.clip;
     const lying = isLying(clip) ? lieFrame(clip, motion.cycle) : null;
     const frame = lying ? lying.frame : CLIPS[clip].start + frameAt(clip, motion.cycle);
     if (clip !== this.clip) {
@@ -93,8 +94,7 @@ export class ResidentSprite {
 
   private face(now: number): void {
     const { resident } = this.motion;
-    // O filtro e o registro ficam sempre à direita de quem cuida deles
-    const way = isRunningInWheel(resident) ? wheelSide(resident) : isTreatingWater(resident) ? 1 : resident.x - resident.previousX;
+    const way = isRunningInWheel(resident) ? wheelSide(resident) : workYaw(resident) ?? resident.x - resident.previousX;
     if (way === 0 || way < 0 === this.facesLeft) return;
     this.facesLeft = way < 0;
     this.turnedAt = now;

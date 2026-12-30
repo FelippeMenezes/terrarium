@@ -13,11 +13,13 @@ export const SHEET_COLUMNS = 6;
 export const TILT = 0.13;
 
 export type Clip = 'walk' | 'ride' | 'eat' | 'dance' | 'sleep' | 'away' | 'toward' | 'lie' | 'climb' | 'lieSide' | 'sleepSide'
-  | 'run' | 'runAway' | 'runToward' | 'dangle' | 'inspect' | 'valve';
+  | 'run' | 'runAway' | 'runToward' | 'dangle' | 'inspect' | 'valve'
+  | 'carry' | 'carryAway' | 'carryToward' | 'fetch' | 'cook' | 'pan' | 'serve';
 const LENGTHS: Record<Clip, number> = {
   walk: 14,
   /** Parado. Os instantes de cada foto estão em RIDE_TIMES. */
   ride: 10,
+  /** Sentado, comendo com as mãos. Fica para quando houver um lugar de comer. */
   eat: 10,
   dance: 14,
   sleep: 6,
@@ -42,6 +44,18 @@ const LENGTHS: Record<Clip, number> = {
   inspect: 6,
   /** Uma puxada no volante do registro. De trás para frente, é o fechar. */
   valve: 8,
+  /** Andando com a comida nas mãos: de lado, para o fundo e para a frente. */
+  carry: 8,
+  carryAway: 4,
+  carryToward: 4,
+  /** Abrindo a geladeira e pegando algo. */
+  fetch: 5,
+  /** Mexendo a comida na chapa. */
+  cook: 6,
+  /** Pondo a frigideira na chapa. De trás para a frente, é o guardar. */
+  pan: 6,
+  /** Pondo a comida pronta no buffet. */
+  serve: 6,
 };
 
 /** Primeiro quadro e quantidade de quadros de cada animação, em sequência na folha. */
@@ -61,9 +75,13 @@ export const IDLE_SECONDS = 9.6;
  */
 const RIDE_TIMES = [0, 0.13, 0.19, 0.32, 0.45, 0.51, 0.6, 0.66, 0.84, 0.95];
 
+/** Têm começo e fim, em vez de se repetir. */
+export const hasEnd = (clip: Clip) => clip === 'fetch' || clip === 'pan' || clip === 'serve';
+
 /** Quadro de uma animação que se repete, a partir do seu começo na folha. */
 export function frameAt(clip: Clip, cycle: number): number {
   const t = ((cycle % 1) + 1) % 1;
+  if (hasEnd(clip)) return Math.min(CLIPS[clip].length - 1, Math.floor(cycle * CLIPS[clip].length));
   if (clip !== 'ride') return Math.floor(t * CLIPS[clip].length);
   return RIDE_TIMES.filter((from) => from <= t).length - 1;
 }
@@ -138,6 +156,7 @@ export const valvePull = (t: number) => smooth(t, 0.04, VALVE_RELEASE);
 /** Animações em que o Red vira o corpo para onde vai. */
 export const isTravelling = (clip: Clip) => (
   clip === 'walk' || clip === 'away' || clip === 'toward' || clip === 'run' || clip === 'runAway' || clip === 'runToward'
+  || clip === 'carry' || clip === 'carryAway' || clip === 'carryToward'
 );
 export const ORIGIN_Y = GROUND / FRAME_HEIGHT;
 

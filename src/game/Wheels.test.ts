@@ -6,7 +6,7 @@ import { gearOutline, pinionAngle, wheelSide, wheelStep, Wheels } from './Wheels
 
 const wheels = () => new Wheels(new Layout(readPlan(['i|g'])));
 const runnerIn = ({ x, floor }: Wheels['all'][number], id: number) =>
-  ({ id, spot: 'wheel', state: 'doing', targetX: x, targetFloor: floor }) as const;
+  ({ id, spot: 'wheel', state: 'doing', targetX: x, targetFloor: floor, remaining: 30 }) as const;
 const spin = (all: Wheels, seconds: number, runners: ReturnType<typeof runnerIn>[]) => {
   for (let i = 0; i < seconds * 60; i++) all.update(1000 / 60, runners, (i * 1000) / 60);
 };

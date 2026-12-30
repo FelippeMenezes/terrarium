@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { FOOD_IDS, type Food } from '../sim/food';
 import type { Look, Personality } from '../sim/types';
 import { type Outfit, SLOTS } from '../sim/wardrobe';
 import {
@@ -33,6 +34,18 @@ async function photograph(look: Look, personality: Personality, shot: Shot): Pro
   canvas.getContext('2d', { willReadFrequently: true })!.drawImage(image, 0, 0);
   return canvas;
 }
+
+/** As fotos das comidas e da frigideira. Sem WebGL nenhum não há como tirá-las, e as mãos aparecem vazias. */
+export async function loadFoods(scene: Phaser.Scene): Promise<void> {
+  studio ??= PhotoStudio.open();
+  if (!studio) return;
+  for (const food of FOOD_IDS) {
+    for (const cooked of [false, true]) scene.textures.addCanvas(foodKey(food, cooked), await studio.photographFood(food, cooked));
+  }
+  scene.textures.addCanvas(PAN_KEY, await studio.photographPan());
+}
+export const PAN_KEY = 'pan';
+export const foodKey = (food: Food, cooked: boolean) => `food-${food}${cooked ? '-cooked' : ''}`;
 
 /** Tudo o que muda a forma do Red, sem as cores. */
 const shapeKey = ({ gender, build, hairStyle, outfit }: Look, personality: Personality) =>

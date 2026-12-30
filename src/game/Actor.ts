@@ -4,12 +4,12 @@ import { DOOR_DEPTH, WALL_WIDTH } from '../sim/map';
 import { lightAt, LIGHT_SIZE } from './roomLights';
 import { floorY } from './rooms';
 import { isLying, isTravelling } from './characters';
-import { figureOf, WORK_YAW } from './poses';
+import { figureOf } from './poses';
 import type { ResidentMotion } from './ResidentMotion';
 import { isAsleep } from './snore';
-import { isTreatingWater } from './Valves';
 import { isRunningInWheel, wheelSide } from './Wheels';
-import { blendPose, faceOf, modelClip, POSE_SIZE, samplePose, type ModelClip } from './skeleton';
+import { workYaw } from './work';
+import { blendPose, copyBone, faceOf, modelClip, POSE_SIZE, samplePose, type ModelClip } from './skeleton';
 
 /** Duração da passagem de uma animação para outra, em milissegundos. */
 const FADE = 260;
@@ -21,6 +21,7 @@ const LIGHT = 220;
 const TAU = Math.PI * 2;
 
 const target = new Float32Array(LIGHT_SIZE);
+const held = new Float32Array(POSE_SIZE);
 
 /** Um Red na cena 3D: lugar, giro, pose e a luz que recebe. */
 export class Actor {
@@ -52,7 +53,7 @@ export class Actor {
   get riding(): boolean {
     // A mesma pose serve para quem espera o banheiro e para quem está à toa, que têm chão embaixo.
     const { state, activity, changing } = this.resident;
-    return this.clip === 'ride' && state !== 'waiting' && !(state === 'doing' && activity === 'idle' && !changing);
+    return this.clip === 'ride' && state !== 'waiting' && !(state === 'doing' && (activity === 'idle' || activity === 'cook') && !changing);
   }
 
   /** Altura do que está embaixo dele, o piso ou o colchão: é onde a sombra cai. */
@@ -84,9 +85,10 @@ export class Actor {
   private turn(delta: number): void {
     const { clip, resident } = this.motion;
     // Na escada, fica de costas para o vidro.
+    const work = workYaw(resident);
     let goal = clip === 'climb' ? Math.PI : 0;
     if (isRunningInWheel(resident)) goal = wheelSide(resident) * (Math.PI / 2 - 0.14);
-    else if (isTreatingWater(resident)) goal = WORK_YAW[resident.spot === 'valve' ? 'valve' : 'inspect'];
+    else if (work !== null) goal = work;
     else if (isTravelling(clip)) {
       const dx = resident.x - resident.previousX;
       const inward = resident.depth - resident.previousDepth;
@@ -109,7 +111,12 @@ export class Actor {
     }
     samplePose(pose, this.resident.personality, figureOf(this.resident.look), clip, motion.cycle);
     const time = (now - this.changedAt) / FADE;
-    if (time < 1) blendPose(pose, from, 1 - time * time * (3 - 2 * time));
+    if (time < 1) {
+      held.set(pose);
+      blendPose(pose, from, 1 - time * time * (3 - 2 * time));
+      // Fundida com a pose anterior, a frigideira encolheria
+      copyBone(pose, held, 'pan');
+    }
 
     // Pisca a cada poucos segundos.
     const blink = (now / 1000 + this.resident.id * 1.7) % 4.3;

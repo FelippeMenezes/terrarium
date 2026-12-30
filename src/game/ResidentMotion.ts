@@ -2,7 +2,9 @@ import type Phaser from 'phaser';
 import { BUNK } from '../sim/furniture';
 import type { Layout } from '../sim/layout';
 import type { Resident } from '../sim/types';
+import { FRIDGE_SECONDS, SERVE_SECONDS, STEP_SECONDS } from '../sim/World';
 import { IDLE_SECONDS, isLying, lieSeat, lieSwing, RUN_CYCLE, RUNG, WALK_CYCLE, type Clip } from './characters';
+import { fridgeVisit, PAN_SECONDS } from './Kitchen';
 import { isAsleep } from './snore';
 import { isTreatingWater, valveTurn } from './Valves';
 import { isRunningInWheel, wheelStep } from './Wheels';
@@ -113,8 +115,23 @@ export class ResidentMotion {
       if (isTreatingWater(resident)) {
         return resident.spot === 'valve' ? play('valve', valveTurn(resident.id, now).cycle) : play('inspect', seconds / 7);
       }
-      if (resident.activity === 'eat') return play('eat', seconds / 1.6);
+      if (resident.spot === 'fridge') {
+        return play('fetch', fridgeVisit({ remaining: lerp(resident.remaining + STEP_SECONDS, resident.remaining, progress) }, FRIDGE_SECONDS));
+      }
+      if (resident.spot === 'stove') {
+        // Põe a frigideira na chapa ao chegar e, no fim, a guarda: o mesmo movimento, de trás para a frente
+        const since = lerp(resident.elapsed - STEP_SECONDS, resident.elapsed, progress);
+        const left = lerp(resident.remaining + STEP_SECONDS, resident.remaining, progress);
+        const place = Math.min(since, left) / PAN_SECONDS;
+        return place < 1 ? play('pan', Math.max(0, place)) : play('cook', seconds / 3.4);
+      }
+      if (resident.spot === 'buffet') {
+        return play('serve', Math.max(0, lerp(resident.elapsed - STEP_SECONDS, resident.elapsed, progress)) / SERVE_SECONDS);
+      }
+      // Na cozinha, à espera da geladeira
+      if (resident.activity === 'cook') return play('ride', idle);
       if (resident.activity === 'sleep') return play(resident.onSide ? 'sleepSide' : 'sleep', seconds / 2.8);
+      if (resident.activity === 'eat') return play('eat', seconds / 2.6);
       return play('dance', seconds / 0.9);
     }
     if (inBed > 0) return play(resident.onSide ? 'lieSide' : 'lie', inBed);
@@ -123,13 +140,16 @@ export class ResidentMotion {
 
     // Andar e correr seguem a DISTÂNCIA, e não o relógio: assim o pé não patina.
     const walked = lerp(resident.previousWalked, resident.walked, progress);
-    const cycle = resident.id * 0.37 + walked / (resident.running ? RUN_CYCLE : WALK_CYCLE);
+    const cycle = resident.id * 0.37 + walked / (resident.running && !resident.meal ? RUN_CYCLE : WALK_CYCLE);
     const inward = resident.depth - resident.previousDepth;
     // De costas ou de frente quando anda mais em profundidade do que de lado.
+    const { meal } = resident;
     if (Math.abs(inward) > Math.abs(resident.x - resident.previousX) * 1.3) {
+      if (meal) return play(inward > 0 ? 'carryAway' : 'carryToward', cycle);
       if (resident.running) return play(inward > 0 ? 'runAway' : 'runToward', cycle);
       return play(inward > 0 ? 'away' : 'toward', cycle);
     }
+    if (meal) return play('carry', cycle);
     return play(resident.running ? 'run' : 'walk', cycle);
   }
 }

@@ -1,12 +1,14 @@
 import { GEARS, PINION_HEIGHT, STATION, WHEEL, WHEEL_AXLE } from '../sim/furniture';
 import type { Room } from '../sim/layout';
+import { DOOR_INSIDE, DOOR_NAME, DOOR_OUTSIDE, FRIDGE_DOOR, plateOutline } from './Kitchen';
 import { COLOR_FRAGMENT, type Color, hex } from './ColorMesh';
 import { createBuffer, createProgram, PROJECT, useAttributes, useProgram, type Program, type View } from './gl';
 import { floorY } from './rooms';
 import { VALVE_COLORS, VALVE_SHAPE, VALVE_SPOKES, VALVE_TRACK, valveLobe } from './Valves';
 import { GEAR_COLORS, GEAR_HOLES, gearOutline, pinionAngle, SHAFT_RADIUS, type Wheels, WHEEL_SIDES } from './Wheels';
 
-// Rodas de hamster, as engrenagens no meio delas e os volantes dos registros de água: só o que gira. O que fica
+// Rodas de hamster, as engrenagens no meio delas, os volantes dos registros de água e as portas das geladeiras: só o
+// que gira. O que fica
 // parado (suporte, motores, carregador, canos...) faz parte da malha da sala (tools/bake).
 
 const VERTEX = `
@@ -15,16 +17,20 @@ const VERTEX = `
   attribute vec4 aColor;
   uniform vec2 uPlace;     // eixo no mapa
   uniform vec2 uTurn;      // cosseno e seno do giro
+  uniform vec3 uSwing;     // giro de porta: cosseno, seno e a profundidade da dobradiça. Nas outras peças, 1, 0, 0
   uniform float uLight;
   varying vec4 vColor;
   ${PROJECT}
   vec2 turn(vec2 v) { return vec2(v.x * uTurn.x - v.y * uTurn.y, v.x * uTurn.y + v.y * uTurn.x); }
+  vec2 swing(vec2 v) { return vec2(v.x * uSwing.x + v.y * uSwing.y, v.y * uSwing.x - v.x * uSwing.y); }
   void main() {
     vec2 at = turn(aPoint.xy), n = turn(aNormal.xy);
-    gl_Position = project(vec3(uPlace.x + at.x, uPlace.y - at.y, aPoint.z), aPoint.z);
+    vec2 hung = swing(vec2(at.x, aPoint.z)), facing = swing(vec2(n.x, aNormal.z));
+    float depth = uSwing.z + hung.y;
+    gl_Position = project(vec3(uPlace.x + hung.x, uPlace.y - at.y, depth), depth);
     // A luz não gira com a roda: vem da LED, de cima e da frente, e um pouco volta do piso
-    float light = .42 + .5 * max(0., n.y * .8 - aNormal.z * .6) + .1 * max(0., -n.y);
-    float shine = pow(max(0., n.y * .55 - aNormal.z * .83), 14.) * .5;
+    float light = .42 + .5 * max(0., n.y * .8 - facing.y * .6) + .1 * max(0., -n.y);
+    float shine = pow(max(0., n.y * .55 - facing.y * .83), 14.) * .5;
     vColor = vec4((aColor.rgb * light + shine) * uLight, 1.);
   }`;
 /** Ponto e normal (6 x Float32) e cor (4 x Uint8). */
@@ -52,6 +58,7 @@ export class Wheels3D {
   private readonly wheel: Part;
   private readonly pinion: Part;
   private readonly valve: Part;
+  private readonly door: Part;
 
   constructor(private readonly gl: WebGLRenderingContext, private readonly wheels: Wheels) {
     this.wheel = this.part(() => {
@@ -71,6 +78,7 @@ export class Wheels3D {
     });
 
     this.valve = this.part(() => this.addValve());
+    this.door = this.part(() => this.addDoor());
 
     const total = this.points.length / 6;
     const data = new ArrayBuffer(total * STRIDE);
@@ -137,12 +145,47 @@ export class Wheels3D {
     this.addHub(nut, front - 5, hex(VALVE_COLORS.nut));
   }
 
+  /** A partir da dobradiça, com a porta fechada: x para a direita e profundidade negativa para fora. */
+  private addDoor(): void {
+    for (const plate of [...DOOR_OUTSIDE, ...DOOR_INSIDE]) this.addPlate(plateOutline(plate), plate.out, hex(plate.color));
+    for (const { outline, out, color } of DOOR_NAME) this.addPlate(outline, out, hex(color));
+  }
+
+  /** Chapa deitada no plano da porta: a frente, as costas e a beirada, com a luz arredondada. */
+  private addPlate(outline: [number, number][], [near, far]: [number, number], color: Color): void {
+    const count = outline.length;
+    const bulge = (x: number, y: number, facing: number): Vector => {
+      const [aside, up] = [(x / FRIDGE_DOOR.width) * 0.3, (y / FRIDGE_DOOR.height) * 0.3];
+      const length = Math.hypot(aside, up, 1);
+      return [aside / length, up / length, facing / length];
+    };
+    const middle = outline.reduce<[number, number]>(([x, y], [a, b]) => [x + a / count, y + b / count], [0, 0]);
+    for (const [out, facing] of [[far, -1], [near, 1]] as const) {
+      const first = this.vertex([...middle, -out], [0, 0, facing], color);
+      // Na borda, a luz já começa a virar: a chapa parece estufada
+      for (const [x, y] of outline) this.vertex([x, y, -out], bulge(x - middle[0], y - middle[1], facing), color);
+      for (let i = 0; i < count; i++) this.triangles.push(first, first + 1 + i, first + 1 + ((i + 1) % count));
+    }
+    const first = this.points.length / 6;
+    outline.forEach(([x, y], i) => {
+      const [before, after] = [outline[(i + count - 1) % count]!, outline[(i + 1) % count]!];
+      const way: [number, number] = [after[0] - before[0], after[1] - before[1]];
+      const length = Math.hypot(...way);
+      const normal: Vector = [way[1] / length, -way[0] / length, 0];
+      this.vertex([x, y, -near], normal, color);
+      this.vertex([x, y, -far], normal, color);
+      const [a, b] = [first + i * 2, first + ((i + 1) % count) * 2];
+      this.triangles.push(a, b, b + 1, a, b + 1, a + 1);
+    });
+  }
+
   draw(view: View, rooms: Room[]): void {
     const { gl, program: { uniforms } } = this;
     let ready = false;
     const prepare = () => {
       if (ready) return;
       useProgram(gl, this.program, view);
+      gl.uniform3f(uniforms.uSwing!, 1, 0, 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, this.vertices);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indices);
       useAttributes(gl, STRIDE, [
@@ -163,6 +206,14 @@ export class Wheels3D {
       prepare();
       gl.uniform1f(uniforms.uLight!, room.locked ? UNLIT : 1);
       this.drawPart(this.valve, x, floorY(floor) - STATION.valve.height, angle);
+    }
+    for (const { room, x, floor, angle } of this.wheels.fridges) {
+      if (!rooms.includes(room)) continue;
+      prepare();
+      // De frente para o vidro, como as engrenagens, ficaria apagada
+      gl.uniform1f(uniforms.uLight!, room.locked ? UNLIT : 1.25);
+      gl.uniform3f(uniforms.uSwing!, Math.cos(angle), Math.sin(angle), FRIDGE_DOOR.depth);
+      this.drawPart(this.door, x, floorY(floor), 0);
     }
   }
 

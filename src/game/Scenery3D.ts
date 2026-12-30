@@ -1,4 +1,4 @@
-import { type Modules, ROOMS } from '../sim/furniture';
+import { KITCHEN, KITCHEN_POSTS, type Modules, ROOMS } from '../sim/furniture';
 import type { Layout, Room } from '../sim/layout';
 import type { Actor } from './Actor';
 import { type Carry, GRIP } from './Carry';
@@ -11,13 +11,14 @@ import {
   type Program, type View,
 } from './gl';
 import { House3D } from './House3D';
-import { figureOf } from './poses';
+import { cooksAt, type Stove, stovesOf } from './Kitchen';
+import { figureOf, WORK_YAW } from './poses';
 import { ResidentModels } from './ResidentModels';
-import { isUnlit, LIGHT_SIZE } from './roomLights';
+import { isUnlit, lightAt, LIGHT_SIZE } from './roomLights';
 import { BOARD_THICKNESS, FLOOR_HEIGHT, floorY, MAX_TEXTURE } from './rooms';
 import type { SaloonDoors } from './SaloonDoors';
 import { Shadows } from './Shadows';
-import { POSE_SIZE, samplePose, tiltPose } from './skeleton';
+import { isShown, POSE_SIZE, restingPan, samplePose, tiltPose } from './skeleton';
 import { SNORE_ZOOM } from './snore';
 import { Snores3D } from './Snores3D';
 import { Tank3D } from './Tank3D';
@@ -100,6 +101,9 @@ export class Scenery3D {
   private walls!: Walls3D;
   private closets!: Closets3D;
   private wheels3D!: Wheels3D;
+  private readonly stoves: Stove[];
+  private readonly panPose = restingPan();
+  private readonly panLight = new Float32Array(LIGHT_SIZE);
   private elevators!: Elevators3D;
   private shadows!: Shadows;
   private models!: ResidentModels;
@@ -118,6 +122,7 @@ export class Scenery3D {
     private readonly saloon: SaloonDoors, private readonly wheels: Wheels,
   ) {
     const { canvas } = this;
+    this.stoves = stovesOf(layout);
     // Sem o antialias da placa: no OpenGL da NVIDIA (Linux) ele faz as salas sumirem em
     // alguns quadros. As bordas são suavizadas desenhando maior e reduzindo.
     const gl = canvas.getContext('webgl', { alpha: false, antialias: false, stencil: true });
@@ -293,6 +298,7 @@ export class Scenery3D {
     if (!models.begin(view, 'solid')) return;
     gl.enable(gl.CULL_FACE);
     for (const actor of actors) if (!actor.selected) models.draw(actor, far, false);
+    this.drawPans(view, actors, far);
     const selected = actors.find((actor) => actor.selected);
     if (selected) {
       // Marca onde ele aparece, e o contorno só pinta em volta.
@@ -307,6 +313,17 @@ export class Scenery3D {
       gl.disable(gl.STENCIL_TEST);
     }
     gl.disable(gl.CULL_FACE);
+  }
+
+  /** As frigideiras que ninguém tem na mão, encostadas nas sanduicheiras. */
+  private drawPans(view: View, actors: Actor[], far: boolean): void {
+    for (const stove of this.stoves) {
+      const { room, x, floor } = stove;
+      if (!isVisible(room, view) || actors.some(({ resident, pose }) => cooksAt(stove, resident) && isShown(pose, 'pan'))) continue;
+      const { depth } = KITCHEN_POSTS.stove;
+      lightAt(this.panLight, room, x - room.left - room.width / 2, 0, KITCHEN.pan.depth);
+      this.models.drawPan({ x, y: floorY(floor), depth, yaw: WORK_YAW.cook, pose: this.panPose, light: this.panLight }, far);
+    }
   }
 
   /**
