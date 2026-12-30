@@ -1196,13 +1196,14 @@ vec3 cardboard(vec2 u) {
 /**
  * Piso da sala de energia: a mesma tábua, pintada com tinta emborrachada preta, sem espessura. No caminho entre as
  * portas, o mesmo dos tapetes do quarto, os passos gastaram a tinta: primeiro ela fica cinza, e depois a madeira aparece.
+ * `worn`: 1 no piso; 0 no teto, onde ninguém pisa.
  */
-vec3 rubber(vec2 u, out float gloss) {
+vec3 rubber(vec2 u, float worn, out float gloss) {
   // Tinta fosca, com grãos de borracha
   vec3 c = vec3(.03, .031, .035) * (.8 + .4 * fbm(u * .06)) + .012 * step(.8, noise(u * .55));
   // Distância até o meio do caminho, com a beirada irregular
   float off = abs(u.y - 44.) + (fbm(u * vec2(.018, .05) + 5.) - .5) * 34.;
-  float path = smoothstep(40., 16., off);
+  float path = smoothstep(40., 16., off) * worn;
   // Riscos de sola, compridos no sentido de quem anda
   float scuff = noise(u * vec2(.035, .5) + 20.) * .6 + noise(u * vec2(.09, .9) + 40.) * .4;
   c = mix(c, vec3(.2, .19, .18) * (.45 + 1.1 * scuff), path * .9);
@@ -1232,15 +1233,15 @@ vec3 tiles(vec2 u) {
 }
 /**
  * Piso da sala de água: azulejo azul de 15 cm, alinhado com o da parede e sem espessura, porque é só pintado na tábua.
- * No mesmo caminho das outras salas, os passos tiraram o brilho e encardiram o rejunte.
+ * No mesmo caminho das outras salas, os passos tiraram o brilho e encardiram o rejunte. `worn`: como em rubber.
  */
-vec3 blueTiles(vec2 u, out float gloss) {
+vec3 blueTiles(vec2 u, float worn, out float gloss) {
   float wide = 15. * uCm;
   // O primeiro começa na parede do fundo; o da frente é cortado pela borda do piso
   vec2 at = vec2(u.x, u.y - BACK), cell = floor(at / wide), f = abs(fract(at / wide) - .5) * wide;
   float edge = wide * .5 - max(f.x, f.y);
   float off = abs(u.y - 44.) + (fbm(u * vec2(.018, .05) + 9.) - .5) * 34.;
-  float path = smoothstep(40., 16., off);
+  float path = smoothstep(40., 16., off) * worn;
   float scuff = noise(u * vec2(.035, .5) + 70.) * .6 + noise(u * vec2(.09, .9) + 90.) * .4;
   // Esmalte com manchas leves, e cada peça em um tom um pouco diferente
   vec3 c = vec3(.03, .15, .36) * (.88 + .24 * hash(cell + 5.)) * (.86 + .28 * fbm(u * .045));
@@ -1296,6 +1297,17 @@ vec3 shards(vec2 u, out float gloss) {
 }
 /** O que cobre a parede do fundo de cada ambiente. */
 vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : cardboard(u); }
+/**
+ * Teto, só pintado (pedido do dono): na sala de energia e na de água, igual ao piso, sem o caminho gasto; na cozinha,
+ * igual às paredes, com as fileiras a partir da quina do fundo. `u`: x e z.
+ */
+bool paintedCeiling() { return room == 2 || room == 4 || room == 5; }
+vec3 ceilingColor(vec2 u, out float gloss) {
+  if (room == 2) return rubber(u, 0., gloss);
+  if (room == 4) return blueTiles(u, 0., gloss);
+  gloss = .75;
+  return metro(vec2(u.x, u.y - BACK));
+}
 /** Pedrinhas soltas, uma por casa. `size`: tamanho delas; `tone`: cor média. */
 vec3 pebbles(vec2 u, float size, vec3 tone) {
   vec2 cell = floor(u / size);
@@ -1334,7 +1346,8 @@ vec3 penColor(vec3 p, vec3 n, out float gloss) {
   // Na sala de água, um tubo sobe da garrafa: em pé, a conta é a do tubo do teto, virada
   bool riser = room == 4 && p.y < H - uWater[2] - uWater[1] - .5;
   bool main = !riser && p.z < BACK + uWater[3] + uWater[0] + 1.5 && p.y < H - uWater[2] + uWater[0] + 1.5;
-  vec3 behind = main || riser ? backWall(p.xy) : board(p.xz) * .8;
+  float unused;
+  vec3 behind = main || riser ? backWall(p.xy) : paintedCeiling() ? ceilingColor(p.xz, unused) * .8 : board(p.xz) * .8;
   // Do meio do tubo até a beirada, de -1 a 1, como visto da frente
   float v = main ? (p.y - H + uWater[2]) / uWater[0] : riser ? (inModule(p.x) - uStation[23]) / uWater[0] : fromSprinkler(p.x) / uWater[0];
   float core = smoothstep(.72, .6, abs(v));
@@ -1426,10 +1439,10 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     }
     gloss = .22; mirror = .05;
     vec3 c = board(p.xz);
-    if (room == 4) { c = blueTiles(p.xz, gloss); mirror = 0.; }
+    if (room == 4) { c = blueTiles(p.xz, 1., gloss); mirror = 0.; }
     if (room == 5) { c = shards(p.xz, gloss); mirror = 0.; }
     if (room == 2) {
-      c = rubber(p.xz, gloss);
+      c = rubber(p.xz, 1., gloss);
       mirror = 0.;
       // A sombra das rodas, que não estão na arte: mais forte onde elas quase tocam o chão
       float x = abs(abs(inModule(p.x)) - uWheel[0]), z = max(uWheel[4] - p.z, p.z - uWheel[3]);
@@ -1437,6 +1450,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     }
     return c;
   }
+  if (id == SLABM && p.y < H + 1. && n.y < -.5 && paintedCeiling()) return ceilingColor(p.xz, gloss);
   if (id == SLABM) return wood(p.xz, vec3(.3, .17, .1)) * (p.y < H + 1. ? .8 : 1.);
   if (id == WOOD) { gloss = .2; return wood(abs(n.y) > .6 ? p.xz : p.xy, vec3(.42, .26, .16)); }
   if (id == CARD) {
