@@ -1,7 +1,7 @@
 // Tipos da simulação. Nada aqui (nem em src/sim) conhece Phaser ou React.
 
 import type { Food } from './food.ts';
-import type { SpotKind } from './furniture.ts';
+import type { SpotKind, StoolKind } from './furniture.ts';
 import type { Build, Gender, Outfit } from './wardrobe.ts';
 
 export type Personality = 'glutton' | 'lazy' | 'social' | 'grumpy';
@@ -9,7 +9,7 @@ export type Personality = 'glutton' | 'lazy' | 'social' | 'grumpy';
  * O que se faz em uma sala, e também o tipo dela. `idle`: a sala vazia, onde se fica à toa. `generate`: correr
  * nas rodas de hamster, para gerar energia elétrica. `water`: cuidar do filtro ou do
  * registro, para tratar a água. `cook`: a cozinha, onde se pega comida na geladeira, se cozinha e se põe no buffet.
- * `eat` e `party` ainda não têm sala. `glass`: sala vazia só de vidro; é só tipo de sala, e quem está
+ * `eat`: comer à mesa da cozinha, e por isso não tem sala própria. `party` ainda não tem nenhuma. `glass`: sala vazia só de vidro; é só tipo de sala, e quem está
  * nela fica à toa (`idle`). Não confundir com `Needs.energy`, o descanso do Red.
  */
 export type Activity = 'eat' | 'sleep' | 'party' | 'idle' | 'generate' | 'glass' | 'water' | 'cook';
@@ -47,7 +47,7 @@ export interface Resident {
   depth: number;
   /** Lugar reservado nesta viagem. null = dorme no tapete. */
   spot: SpotKind | null;
-  /** A comida que pegou na geladeira, cozinha e leva até o buffet. */
+  /** A comida que pegou na geladeira, cozinha e leva até o buffet; ou a que pegou no buffet, para comer. */
   meal: Food | null;
   /** Ela já passou pela frigideira. */
   cooked: boolean;
@@ -58,6 +58,15 @@ export interface Resident {
   /** A última roupa do dia, para a próxima ser outra. Ao acordar, já é a que ele vai vestir. */
   dayOutfit: Outfit;
   leavingBed: boolean;
+  /** A cadeira da mesa em que está, ou de que ainda se levanta. */
+  stool: StoolKind | null;
+  /** Meio do módulo em que essa cadeira está, no mapa: uma cozinha tem uma mesa por módulo. */
+  tableAt: number;
+  /** Quanto já andou do caminho até ela: ver STOOL_PATHS. */
+  tucked: number;
+  /** 0 = em pé, diante da cadeira; 1 = sentado. */
+  seated: number;
+  previousSeated: number;
   /** De que lado do beliche está a escada: 1 = direita, -1 = esquerda. Vale até sair da cama. */
   bedSide: 1 | -1;
   /** Dorme de ladinho, encolhido, ou de costas. Sorteado a cada vez que se deita. */

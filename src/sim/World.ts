@@ -1,7 +1,10 @@
 import { CHANGE, changingDepth } from './changing';
 import { chooseActivity } from './chooseActivity';
 import { FOOD_IDS } from './food';
-import { BUNK, CLOSET, hasCloset, ladderSide, type Spot, type SpotKind, spotsOf, workSpotsOf } from './furniture';
+import {
+  BUNK, CLOSET, hasCloset, hasDiner, isStool, ladderSide, pathLength, pointAlong, type Spot, type SpotKind, spotsOf,
+  STOOL_PATHS, type StoolKind, STOOLS, workSpotsOf,
+} from './furniture';
 import { FLOOR_COST, Layout, type Room } from './layout';
 import { DOOR_DEPTH, FLOORS, FREE_DEPTH, WORLD_WIDTH } from './map';
 import { createRandom } from './random';
@@ -47,6 +50,10 @@ const COOK_SECONDS = { least: 8, extra: 6 };
 export const SERVE_SECONDS = 2.8;
 /** Por módulo de cozinha: um na geladeira, um na chapa e um no buffet. */
 const KITCHEN_GUESTS = 3;
+/** Segundos à mesa, comendo. */
+const EAT_SECONDS = { least: 12, extra: 6 };
+/** Segundos para se sentar ou se levantar da cadeira. */
+const SIT_SECONDS = 1.2;
 
 /** Necessidade que cada atividade recupera. Ficar à toa ou trabalhar não recupera nenhuma. */
 export const NEED_OF: Partial<Record<Activity, keyof Needs>> = {
@@ -63,12 +70,21 @@ const RECOVERY_PER_SECOND = 9;
 
 const bedsOf = (room: Room): Spot[] => spotsOf(room.modules).filter(({ kind }) => kind !== 'closet');
 
-/** Quantos Reds uma sala recebe por conta própria. O jogador pode mandar mais. */
-const capacityOf = (room: Room): number => (
+/** Onde se faz isto por conta própria. Comer é na cozinha, à mesa. */
+const offers = (room: Room, activity: Activity) => (
+  activity === 'eat' ? hasDiner(room.activity) : room.activity === activity
+);
+
+/** Quantos Reds uma sala recebe por conta própria. O jogador pode mandar mais. Quem come não conta como quem cozinha. */
+const capacityOf = (room: Room, eating: boolean): number => (
+  eating ? room.modules * STOOLS.length :
   room.activity === 'sleep' ? bedsOf(room).length : room.activity === 'cook' ? room.modules * KITCHEN_GUESTS : workSpotsOf(room.activity, room.modules).length || Infinity
 );
 
 const clamp = (value: number) => Math.min(100, Math.max(0, value));
+
+/** Meio do módulo da mesa, a partir do ponto em que se deixa o caminho comum da sala para ir a uma cadeira dela. */
+const tableOf = (kind: SpotKind, x: number) => (isStool(kind) ? x - STOOL_PATHS[kind][0]!.x : x);
 
 /** Aproxima `from` de `to` sem passar do ponto. */
 function approach(from: number, to: number, maxDelta: number): number {
@@ -120,6 +136,11 @@ export class World {
       waited: 0,
       dayOutfit: data.look.outfit,
       leavingBed: false,
+      stool: null,
+      tableAt: 0,
+      tucked: 0,
+      seated: 0,
+      previousSeated: 0,
       bedSide: 1,
       onSide: false,
       climbed: 0,
@@ -192,6 +213,7 @@ export class World {
       resident.previousWalked = resident.walked;
       resident.previousClimbed = resident.climbed;
       resident.previousInBed = resident.inBed;
+      resident.previousSeated = resident.seated;
       this.updateNeeds(resident);
       if (resident.changing && resident.spot !== 'closet') this.takeCloset(resident);
       if (resident.state === 'moving') this.move(resident);
@@ -217,6 +239,11 @@ export class World {
       resident.leavingBed = resident.inBed > 0 || resident.climbed > 0;
       return;
     }
+    if (resident.stool) {
+      if (resident.stool === resident.spot) this.takeSeat(resident, resident.stool);
+      else this.leaveTable(resident, resident.stool);
+      return;
+    }
     const { route } = resident;
     if (route[0]?.floor === resident.floor) route.shift();
     const stop = route[0];
@@ -229,6 +256,11 @@ export class World {
     this.walk(resident, resident.targetX, resident.targetDepth);
     if (resident.x === resident.targetX && resident.depth === resident.targetDepth) {
       const { spot } = resident;
+      if (isStool(spot)) {
+        resident.stool = spot;
+        resident.tableAt = tableOf(spot, resident.targetX);
+        return;
+      }
       if (resident.changing) {
         resident.state = spot === 'closet' ? 'doing' : 'waiting';
         resident.remaining = CHANGE.seconds;
@@ -250,9 +282,46 @@ export class World {
       resident.state = 'doing';
       if (this.isAsleep(resident)) resident.running = false;
       if (spot === 'fridge') resident.meal = FOOD_IDS[Math.floor(this.random() * FOOD_IDS.length)]!;
+      if (spot === 'buffet' && resident.activity === 'eat') {
+        resident.meal = FOOD_IDS[Math.floor(this.random() * FOOD_IDS.length)]!;
+        resident.cooked = true;
+      }
       resident.remaining = this.secondsAt(spot);
       resident.elapsed = 0;
     }
+  }
+
+  /** Contorna a mesa, até ficar entre ela e a cadeira, e se senta. */
+  private takeSeat(resident: Resident, stool: StoolKind): void {
+    const length = pathLength(STOOL_PATHS[stool]);
+    if (resident.tucked < length) {
+      this.followPath(resident, stool, length);
+      return;
+    }
+    resident.seated = approach(resident.seated, 1, STEP_SECONDS / SIT_SECONDS);
+    if (resident.seated < 1) return;
+    resident.state = 'doing';
+    resident.remaining = EAT_SECONDS.least + this.random() * EAT_SECONDS.extra;
+    resident.elapsed = 0;
+  }
+
+  /** Levanta e refaz o caminho de volta, para não atravessar a mesa. Só depois segue viagem. */
+  private leaveTable(resident: Resident, stool: StoolKind): void {
+    if (resident.seated > 0) {
+      resident.seated = approach(resident.seated, 0, STEP_SECONDS / SIT_SECONDS);
+      return;
+    }
+    this.followPath(resident, stool, 0);
+    if (resident.tucked === 0) resident.stool = null;
+  }
+
+  private followPath(resident: Resident, stool: StoolKind, to: number): void {
+    const { x, depth } = resident;
+    resident.tucked = approach(resident.tucked, to, WALK_SPEED * STEP_SECONDS);
+    const point = pointAlong(STOOL_PATHS[stool], resident.tucked);
+    resident.x = resident.tableAt + point.x;
+    resident.depth = point.depth;
+    resident.walked += Math.hypot(resident.x - x, resident.depth - depth);
   }
 
   private secondsAt(spot: SpotKind | null): number {
@@ -295,7 +364,8 @@ export class World {
     // Na roda, corre sem sair do lugar: a distância move as pernas, como em qualquer corrida.
     if (resident.spot === 'wheel') resident.walked += RUN_SPEED * STEP_SECONDS;
     // Diante do armário só se troca de roupa: estar lá não recupera nada.
-    if (!resident.changing) {
+    // E comer é só à mesa: pegar a comida ou esperar por ela, não
+    if (!resident.changing && (resident.activity !== 'eat' || resident.stool)) {
       const need = NEED_OF[resident.activity];
       if (need) resident.needs[need] = clamp(resident.needs[need] + RECOVERY_PER_SECOND * STEP_SECONDS);
     }
@@ -312,6 +382,9 @@ export class World {
       this.wakeUp(resident, room);
     } else if (resident.activity === 'cook' && !resident.changing && resident.spot !== 'buffet') {
       this.goToKitchen(resident, room);
+    } else if (resident.activity === 'eat' && !resident.stool) {
+      if (resident.meal) this.goToTable(resident, room);
+      else this.goToBuffet(resident, room);
     } else {
       resident.changing = null;
       this.startNextActivity(resident);
@@ -345,7 +418,13 @@ export class World {
     resident.sentTo = null;
     resident.meal = null;
     resident.cooked = false;
-    const room = ordered ?? (sentTo && this.layout.roomAt(sentTo.x, sentTo.floor)) ?? this.chooseRoom(resident);
+    const told = ordered ?? (sentTo && this.layout.roomAt(sentTo.x, sentTo.floor)) ?? null;
+    const room = told ?? this.chooseRoom(resident);
+    // Só come quem decidiu comer: quem o jogador manda para a cozinha vai cozinhar.
+    if (!told && resident.activity === 'eat') {
+      this.goToBuffet(resident, room);
+      return;
+    }
     // Se não há lugar para o que ele queria, faz o que a sala escolhida oferece.
     resident.activity = room.activity === 'glass' ? 'idle' : room.activity;
     // Ninguém se deita com a roupa do dia: antes da cama, o armário do mesmo quarto.
@@ -384,16 +463,36 @@ export class World {
    * vazias, por perto; com a comida, onde está, e tenta de novo no próximo passo. Não trava, porque o buffet sempre desocupa.
    */
   private goToKitchen(resident: Resident, room: Room): void {
-    const { meal, cooked, x } = resident;
+    const { meal, cooked } = resident;
     const next: SpotKind = !meal ? 'fridge' : cooked ? 'buffet' : 'stove';
-    const spots = this.layout.workSpots(room).filter(({ kind }) => kind === next);
-    // O mais perto: em uma sala grande, ninguém atravessa tudo com a comida na mão à toa
-    const middle = room.left + room.width / 2;
-    spots.sort((a, b) => Math.abs(middle + a.x - x) - Math.abs(middle + b.x - x));
-    const free = spots.find((spot) => this.freeSpot(room, resident, [spot]));
-    if (free) this.travel(resident, room, middle + free.x, free.depth, next);
+    const free = this.nearestFree(room, resident, ({ kind }) => kind === next);
+    if (free) this.travel(resident, room, free.x, free.depth, next);
     else if (meal) resident.remaining = 0;
     else this.standIn(resident, room);
+  }
+
+  /** Quem veio comer: primeiro, o buffet. Com todos ocupados, espera por perto. */
+  private goToBuffet(resident: Resident, room: Room): void {
+    const free = this.nearestFree(room, resident, ({ kind }) => kind === 'buffet');
+    if (free) this.travel(resident, room, free.x, free.depth, free.kind);
+    else this.standIn(resident, room);
+  }
+
+  /** Com a comida na mão, uma cadeira. Se quem comia ali ainda está saindo, espera um passo, diante do buffet. */
+  private goToTable(resident: Resident, room: Room): void {
+    const free = this.nearestFree(room, resident, ({ kind, x }) => isStool(kind) && !this.residents.some((other) => (
+      other !== resident && other.stool === kind && other.floor === room.floor && Math.abs(other.tableAt - tableOf(kind, x)) < 1)));
+    if (free) this.travel(resident, room, free.x, free.depth, free.kind);
+    else resident.remaining = 0;
+  }
+
+  /** O lugar livre mais perto: em uma sala grande, ninguém atravessa tudo com a comida na mão à toa. O `x` já é o do mapa. */
+  private nearestFree(room: Room, resident: Resident, wanted: (spot: Spot) => boolean): (Spot & { depth: number }) | undefined {
+    const middle = room.left + room.width / 2;
+    const away = ({ x }: Spot) => Math.abs(x - resident.x);
+    return this.layout.workSpots(room).map((spot) => ({ ...spot, x: middle + spot.x })).filter(wanted)
+      .sort((a, b) => away(a) - away(b))
+      .find(({ x }) => !this.isTaken(room, resident, x));
   }
 
   private chooseRoom(resident: Resident): Room {
@@ -401,8 +500,11 @@ export class World {
     for (const other of this.residents) {
       if (other !== resident) crowd[other.activity]++;
     }
+    const before = resident.activity;
     resident.activity = chooseActivity(resident, { crowd, random: this.random });
-    return this.pickRoom(resident);
+    // Quem acabou de cozinhar não come em seguida, e quem acabou de comer faz outra coisa (regras do dono): os dois ficam
+    // como quem não achou lugar.
+    return this.pickRoom(resident, resident.activity === 'eat' && (before === 'cook' || before === 'eat'));
   }
 
   /** Vai para perto do armário. Quem o usa, e quando, é com `takeCloset`. */
@@ -473,19 +575,24 @@ export class World {
     return floor === near.floor || route[0]?.x === x ? route : [near, ...route];
   }
 
-  private pickRoom({ x, floor, activity }: Resident): Room {
+  /** Se não houver lugar para o que ele queria, a atividade passa a ser a da sala escolhida. */
+  private pickRoom(resident: Resident, refused: boolean): Room {
+    const { x, floor, activity } = resident;
     const distance = (room: Room) =>
       Math.abs(room.left + room.width / 2 - x) + Math.abs(room.floor - floor) * FLOOR_COST;
     const { layout } = this;
     const reachable = layout.rooms
       .filter((room) => layout.reachable({ x, floor }, { x: room.left, floor: room.floor }))
       .sort((a, b) => distance(a) - distance(b));
-    const crowd = this.guestsByRoom();
-    const withSpace = (...wanted: Activity[]) => reachable.filter((room) =>
-      wanted.includes(room.activity) && (crowd.get(room) ?? 0) < capacityOf(room));
+    const eaters = this.guestsByRoom(true);
+    const crowd = this.guestsByRoom(false);
+    const withSpace = (...wanted: Activity[]) => reachable.filter((room) => wanted.some((one) => {
+      const eating = one === 'eat';
+      return offers(room, one) && ((eating ? eaters : crowd).get(room) ?? 0) < capacityOf(room, eating);
+    }));
     // Sem lugar para o que queria, trabalha onde houver vaga ou fica à toa em uma sala vazia, de vidro ou não. Se não houver
     // nada disso, vai a qualquer sala.
-    const wanted = withSpace(activity);
+    const wanted = refused ? [] : withSpace(activity);
     const jobs = wanted.length ? [] : withSpace('generate', 'water', 'cook');
     const works = jobs.length > 0 && this.random() < WORK_CHANCE;
     const offered = [wanted, works ? jobs : [], withSpace('idle', 'glass'), reachable].find((rooms) => rooms.length)!;
@@ -493,16 +600,19 @@ export class World {
     const here = layout.roomAt(x, floor);
     const elsewhere = offered.filter((room) => room !== here);
     const nearby = (elsewhere.length ? elsewhere : offered).slice(0, NEARBY_ROOMS);
-    return nearby[Math.floor(this.random() * nearby.length)]!;
+    const room = nearby[Math.floor(this.random() * nearby.length)]!;
+    if (!wanted.length) resident.activity = room.activity;
+    return room;
   }
 
   /**
    * Quantos Reds estão em cada sala, ou a caminho. Um quarto só recebe gente até o número de camas, e as
    * de trabalho, até o de lugares: senão, com poucos quartos, o aquário inteiro acabaria na fila do armário.
    */
-  private guestsByRoom(): Map<Room, number> {
+  private guestsByRoom(eating: boolean): Map<Room, number> {
     const count = new Map<Room, number>();
-    for (const { targetX, targetFloor } of this.residents) {
+    for (const { targetX, targetFloor, activity } of this.residents) {
+      if ((activity === 'eat') !== eating) continue;
       const room = this.layout.roomAt(targetX, targetFloor);
       if (room) count.set(room, (count.get(room) ?? 0) + 1);
     }
@@ -512,10 +622,14 @@ export class World {
   /** Um destes lugares (camas, rodas...) que ninguém ocupa nem reservou, ou null se não houver. O `x` já é o do mapa. */
   private freeSpot(room: Room, resident: Resident, spots: Spot[]): Spot | null {
     const middle = room.left + room.width / 2;
-    const free = spots.map(({ kind, x }) => ({ kind, x: middle + x })).filter(({ x }) =>
-      !this.residents.some((other) => other !== resident && other.spot
-        && other.targetFloor === room.floor && other.targetX === x));
+    const free = spots.map(({ kind, x }) => ({ kind, x: middle + x })).filter(({ x }) => !this.isTaken(room, resident, x));
     return free[Math.floor(this.random() * free.length)] ?? null;
+  }
+
+  /** Alguém já ocupa ou reservou o lugar que fica neste ponto? */
+  private isTaken(room: Room, resident: Resident, x: number): boolean {
+    return this.residents.some((other) => other !== resident && other.spot
+      && other.targetFloor === room.floor && other.targetX === x);
   }
 
   private sideAt({ x, floor }: Resident): 1 | -1 {

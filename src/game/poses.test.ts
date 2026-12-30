@@ -108,6 +108,24 @@ describe('fotos do modo de imagens', () => {
   });
 });
 
+describe('à mesa', () => {
+  it('senta sem arrastar os pés nem esticar as pernas, e termina na pose de comer', () => {
+    for (const figure of FIGURE_IDS) for (const personality of PERSONALITIES) {
+      const start = solve('sit', 0, personality, figure, 0).joints;
+      for (let t = 0; t <= 1; t += 0.05) {
+        const { joints } = solve('sit', t, personality, figure, 0);
+        for (const ankle of [LEFT_ANKLE, RIGHT_ANKLE]) {
+          for (const axis of [0, 1, 2]) expect(joints[ankle]![axis]).toBeCloseTo(start[ankle]![axis]!, 5);
+          const thigh = joints[ankle - 2]!;
+          expect(Math.hypot(...thigh.map((v, i) => v - joints[ankle]![i]!))).toBeLessThan(legOf(FIGURES[figure]) + 0.3);
+        }
+      }
+      const [end, eating] = [solve('sit', 1, personality, figure, 0).joints, solve('eat', 0, personality, figure, 0).joints];
+      end.forEach((joint, i) => joint.forEach((v, axis) => expect(v).toBeCloseTo(eating[i]![axis]!, 3)));
+    }
+  });
+});
+
 describe('juntas', () => {
   it('o ombro sobe com o braço erguido e avança com o braço à frente', () => {
     // Medido contra o peito, que também tomba enquanto ele dança.

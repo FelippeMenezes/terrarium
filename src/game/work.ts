@@ -1,8 +1,10 @@
 import type { Resident } from '../sim/types';
 import { WORK_YAW } from './poses';
 
-/** Para onde se vira quem está em um lugar da sala de água ou da cozinha: positivo = direita. null: em nenhum deles. */
-export function workYaw({ spot, state }: Pick<Resident, 'spot' | 'state'>): number | null {
+/** Para onde se vira quem está em um lugar da sala de água, da cozinha ou da mesa: positivo = direita. null: em nenhum deles. */
+export function workYaw({ spot, state, stool, seated }: Pick<Resident, 'spot' | 'state' | 'stool' | 'seated'>): number | null {
+  // Também ao se sentar e ao se levantar, quando `spot` já pode ser o próximo lugar
+  if (stool && seated > 0) return stool === 'stoolBack' ? WORK_YAW.eat : WORK_YAW.eatAway;
   if (state !== 'doing') return null;
   switch (spot) {
     case 'filter': return WORK_YAW.inspect;

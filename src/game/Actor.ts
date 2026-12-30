@@ -54,7 +54,7 @@ export class Actor {
   get riding(): boolean {
     // A mesma pose serve para quem espera o armário e para quem está à toa, que têm chão embaixo.
     const { state, activity } = this.resident;
-    return this.clip === 'ride' && state !== 'waiting' && !(state === 'doing' && (activity === 'idle' || activity === 'cook'));
+    return this.clip === 'ride' && state !== 'waiting' && !(state === 'doing' && (activity === 'idle' || activity === 'cook' || activity === 'eat'));
   }
 
   /** Altura do que está embaixo dele, o piso ou o colchão: é onde a sombra cai. */

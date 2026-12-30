@@ -7,7 +7,7 @@
 import type { HairStyle, Personality } from '../sim/types.ts';
 import type { Build, Gender } from '../sim/wardrobe.ts';
 import { CHANGE, changingDepth } from '../sim/changing.ts';
-import { BUNK, CLOSET, KITCHEN, KITCHEN_POSTS, STATION, WATER_POSTS } from '../sim/furniture.ts';
+import { BUNK, CLOSET, DINER, KITCHEN, KITCHEN_POSTS, STATION, WATER_POSTS } from '../sim/furniture.ts';
 import { CM } from '../sim/map.ts';
 import {
   CHARACTER_SCALE, CLIPS, lieFall, lieRoll, lieSeat, lieSwing, RUN_REACH, RUN_STANCE, RUNG, smooth, STANCE, STEP_REACH, VALVE_RELEASE, VALVE_SWEEP, valvePull,
@@ -787,8 +787,11 @@ const fetch: Act = (t, b) => {
   };
 };
 
-/** Para onde se vira quem trabalha na água ou usa a cozinha, sempre para a direita. Ver workYaw. */
-export const WORK_YAW = { inspect: 0.95, valve: 1.4, fetch: 2.2, cook: 2.69, pan: 2.69, serve: 1.45, eat: 1.2 } as const;
+/** À mesa, cada um se vira para o meio dela. */
+const TABLE_YAW = (({ stoolFront, stoolBack }) => (
+  { eat: stoolBack, sit: stoolBack, eatAway: Math.PI - stoolFront, sitAway: Math.PI - stoolFront }))(DINER.stool.turn);
+/** Para onde se vira quem trabalha na água ou usa a cozinha: 0 = para o vidro, π = para o fundo, passando pela direita. Ver workYaw. */
+export const WORK_YAW = { inspect: 0.95, valve: 1.4, fetch: 2.2, cook: 2.69, pan: 2.69, serve: 2.85, ...TABLE_YAW } as const;
 
 const { pan: PAN, stove: STOVE, buffet: BUFFET, dish: DISH } = KITCHEN;
 /** Um ponto do chão da cozinha, visto por quem trabalha ali: para a esquerda e para a frente dele, em unidades do Red. */
@@ -849,7 +852,7 @@ export function servedAt(): Vec3 {
   const [aside, ahead] = seenFrom(KITCHEN_POSTS.buffet, WORK_YAW.serve, BUFFET.x + DISH.x, BUFFET.depth + DISH.depth);
   return [aside, (BUFFET.height + 1.2 * CM) / CHARACTER_SCALE, ahead];
 }
-/** Debruça sobre os canos, põe a comida na travessa com as duas mãos, recua e bate uma na outra: serviço feito. */
+/** Debruça sobre o balcão, põe a comida na travessa com as duas mãos, recua e bate uma na outra: serviço feito. */
 const serve: Act = (t, b) => {
   const out = smooth(t, 0.1, 0.42);
   const back = smooth(t, 0.56, 0.74);
@@ -872,23 +875,43 @@ const serve: Act = (t, b) => {
   };
 };
 
-/** Altura do banco, em unidades do Red. */
-const STOOL = (2.4 * CM) / CHARACTER_SCALE;
+/** Altura da cadeira de rolha e quanto o quadril fica atrás dos pés, em unidades do Red. */
+const STOOL = DINER.stool.height / CHARACTER_SCALE;
+const BEHIND = DINER.stool.ahead / CHARACTER_SCALE;
+const seatHip = (b: Body) => STOOL + b.hip * 0.72 + 0.2;
+/** À mesa, os pés não saem do lugar: o corpo é que vai para trás, até a cadeira. Assim ninguém dá um salto ao se sentar. */
+const tableFoot = (b: Body, side: number): Foot => ({ at: [side * (thighOf(b)[0] + 0.8), ANKLE, side * 0.9], pitch: 0, out: 0.15 });
+const TABLE_KNEES: [Vec3, Vec3] = [[0.15, 1, 0.7], [-0.15, 1, 0.7]];
+/** As mãos com a comida, com o quadril em `hip`. */
+const seatedArm = (b: Body, side: number, up: number, front: number, hip: Vec3) => holding(b, side, up, front + hip[2], hip[1]);
+
+/** De em pé, com a comida nas mãos, até sentado: debruça, desce e se endireita. */
+const sit: Act = (t, b) => {
+  // Termina antes do fim: a última foto do modo de imagens é a de t = 0,8
+  const down = smooth(t, 0.08, 0.8);
+  const lean = Math.sin(down * Math.PI);
+  const hip: Vec3 = [0, mix(b.hipY - 0.3, seatHip(b), down), -BEHIND * smooth(t, 0, 0.7)];
+  const arm = (side: number) => seatedArm(b, side, mix(-2.5, -1.2, down), mix(9.2, 9.4, down) + lean * 3, hip);
+  return {
+    hip, pelvis: [lean * 0.2 - down * 0.04, 0, 0], chest: [lean * 0.42 + down * 0.06, 0, 0], head: [0.1 - lean * 0.1, 0, 0],
+    feet: [tableFoot(b, 1), tableFoot(b, -1)], knees: TABLE_KNEES,
+    arms: [arm(1), arm(-1)], food: true, smile: 1, gaze: [0, -0.35],
+  };
+};
 /** Sentado: leva à boca com as duas mãos, morde, abaixa e mastiga. */
 const eat: Act = (t, b) => {
   const raise = smooth(t, 0.04, 0.24) * (1 - smooth(t, 0.4, 0.58));
   const bite = smooth(t, 0.2, 0.28) * (1 - smooth(t, 0.33, 0.38));
   const chewing = smooth(t, 0.4, 0.46) * (1 - smooth(t, 0.92, 1));
   const chew = chewing * Math.abs(Math.sin(t * 3.5 * TAU));
-  const hip = STOOL + b.hip * 0.72 + 0.2;
-  const half = legOf(b) / 2;
-  const foot = (side: number): Foot => ({ at: [side * (thighOf(b)[0] + 0.8), ANKLE, half + 0.4 + side * 0.9], pitch: 0, out: 0.15 });
+  const hip: Vec3 = [0, seatHip(b), -BEHIND];
+  const arm = (side: number) => seatedArm(b, side, mix(-1.2, 6.4, raise), mix(9.4, 9.8, raise), hip);
   return {
-    hip: [0, hip, 0],
+    hip,
     pelvis: [-0.04, 0, 0], chest: [0.06 + bite * 0.08, 0, 0],
     head: [0.1 - raise * 0.08 + bite * 0.14 - chew * 0.04, 0, chew * 0.03],
-    feet: [foot(1), foot(-1)], knees: [[0.15, 1, 0.7], [-0.15, 1, 0.7]],
-    arms: [holding(b, 1, mix(-1.2, 6.4, raise), mix(9.4, 9.8, raise), hip), holding(b, -1, mix(-1.2, 6.4, raise), mix(9.4, 9.8, raise), hip)],
+    feet: [tableFoot(b, 1), tableFoot(b, -1)], knees: TABLE_KNEES,
+    arms: [arm(1), arm(-1)],
     food: true,
     mouthOpen: Math.max(smooth(t, 0.14, 0.24) * (1 - smooth(t, 0.29, 0.34)), chew * 0.22),
     eyeOpen: chewing > 0.5 ? 0.1 : undefined, smile: 1, gaze: [0, -0.35 + raise * 0.2],
@@ -897,6 +920,7 @@ const eat: Act = (t, b) => {
 
 const ACTS: Record<Clip, Act> = {
   dangle, inspect, valve, change, fetch, cook, pan, serve, carry, carryAway: carry, carryToward: carry,
+  eatAway: eat, sit, sitAway: sit,
   walk, away: walk, toward: walk, run, runAway: run, runToward: run, ride, eat, dance, lie, lieSide, climb,
   sleep: (t, b, name) => asleep(lie(1, b), t, name),
   sleepSide: (t, b, name) => asleep(lieSide(1, b), t, name),

@@ -1,7 +1,7 @@
 import { CLOSET, hasCloset } from '../sim/furniture';
 import type { Room } from '../sim/layout';
 import { CLOSET_BRANDS, CLOSET_SHEET, closetBrands } from './closetBrand';
-import { CLOSET_FRONT } from './closetVisit';
+import { CARDBOARD, cardboardLight, CLOSET_FRONT } from './closetVisit';
 import type { ClosetDoors } from './ClosetDoors';
 import { type Color, hex } from './ColorMesh';
 import {
@@ -48,6 +48,9 @@ const STRIDE = 28;
 const TINT: Color = [0.72, 0.76, 0.98];
 /** Lados em potência de 2, para ter versões menores (mipmap) e não cintilar de longe. */
 const SHEET = 1024;
+
+/** Sem a luz do quarto, que `quad` põe. */
+const LINING = hex(CARDBOARD.color).map((c, i) => c / TINT[i]!) as Color;
 
 type Corner = [x: number, height: number, depth: number, light?: number];
 
@@ -127,7 +130,7 @@ export class Closets3D {
   }
 
   /**
-   * Uma caixa inteira, impressa dos seis lados. As beiradas esticam a borda da estampa, como o
+   * Uma caixa impressa por fora e forrada de papelão por dentro. As beiradas esticam a borda da estampa, como o
    * papelão que dobra: assim cada marca tem a sua cor sem precisar de uma malha própria.
    */
   private addLeaf(side: -1 | 1): void {
@@ -142,9 +145,13 @@ export class Closets3D {
       this.quad(corners, [255, 255, 255], side, print);
     quad([[0, bottom, front], [length, bottom, front], [length, top, front], [0, top, front]],
       [[hinge, 1], [tip, 1], [tip, 0], [hinge, 0]]);
-    // O verso, espelhado, para o nome também se ler por trás
-    quad([[0, bottom, back, 0.8], [length, bottom, back, 0.8], [length, top, back, 0.8], [0, top, back, 0.8]],
-      [[tip, 1], [hinge, 1], [hinge, 0], [tip, 0]]);
+    // O verso, em faixas: quatro por onda do papelão
+    const strips = Math.ceil((length / CARDBOARD.wave) * 4);
+    for (let i = 0; i < strips; i++) {
+      const [from, to] = [(i / strips) * length, ((i + 1) / strips) * length];
+      const [a, b] = [cardboardLight(from), cardboardLight(to)];
+      this.quad([[from, bottom, back, a], [to, bottom, back, b], [to, top, back, b], [from, top, back, a]], LINING, side);
+    }
     for (const [x, u] of [[0, hinge], [length, tip]] as const) {
       quad([[x, bottom, front, 0.75], [x, bottom, back, 0.75], [x, top, back, 0.75], [x, top, front, 0.75]],
         [[u, 1], [u, 1], [u, 0], [u, 0]]);

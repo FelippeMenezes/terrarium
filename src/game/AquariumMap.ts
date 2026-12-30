@@ -1,5 +1,5 @@
 import type Phaser from 'phaser';
-import { hasCloset, type Modules } from '../sim/furniture';
+import { DINER, hasCloset, hasDiner, ledsOf, type Modules } from '../sim/furniture';
 import { FLOORS, MODULE_WIDTH } from '../sim/map';
 import type { Elevator, Layout, Room } from '../sim/layout';
 import { GLASS, glassDecks, glassWalls, JOINT, JOINT_HALF, onRoof, wallJoints } from './glass';
@@ -137,6 +137,7 @@ export class AquariumMap {
       this.rooms.push(this.addPiece(room.left, room.floor * FLOOR_HEIGHT, room.width, 0, photoName(room)));
       if (room.floor === 0) this.addRoof(room.left, room.width, 0, photoName(room));
     }
+    for (const room of layout.rooms) if (hasDiner(room.activity)) this.addTables(room);
     // Da cor do cano
     gradientTexture(scene, 'door', false, [
       [0, '#aaa79d'], [0.7, '#d8d5ca'], [0.85, '#b7b4aa'], [0.86, '#33383b'], [1, '#33383b'],
@@ -182,6 +183,48 @@ export class AquariumMap {
       scene.add.image(-SIDE_MARGIN + (i * wide) / parts, MAP_HEIGHT, 'gravel').setOrigin(0).setDepth(1)
         .setDisplaySize(wide / parts + OVERLAP, GRAVEL_HEIGHT);
     }
+  }
+
+  /**
+   * As mesas da cozinha, recortadas da foto da sala e postas de novo na frente de quem se senta atrás delas. As fotos
+   * não têm profundidade: sem isto, as pernas dele apareceriam por cima da mesa. Uma imagem só por sala.
+   */
+  private addTables(room: Room): void {
+    const { scene } = this;
+    const key = `diner-tables-${room.modules}`;
+    const { x, depth, radius, height } = DINER.table;
+    if (!scene.textures.exists(key)) {
+      const photo = (scene.textures.get(photoName(room)) as Phaser.Textures.CanvasTexture).canvas;
+      const table = scene.textures.createCanvas(key, photo.width, photo.height);
+      if (!table) throw new Error('Não foi possível recortar as mesas');
+      const { context } = table;
+      context.save();
+      context.scale(photo.width / room.width, photo.height / FLOOR_HEIGHT);
+      /** Um disco deitado, do raio `wide`, a esta altura do piso. */
+      const ring = (middle: number, wide: number, up: number) => Array.from({ length: 32 }, (_, i) => {
+        const angle = (i / 32) * Math.PI * 2;
+        const at = this.project(room.left + room.width / 2 + middle + x + Math.cos(angle) * wide, room.floor, depth + Math.sin(angle) * wide, up);
+        return [at.x - room.left, at.y - room.floor * FLOOR_HEIGHT] as const;
+      });
+      const fill = (points: (readonly [number, number])[]) => {
+        context.beginPath();
+        for (const point of points) context.lineTo(...point);
+        context.fill();
+      };
+      // Tampo, miolo e pé: em cada um, o disco de cima, o de baixo e o que há entre eles
+      for (const middle of ledsOf(room.modules)) for (const [wide, low, high] of [[radius, height - 5.2, height], [15.5, 4, height - 4], [radius, 0, 5.2]] as const) {
+        const [bottom, top] = [ring(middle, wide, low), ring(middle, wide, high)];
+        fill(bottom);
+        fill(top);
+        fill([bottom[0]!, bottom[16]!, top[16]!, top[0]!]);
+      }
+      context.restore();
+      context.globalCompositeOperation = 'source-in';
+      context.drawImage(photo, 0, 0);
+      table.refresh();
+    }
+    // A mesma conta de quem está a esta distância do vidro: ver ResidentSprite
+    this.joints.push(this.addPiece(room.left, room.floor * FLOOR_HEIGHT, room.width, 10 - depth / 100, key));
   }
 
   /**

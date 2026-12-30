@@ -1,6 +1,6 @@
 # Terrarium
 
-Simulador dos **Reduzidos**, ou **Reds**: pessoas encolhidas que moram em um aquário na parede de uma casa. Você cria cada Red, escolhe a personalidade e a aparência, e acompanha a vida dele. Os ambientes estão sendo refeitos em tamanho real: por enquanto, o aquário tem três quartos, três salas de gerar energia, onde os Reds correm em rodas de hamster, três de tratamento de água, onde eles cuidam do filtro e do registro, e três cozinhas, onde pegam comida na geladeira, cozinham e a põem no buffet. O último andar é todo de salas de vidro, sem nada dentro. O resto são salas vazias, boa parte delas trancada e de luz apagada.
+Simulador dos **Reduzidos**, ou **Reds**: pessoas encolhidas que moram em um aquário na parede de uma casa. Você cria cada Red, escolhe a personalidade e a aparência, e acompanha a vida dele. Os ambientes estão sendo refeitos em tamanho real: por enquanto, o aquário tem três quartos, três salas de gerar energia, onde os Reds correm em rodas de hamster, três de tratamento de água, onde eles cuidam do filtro e do registro, e três cozinhas, onde pegam comida na geladeira, cozinham e a põem no buffet. As cozinhas também têm mesas para dois, onde os Reds comem o que pegam no buffet. O último andar é todo de salas de vidro, sem nada dentro. O resto são salas vazias, boa parte delas trancada e de luz apagada.
 
 ![Salas do aquário, com os Reds e o elevador](docs/terrarium.webp)
 
@@ -51,9 +51,10 @@ Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `C
 - **Paredes da sala de água:** azulejos de banheiro de 15 cm, também no piso, em azul; a prancheta dos Reds é um pedaço de papelão do tamanho de um selo
 - **Geladeira:** mini cooler de porta vermelha, com gelo de verdade. É a exceção: o real tem 25,5 cm, mais que os 22 cm da sala, e por isso foi feito menor, com 13,8 cm de altura e 8,2 de largura
 - **Fogão:** sanduicheira aberta, das pequenas, de um pão só (12,6 cm); em cima dela, uma frigideira de 4 cm e uma panelinha
-- **Buffet da cozinha:** balcão de 9,3 x 15 cm, de pastilhas brancas de 1 cm com tampo de granito; travessas de 3 cm com as mesmas comidas que os Reds cozinham (salsicha, queijo, tomate-cereja, cenoura e brócolis), e grampos de cabelo como pinças
+- **Buffet da cozinha:** bancada de caixas de fósforo de cozinha, de 7,5 x 3,5 x 1,5 cm, uma por fileira, em 3 camadas; travessas de 3 cm com as mesmas comidas que os Reds cozinham (salsicha, queijo, tomate-cereja, cenoura e brócolis), e grampos de cabelo como pinças
+- **Mesas da cozinha:** carretel de linha de madeira, de 4,5 cm; as cadeiras são rolhas de vinho cortadas ao meio, de 2,4 cm de altura e de largura
 - **Comidas:** rodela de salsicha (1,9 cm), cubinho de queijo (1,3 cm), tomate-cereja (1,8 cm), rodela de cenoura (2 cm) e buquê de brócolis (2 cm)
-- **Exaustor da cozinha:** de aço, com venezianas, no tamanho de uma ventoinha pequena de computador (4 cm)
+- **Exaustor:** de aço, com venezianas, no tamanho de uma ventoinha pequena de computador (4 cm); fica em cima das portas e, na cozinha, também na parede do fundo
 - **Relógio da cozinha:** relógio de pulso sem a pulseira, com caixa de 4,5 cm
 - **Calendário da cozinha:** folhinha de ímã, de 5 x 6,5 cm
 - **Prateleiras da cozinha grande:** dois pedaços de régua de madeira, de 9,2 x 3 cm, presos com palitos de fósforo

@@ -1,4 +1,4 @@
-// A frente do exaustor da cozinha: a moldura de aço galvanizado, as venezianas, os avisos e o nome. Roda dentro do
+// A frente do exaustor das salas: a moldura de aço galvanizado, as venezianas, os avisos e o nome. Roda dentro do
 // Chrome, e o shader das salas (rooms.glsl) a aplica na caixa dele, onde só a moldura tem relevo.
 
 /** `frame`: largura da moldura, de 0 a 1 em relação ao lado. */

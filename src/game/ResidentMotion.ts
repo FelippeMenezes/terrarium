@@ -14,6 +14,9 @@ import { isRunningInWheel, wheelStep } from './Wheels';
 /** Arredonda as curvas do caminho. Quanto maior, mais macio e mais atrasado. */
 const SMOOTHING = 70;
 
+/** Ponto da animação `serve` em que a comida já ficou na travessa e as mãos voltaram, vazias. */
+const SERVED = 0.7;
+
 /** Onde senta: um pouco para dentro da ponta do colchão. */
 const SEAT_DEPTH = BUNK.front + 7;
 
@@ -134,15 +137,21 @@ export class ResidentMotion {
         return place < 1 ? play('pan', Math.max(0, place)) : play('cook', seconds / 3.4);
       }
       if (resident.spot === 'buffet') {
-        return play('serve', Math.max(0, lerp(resident.elapsed - STEP_SECONDS, resident.elapsed, progress)) / SERVE_SECONDS);
+        const done = Math.max(0, lerp(resident.elapsed - STEP_SECONDS, resident.elapsed, progress)) / SERVE_SECONDS;
+        // Quem veio comer faz o contrário, a partir do ponto em que as mãos ainda estão vazias: debruça, pega e se endireita
+        return play('serve', resident.activity === 'eat' ? Math.max(0, SERVED * (1 - done)) : done);
       }
-      // Na cozinha, à espera da geladeira
-      if (resident.activity === 'cook') return play('ride', idle);
+      if (resident.stool) {
+        return play(resident.stool === 'stoolBack' ? 'eat' : 'eatAway', Math.max(0, lerp(resident.elapsed - STEP_SECONDS, resident.elapsed, progress)) / 2.6);
+      }
+      // Na cozinha, à espera da geladeira ou do buffet
+      if (resident.activity === 'cook' || resident.activity === 'eat') return play('ride', idle);
       if (resident.activity === 'sleep') return play(resident.onSide ? 'sleepSide' : 'sleep', seconds / 2.8);
-      if (resident.activity === 'eat') return play('eat', seconds / 2.6);
       return play('dance', seconds / 0.9);
     }
     if (inBed > 0) return play(resident.onSide ? 'lieSide' : 'lie', inBed);
+    const seated = lerp(resident.previousSeated, resident.seated, progress);
+    if (seated > 0) return play(resident.stool === 'stoolBack' ? 'sit' : 'sitAway', seated);
     if (climbed > 0) return play('climb', (climbed * BUNK.rise) / (RUNG * 2));
     if (resident.floor !== resident.previousFloor) return play('ride', idle);
 

@@ -1,6 +1,6 @@
 import { GEARS, PINION_HEIGHT, STATION, WHEEL, WHEEL_AXLE } from '../sim/furniture';
 import type { Room } from '../sim/layout';
-import { DOOR_INSIDE, DOOR_NAME, DOOR_OUTSIDE, FRIDGE_DOOR, plateOutline } from './Kitchen';
+import { DOOR_INSIDE, DOOR_NAME, DOOR_OUTSIDE, doorPoint, FRIDGE_DOOR, plateOutline } from './Kitchen';
 import { COLOR_FRAGMENT, type Color, hex } from './ColorMesh';
 import { createBuffer, createProgram, PROJECT, useAttributes, useProgram, type Program, type View } from './gl';
 import { floorY } from './rooms';
@@ -207,12 +207,14 @@ export class Wheels3D {
       gl.uniform1f(uniforms.uLight!, room.locked ? UNLIT : 1);
       this.drawPart(this.valve, x, floorY(floor) - STATION.valve.height, angle);
     }
-    for (const { room, x, floor, angle } of this.wheels.fridges) {
+    for (const door of this.wheels.fridges) {
+      const { room, floor, angle } = door;
       if (!rooms.includes(room)) continue;
+      const { x, depth } = doorPoint(door, 0, 0);
       prepare();
       // De frente para o vidro, como as engrenagens, ficaria apagada
       gl.uniform1f(uniforms.uLight!, room.locked ? UNLIT : 1.25);
-      gl.uniform3f(uniforms.uSwing!, Math.cos(angle), Math.sin(angle), FRIDGE_DOOR.depth);
+      gl.uniform3f(uniforms.uSwing!, Math.cos(angle), Math.sin(angle), depth);
       this.drawPart(this.door, x, floorY(floor), 0);
     }
   }

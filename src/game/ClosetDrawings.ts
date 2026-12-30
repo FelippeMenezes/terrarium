@@ -3,7 +3,7 @@ import { CLOSET, hasCloset } from '../sim/furniture';
 import type { Layout, Room } from '../sim/layout';
 import { CLOSET_BRANDS, closetBrands } from './closetBrand';
 import type { ClosetDoors } from './ClosetDoors';
-import { CLOSET_FRONT, leafPoint } from './closetVisit';
+import { CARDBOARD, cardboardLight, CLOSET_FRONT, leafPoint } from './closetVisit';
 import { FLAT_EYE_Y, flatScale, floorY, ROOM_INNER } from './rooms';
 
 /** O pedaço da foto que muda com as portas, em volta do armário: do meio para cada lado, acima e abaixo do piso. */
@@ -81,7 +81,7 @@ export class ClosetDrawings {
     };
     const half = CLOSET.thick / 2;
     const [hinge, tip] = [at(0, 0, 0), at(CLOSET.halfWidth, 0, 0)];
-    // Enquanto a ponta está mais perto do meio que a dobradiça, vê-se a frente; depois, o verso, espelhado
+    // Enquanto a ponta está mais perto do meio que a dobradiça, vê-se a frente; depois, o verso, de papelão
     const front = Math.abs(tip.x) < Math.abs(hinge.x);
     const face = front ? half : -half;
     const shade = 0.55 * (1 - Math.abs(Math.cos(angle)));
@@ -90,14 +90,21 @@ export class ClosetDrawings {
       const [from, to] = [at((i / STRIPS) * CLOSET.halfWidth, 1, face), at(((i + 1) / STRIPS) * CLOSET.halfWidth, 1, face)];
       const top = at(((i + 0.5) / STRIPS) * CLOSET.halfWidth, CLOSET.height - 0.5, face).y;
       const bottom = (from.y + to.y) / 2;
-      // A folha da direita começa no fim da estampa, e o verso é o contrário
-      const flipped = (side > 0) === front;
+      // A folha da direita começa no fim da estampa
+      const flipped = side > 0;
       const part = flipped ? STRIPS - 1 - i : i;
       const mirrored = (to.x > from.x) === flipped;
       const [left, width] = [Math.min(from.x, to.x), Math.abs(to.x - from.x) + (STRIPS > 1 ? 0.35 : 0)];
       context.save();
-      if (mirrored) { context.translate(left * 2 + width, 0); context.scale(-1, 1); }
-      context.drawImage(boxes, (brand + part / STRIPS) * column, 0, column / STRIPS, boxes.height, left, top, width, bottom - top);
+      if (front) {
+        if (mirrored) { context.translate(left * 2 + width, 0); context.scale(-1, 1); }
+        context.drawImage(boxes, (brand + part / STRIPS) * column, 0, column / STRIPS, boxes.height, left, top, width, bottom - top);
+      } else {
+        context.fillStyle = CARDBOARD.color;
+        context.fillRect(left, top, width, bottom - top);
+        context.fillStyle = `rgba(8, 9, 22, ${1 - cardboardLight(((i + 0.5) / STRIPS) * CLOSET.halfWidth)})`;
+        context.fillRect(left, top, width, bottom - top);
+      }
       context.fillStyle = `rgba(8, 9, 22, ${shade})`;
       context.fillRect(left, top, width, bottom - top);
       context.restore();

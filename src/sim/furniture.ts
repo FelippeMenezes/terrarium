@@ -1,4 +1,4 @@
-import { BACK_WALL, CM, MODULE_WIDTH } from './map.ts';
+import { BACK_WALL, CM, DOOR_DEPTH, MODULE_WIDTH, WALL_WIDTH } from './map.ts';
 import type { Activity } from './types.ts';
 
 // O tamanho e o lugar de cada móvel, em cada tamanho de sala. A simulação (camas e obstáculos),
@@ -243,6 +243,30 @@ export const WATER_POSTS = {
   valve: { x: STATION.valve.x - 36, depth: STATION.valve.front },
 };
 
+/** Caixa de fósforos de cozinha. O comprimento é a largura da bancada do buffet (pedido do dono): uma caixa por fileira. */
+export const MATCHBOX = { length: 7.5 * CM, width: 3.5 * CM, height: 1.5 * CM };
+
+/** Folga entre o que fica encostado na cozinha: a porta da geladeira, ao girar, passa 1 unidade da largura dela. */
+const SNUG = 2.5;
+const FRIDGE_HALF = 4.1 * CM;
+const STOVE_HALF = 6.3 * CM;
+const BUFFET_HALF = MATCHBOX.length / 2;
+/** Tudo o mais à esquerda possível do módulo, um objeto depois do outro, a partir da parede (pedido do dono). */
+const FRIDGE_X = WALL_WIDTH - MODULE_WIDTH / 2 + 1 + FRIDGE_HALF;
+const STOVE_X = FRIDGE_X + FRIDGE_HALF + SNUG + STOVE_HALF;
+/** O fio da sanduicheira sobe entre ela e o buffet. */
+const BUFFET_X = STOVE_X + STOVE_HALF + SNUG + POWER.wire + 1 + BUFFET_HALF;
+
+/**
+ * Exaustor de 4 cm, do tamanho de uma ventoinha pequena de computador, em todas as salas, menos as de vidro (pedido do
+ * dono): um em cada parede lateral, em cima da porta; na cozinha, também um por módulo, na parede do fundo. `y`: o meio dele, que
+ * na cozinha é o meio da terceira fileira de azulejos (6,5 cm cada). `frame`: moldura, em relação ao lado. Só enfeite.
+ * `x` só vale nos do fundo da cozinha: em cima do meio da sanduicheira (pedido do dono).
+ */
+export const EXHAUST = { x: STOVE_X, y: 2.5 * 6.5 * CM, half: 2 * CM, thick: 0.8 * CM, frame: 0.1, depth: DOOR_DEPTH };
+export const exhaustWalls = (activity: Activity): ('back' | 'sides')[] => (
+  activity === 'glass' ? [] : activity === 'cook' ? ['back', 'sides'] : ['sides']);
+
 /**
  * Cozinha: uma estação por módulo. À esquerda, a geladeira; no meio, a sanduicheira aberta, que serve de chapa; à
  * direita, o buffet. `x`: a partir do meio do módulo; `depth`: do vidro até o meio do objeto.
@@ -250,27 +274,28 @@ export const WATER_POSTS = {
 export const KITCHEN = {
   /**
    * Mini cooler vermelho. O de verdade tem 25,5 cm (30 com a alça), mais que os 22 cm da sala: este tem
-   * 13,8 cm (16,3 com a alça), e é um pouco mais estreito, para o buffet caber. A dobradiça fica à esquerda, e a porta aberta encosta na parede.
+   * 13,8 cm (16,3 com a alça), e é um pouco mais estreito, para o buffet caber. A dobradiça fica à esquerda, na quina
+   * da frente da porta: encostada na parede como ela está, a porta não teria como girar pela de trás.
    */
-  fridge: { x: -122, halfWidth: 4.1 * CM, height: 13.8 * CM, handle: 2.5 * CM, halfDepth: 4.4 * CM, depth: 204, door: 1.4 * CM },
+  fridge: { x: FRIDGE_X, halfWidth: FRIDGE_HALF, height: 13.8 * CM, handle: 2.5 * CM, halfDepth: 4.4 * CM, depth: 204, door: 1.4 * CM },
   /** Sanduicheira de um pão só, de 12,6 cm. `height`: a chapa, onde se cozinha; `lid`: o alto da tampa aberta. */
-  stove: { x: -24, halfWidth: 6.3 * CM, height: 4.4 * CM, lid: 13.7 * CM, front: 150, back: 242, handle: 16 },
+  stove: { x: STOVE_X, halfWidth: STOVE_HALF, height: 4.4 * CM, lid: 13.7 * CM, front: 150, back: 242, handle: 16 },
+  /** Do lado da sanduicheira até o fio dela. */
+  cord: SNUG,
   /** Plaquinha com a marca, no meio da frente da sanduicheira, embaixo da alça. `half`: metade da largura; a altura sai de `ratio`. */
   badge: { ratio: 4.4, y: 13, half: 24 },
   /** Frigideira de 4 cm. Fica sempre na chapa, no lugar em que se cozinha (pedido do dono). `x` e `depth`: o fundo dela. */
-  pan: { radius: 2 * CM, x: 6.7, depth: 167.4 },
+  pan: { radius: 2 * CM, x: STOVE_X + 30.7, depth: 167.4 },
   /**
-   * Balcão de buffet, de 9,3 x 15 cm, encostado na parede da direita. Nas salas maiores, os que não têm parede ao lado
-   * ficam no mesmo lugar, como ilhas. `rail`: até onde os canos da frente dele avançam.
+   * Bancada do buffet, de 7,5 x 7 cm: caixas de fósforo deitadas, em 3 camadas de 2, uma atrás da outra, encostadas na
+   * parede do fundo (pedido do dono), logo depois do fio da sanduicheira.
    */
-  buffet: { x: 128, halfWidth: 40, height: 33, depth: 176, halfDepth: 64, rail: 51 },
+  buffet: {
+    x: BUFFET_X, halfWidth: BUFFET_HALF, height: 3 * MATCHBOX.height, depth: BACK_WALL - 1 - MATCHBOX.width,
+    halfDepth: MATCHBOX.width,
+  },
   /** A travessa em que se põe a comida pronta, a partir do meio do balcão. */
-  dish: { x: -24, depth: -16, radius: 1.5 * CM },
-  /**
-   * Exaustor de 4 cm, do tamanho de uma ventoinha pequena de computador, na parede, em cima da sanduicheira. `y`: o meio
-   * dele, no meio da terceira fileira de azulejos (6,5 cm cada). `frame`: moldura, em relação ao lado. Só enfeite.
-   */
-  exhaust: { x: -24, y: 2.5 * 6.5 * CM, half: 2 * CM, thick: 0.8 * CM, frame: 0.1 },
+  dish: { x: 16, depth: -MATCHBOX.width / 2, radius: 1.5 * CM },
   /** Relógio de pulso sem a pulseira, na parede: caixa de 4,5 cm. `dial`: o mostrador, em relação a ela. Só enfeite. */
   watch: { y: 2 * 6.5 * CM, radius: 2.25 * CM, thick: 1.1 * CM, dial: 0.76 },
   /** Calendário de ímã, de 5 x 6,5 cm. `half` e `tall`: metade da largura e da altura. */
@@ -281,6 +306,58 @@ export const KITCHEN = {
    */
   shelves: { low: 95, high: 129, half: 4.6 * CM, deep: 3 * CM, thick: 0.3 * CM },
 };
+/**
+ * Mesa e cadeiras da cozinha, uma vez por módulo, à direita do buffet. Na sala pequena, ficam junto à
+ * parede da direita, logo depois da porta; nas outras, também antes da geladeira do módulo seguinte.
+ */
+export const DINER = {
+  /** Carretel de linha de madeira, em pé, de 4,5 cm. `x`: a partir do meio do módulo; `depth`: do vidro até o meio dele. */
+  table: { x: 148, depth: 152, radius: 2.25 * CM, height: 4.4 * CM },
+  /**
+   * Rolha de vinho cortada ao meio, em pé. `apart`: do meio da mesa ao meio dela; `ahead`: quanto à frente dela ficam os
+   * pés de quem se senta. `turn`: quanto cada uma foge, para a esquerda, da linha que vai do vidro ao fundo, em radianos.
+   * Desencontradas, para quem está na da frente não esconder o outro.
+   */
+  stool: { apart: 50, ahead: 2.4 * CM, radius: 1.2 * CM, height: 2.4 * CM, turn: { stoolFront: 0.7, stoolBack: 0 } },
+};
+export type StoolKind = keyof typeof DINER.stool.turn;
+export const STOOLS: StoolKind[] = ['stoolFront', 'stoolBack'];
+export const isStool = (spot: SpotKind | null): spot is StoolKind => spot === 'stoolFront' || spot === 'stoolBack';
+interface FloorPoint { x: number; depth: number }
+/** Um ponto entre a mesa e a cadeira, a tantas unidades do meio da mesa. `stoolFront` fica do lado do vidro. */
+const fromTable = (kind: StoolKind, distance: number): FloorPoint => {
+  const { table, stool: { turn } } = DINER;
+  return {
+    x: table.x - Math.sin(turn[kind]) * distance,
+    depth: table.depth + (kind === 'stoolFront' ? -1 : 1) * Math.cos(turn[kind]) * distance,
+  };
+};
+export const stoolAt = (kind: StoolKind): FloorPoint => fromTable(kind, DINER.stool.apart);
+/**
+ * Por onde se chega à cadeira, contornando a mesa: do ponto em que se deixa o caminho comum da sala até onde os pés ficam,
+ * entre a cadeira e a mesa. O primeiro `x` é diferente em cada uma, porque é ele que diz se o lugar está reservado.
+ */
+export const STOOL_PATHS: Record<StoolKind, FloorPoint[]> = {
+  stoolFront: [{ x: 140, depth: 100 }, fromTable('stoolFront', DINER.stool.apart - DINER.stool.ahead)],
+  stoolBack: [
+    { x: 96, depth: 134 }, { x: 112, depth: 160 }, { x: 122, depth: 180 },
+    fromTable('stoolBack', DINER.stool.apart - DINER.stool.ahead),
+  ],
+};
+const gap = (a: FloorPoint, b: FloorPoint) => Math.hypot(b.x - a.x, b.depth - a.depth);
+export const pathLength = (path: FloorPoint[]): number => path.slice(1).reduce((sum, point, i) => sum + gap(path[i]!, point), 0);
+/** O ponto a esta distância do começo do caminho. */
+export function pointAlong(path: FloorPoint[], distance: number): FloorPoint {
+  let left = distance;
+  for (let i = 1; i < path.length; i++) {
+    const [from, to] = [path[i - 1]!, path[i]!];
+    const length = gap(from, to);
+    if (left <= length) return { x: from.x + (to.x - from.x) * (left / length), depth: from.depth + (to.depth - from.depth) * (left / length) };
+    left -= length;
+  }
+  return path[path.length - 1]!;
+}
+export const hasDiner = (activity: Activity) => activity === 'cook';
 /** Largura do azulejo da cozinha. Um deles fica centrado no meio da sala: ver metro, em rooms.glsl. */
 const KITCHEN_TILE = 24 * CM;
 export type WallThing = 'watch' | 'calendar' | 'shelves';
@@ -297,9 +374,9 @@ export const SHAKER = { radius: 2 * CM, height: 9 * CM, depth: 216 };
 export const shakersOf = (modules: Modules): number[] => ledsOf(modules).slice(1).map((middle) => middle - MODULE_WIDTH / 2);
 /** Onde fica cada Red da cozinha. O da geladeira fica fora do caminho da porta. */
 export const KITCHEN_POSTS = {
-  fridge: { x: -74, depth: 134 },
-  stove: { x: -22, depth: 118 },
-  buffet: { x: 65, depth: KITCHEN.buffet.depth + KITCHEN.dish.depth },
+  fridge: { x: FRIDGE_X + 48, depth: 134 },
+  stove: { x: STOVE_X + 2, depth: 118 },
+  buffet: { x: BUFFET_X + 4.7, depth: 160.5 },
 } as const;
 const KITCHEN_KINDS = ['fridge', 'stove', 'buffet'] as const;
 
@@ -307,8 +384,10 @@ const KITCHEN_KINDS = ['fridge', 'stove', 'buffet'] as const;
 export function workSpotsOf(activity: Activity, modules: Modules): (Spot & { depth: number })[] {
   if (activity === 'generate') return wheelsOf(modules).map((x) => ({ kind: 'wheel', x, depth: WHEEL_DEPTH }));
   if (activity === 'cook') {
-    return ledsOf(modules).flatMap((middle) => KITCHEN_KINDS
-      .map((kind) => ({ kind, x: middle + KITCHEN_POSTS[kind].x, depth: KITCHEN_POSTS[kind].depth })));
+    return ledsOf(modules).flatMap((middle) => [
+      ...KITCHEN_KINDS.map((kind) => ({ kind, x: middle + KITCHEN_POSTS[kind].x, depth: KITCHEN_POSTS[kind].depth })),
+      ...STOOLS.map((kind) => ({ kind, x: middle + STOOL_PATHS[kind][0]!.x, depth: STOOL_PATHS[kind][0]!.depth })),
+    ]);
   }
   if (activity !== 'water') return [];
   return ledsOf(modules).flatMap((middle) => (['filter', 'valve'] as const)
@@ -318,8 +397,8 @@ export function workSpotsOf(activity: Activity, modules: Modules): (Spot & { dep
 /** Para que lado do beliche fica a escada: 1 = direita, -1 = esquerda. `x`: a partir do meio da sala. */
 export const ladderSide = (x: number): 1 | -1 => (x < 0 ? 1 : -1);
 
-/** Lugar que um Red reserva só para si: a cama de baixo, a de cima, o armário, uma roda, o filtro ou o registro da água, ou um da cozinha. */
-export type SpotKind = 'lower' | 'upper' | 'closet' | 'wheel' | 'filter' | 'valve' | 'fridge' | 'stove' | 'buffet';
+/** Lugar que um Red reserva só para si: a cama de baixo, a de cima, o armário, uma roda, o filtro ou o registro da água, um da cozinha ou uma cadeira da mesa. */
+export type SpotKind = 'lower' | 'upper' | 'closet' | 'wheel' | 'filter' | 'valve' | 'fridge' | 'stove' | 'buffet' | 'stoolFront' | 'stoolBack';
 export interface Spot { kind: SpotKind; /** Onde se para para usá-lo. */ x: number }
 
 /** Lugares de um quarto, a partir do meio dele. */

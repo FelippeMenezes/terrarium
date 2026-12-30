@@ -15,13 +15,13 @@ export const TILT = 0.13;
 
 export type Clip = 'walk' | 'ride' | 'eat' | 'dance' | 'sleep' | 'away' | 'toward' | 'lie' | 'climb' | 'lieSide' | 'sleepSide'
   | 'run' | 'runAway' | 'runToward' | 'dangle' | 'inspect' | 'valve'
-  | 'carry' | 'carryAway' | 'carryToward' | 'fetch' | 'cook' | 'pan' | 'serve' | 'change';
+  | 'carry' | 'carryAway' | 'carryToward' | 'fetch' | 'cook' | 'pan' | 'serve' | 'change' | 'eatAway' | 'sit' | 'sitAway';
 const LENGTHS: Record<Clip, number> = {
   walk: 14,
   /** Parado. Os instantes de cada foto estão em RIDE_TIMES. */
   ride: 10,
   /** Sentado, comendo com as mãos. Fica para quando houver um lugar de comer. */
-  eat: 10,
+  eat: 8,
   dance: 14,
   sleep: 6,
   /** Andando para o fundo da sala, de costas. */
@@ -59,6 +59,11 @@ const LENGTHS: Record<Clip, number> = {
   serve: 6,
   /** Abrindo o armário e trocando de roupa em um salto giratório. Os instantes estão em CHANGE_TIMES. */
   change: 20,
+  /** O mesmo `eat`, na cadeira de costas para o vidro. */
+  eatAway: 8,
+  /** Sentando-se à mesa, de frente e de costas para o vidro. De trás para a frente, levanta. */
+  sit: 5,
+  sitAway: 5,
 };
 
 /** Primeiro quadro e quantidade de quadros de cada animação, em sequência na folha. */
@@ -87,7 +92,7 @@ const CHANGE_TIMES = [
 const TIMES: Partial<Record<Clip, number[]>> = { ride: RIDE_TIMES, change: CHANGE_TIMES };
 
 /** Têm começo e fim, em vez de se repetir. */
-export const hasEnd = (clip: Clip) => clip === 'fetch' || clip === 'pan' || clip === 'serve' || clip === 'change';
+export const hasEnd = (clip: Clip) => clip === 'fetch' || clip === 'pan' || clip === 'serve' || clip === 'change' || clip === 'sit' || clip === 'sitAway';
 
 /** Quadro de uma animação que se repete, a partir do seu começo na folha. */
 export function frameAt(clip: Clip, cycle: number): number {

@@ -1,5 +1,5 @@
 import { CHANGE } from '../sim/changing.ts';
-import { BACK_WALL } from '../sim/map.ts';
+import { BACK_WALL, CM } from '../sim/map.ts';
 import { CLOSET } from '../sim/furniture.ts';
 import { smooth } from './characters.ts';
 
@@ -39,3 +39,8 @@ export function leafPoint(angle: number, along: number, out: number): { x: numbe
 /** Onde a mão segura o puxador. */
 export const knobPoint = (seconds: number) => (
   leafPoint(closetOpening(seconds), CLOSET.halfWidth - CLOSET.knob.inset, CLOSET.thick / 2 + CLOSET.knob.out));
+
+/** Papelão cru, com que as portas são forradas por dentro (pedido do dono): já na luz fria do quarto. */
+export const CARDBOARD = { color: '#9b8169', wave: 0.7 * CM };
+/** As ondas de dentro do papelão marcam a folha, como nas paredes das salas vazias. `along`: a partir da dobradiça. */
+export const cardboardLight = (along: number) => 0.94 + 0.06 * Math.cos((along / CARDBOARD.wave) * Math.PI * 2);
