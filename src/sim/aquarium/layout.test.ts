@@ -114,7 +114,7 @@ describe('Layout: caminhos', () => {
 
 describe('Layout: por onde se anda', () => {
   it.each([1, 2, 3] as Modules[])('em salas de %i módulo(s), sempre há passagem de porta a porta', (modules) => {
-    for (const letter of 'sieg') {
+    for (const letter of 'siegd') {
       const layout = layoutOf(letter.repeat(modules));
       const { width } = layout.rooms[0]!;
       for (let x = 0; x < width; x++) {

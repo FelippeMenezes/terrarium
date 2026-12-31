@@ -8,7 +8,7 @@ import * as layout from '../../src/game/scenery/rooms.ts';
 import { lightingOf } from '../../src/game/scenery/roomLights.ts';
 import {
   AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, bunksOf, CHARGER, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
-  SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_TUBE, SPARE_PARTS, TOILET, SPRINKLERS, STATION, STORAGE, STORAGE_LABELS, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH,
+  SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_TUBE, SPARE_PARTS, TOILET, SPRINKLERS, STATION, STORAGE, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH,
 } from '../../src/sim/furniture/index.ts';
 import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/aquarium/map.ts';
 import { aroundHole } from '../../src/game/scenery/hatchWall.ts';
@@ -22,7 +22,7 @@ import { paintCharger } from './paint-charger.js';
 import { paintExhaust } from './paint-exhaust.js';
 import { paintMatchboxes } from './paint-matchbox.js';
 import { paintMotherboards } from './paint-motherboard.js';
-import { paintLabels, paintTin } from './paint-storage.js';
+import { paintDays, paintTin } from './paint-storage.js';
 import { paintWatch } from './paint-watch.js';
 import { paintWater } from './paint-water.js';
 
@@ -38,9 +38,9 @@ const MATCHBOX_SHEET = { width: 720, deep: 336, tall: 144 };
 /** Placas-mãe da sala de energia: duas por módulo, em 4 versões. Aqui, uma placa de 24 cm é cortada em 23. */
 const MOTHERBOARDS = { width: MODULE_WIDTH / 2, height: layout.ROOM_INNER.height, cm: CM, count: 4 };
 
-/** A tampa da latinha do depósito, em pé, e a folha das fitas de rotulador, em pixels. As 4 linhas da folha: 3 fitas e os dias da semana. */
+/** A tampa de uma das latas de sardinha do depósito, em pé, e a folha dos dias da semana dos porta-comprimidos, em pixels. */
 const TIN_SHEET = { width: 640, height: 1003 };
-const LABEL_SHEET = { width: 896, row: 160 };
+const DAYS_SHEET = { width: 896, height: 160 };
 
 /** Folha dos rótulos da sala de água, na ordem que o shader espera (waterPrint). */
 const WATER_SHEET = { width: 160, height: 40 };
@@ -87,14 +87,15 @@ const kitchenNumbers = () => {
 
 /** Na ordem dos #define de DRAWERS_AT em diante, em rooms.glsl. */
 const storageNumbers = () => {
-  const { drawers, tins, pills, steps, peg, hooks, tape } = STORAGE;
+  const { drawers, tins, pills, desk, chair, peg, hooks } = STORAGE;
   const z = (depth) => layout.AISLE + layout.FLOOR_LIP - depth;
   return [
     drawers.x, drawers.halfWidth, drawers.height, drawers.deep,
     tins.x, tins.halfWidth, tins.height, tins.deep, tins.lid, tins.gap,
     pills.x, pills.halfWidth, pills.strip, pills.deep,
-    steps.x, steps.length, steps.width, steps.height, z(steps.depth),
-    peg, hooks.y, hooks.first, hooks.reach, tape,
+    desk.x, z(desk.depth), desk.halfWidth, desk.halfDepth,
+    chair.x, z(chair.depth), chair.turn, chair.height,
+    peg, hooks.y, hooks.first, hooks.reach, drawers.rows,
   ];
 };
 
@@ -285,9 +286,8 @@ try {
     gl.uniform2f(at('uExhaustAt'), ...l.exhaustAt);
     gl.uniform1fv(at('uKitchen'), l.kitchen);
     gl.uniform1fv(at('uStorage'), l.storage);
-    gl.uniform3fv(at('uTapes'), l.tapes);
     gl.uniform1i(at('uTin'), 10);
-    gl.uniform1i(at('uTapeSheet'), 11);
+    gl.uniform1i(at('uDays'), 11);
     gl.uniform1i(at('uWatch'), 5);
     gl.uniform1i(at('uCalendar'), 6);
     gl.uniform1i(at('uBadge'), 7);
@@ -371,7 +371,6 @@ try {
     prints: printPlaces(WATER_PRINTS, WATER_SHEET),
     kitchen: kitchenNumbers(),
     storage: storageNumbers(),
-    tapes: STORAGE_LABELS.flatMap(({ x, y, half }) => [x, y, half]),
     exhaust: [EXHAUST.y, EXHAUST.half, EXHAUST.thick, EXHAUST.frame],
     exhaustAt: [EXHAUST.x, layout.AISLE + layout.FLOOR_LIP - EXHAUST.depth],
     motherboards: MOTHERBOARDS.width * MOTHERBOARDS.count,
@@ -400,8 +399,8 @@ try {
 
   const tin = await page.evaluate(paintTin, TIN_SHEET);
   await page.evaluate((image) => window.usePainting(10, image), tin);
-  const labels = await page.evaluate(paintLabels, { ...LABEL_SHEET, labels: STORAGE_LABELS, tall: STORAGE.tape });
-  await page.evaluate((image) => window.usePainting(11, image), labels);
+  const days = await page.evaluate(paintDays, DAYS_SHEET);
+  await page.evaluate((image) => window.usePainting(11, image), days);
 
   await mkdir(output, { recursive: true });
   // Peças avulsas: os números são os de rooms.glsl, a partir de LOOSE.
@@ -607,21 +606,16 @@ function storagePiece(x, y, depth, modules) {
   const leds = ledsOf(modules);
   const module = leds.reduce((near, led, i) => (Math.abs(x - led) < Math.abs(x - leds[near]) ? i : near), 0);
   const from = x - leds[module];
-  const { drawers, tins, pills, hooks, steps } = STORAGE;
+  const { drawers, tins, pills, hooks, desk, chair } = STORAGE;
+  // O escritório: mesa e cadeira
+  if (depth > layout.DOOR_DEPTH + layout.DOOR_HALF + 4 && depth < chair.depth + chair.reach + 2 && Math.abs(from - desk.x) < desk.halfWidth + 2) {
+    return depth > desk.depth + desk.halfDepth + 0.5 || y > desk.height + 3 ? `chair${module}` : `desk${module}`;
+  }
   if (y > hooks.y - 8 && from < pills.x - pills.halfWidth - 1) return `hooks${module}`;
-  if (Math.abs(from - drawers.x) < drawers.halfWidth + 3) return `${depth < steps.depth + 1 && y < steps.count * steps.height + 3 ? 'steps' : 'drawers'}${module}`;
+  if (Math.abs(from - drawers.x) < drawers.halfWidth + 3) return `drawers${module}`;
   if (Math.abs(from - tins.x) < tins.halfWidth * 2 + 6) return `tins${module}`;
   if (Math.abs(from - pills.x) < pills.halfWidth + 3) return `pills${module}`;
   return null;
-}
-
-/** Rótulos colados na parede do depósito: como as marcas das caixas do quarto, ganham mais pontos na textura. */
-function wallLabels(modules, back, quad) {
-  const z = back + 0.5;
-  return ledsOf(modules).flatMap((led) => STORAGE_LABELS.map(({ x, y, half }) => {
-    const [left, right, low, high] = [led + x - half - 1, led + x + half + 1, y - STORAGE.tape / 2 - 1, y + STORAGE.tape / 2 + 1];
-    return quad([[left, low, z], [right, low, z], [right, high, z], [left, high, z]], [0, 0, 1], 3);
-  }));
 }
 
 /** Casca (paredes, piso, teto e batentes) mais os móveis simplificados. */
@@ -669,8 +663,6 @@ async function buildMesh(page, scene) {
   ];
 
   if (scene.activity === 'bedroom') shell.push(...boxMarks(scene.modules, edge, quad));
-
-  if (scene.activity === 'storage') shell.push(...wallLabels(scene.modules, back, quad));
 
   const cell = 1.25;
   const origin = [-W - 5, -5, back - 5];

@@ -101,10 +101,11 @@ Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `C
 - **Calendário da cozinha:** folhinha de ímã, de 5 x 6,5 cm
 - **Prateleiras da cozinha grande:** dois pedaços de régua de madeira, de 9,2 x 3 cm, presos com palitos de fósforo
 - **Paredes da cozinha:** azulejos de metrô brancos, de 24 x 6,5 cm, com rejunte escuro: cabem três fileiras e meia; o piso é de caquinhos de cerâmica
-- **Gaveteiro de roupas do depósito:** 21 caixas de fósforo de cozinha, em 7 camadas, com percevejos como puxadores; na frente, uma escadinha de blocos de montar de 3,2 x 1,6 cm
-- **Armário de armas do depósito:** duas latas pequenas de sardinha em pé, de 9,4 x 6 x 2,1 cm; uma fechada com cadeado de mala, e a outra entreaberta, com palitos de dente atravessados
+- **Gaveteiro de roupas do depósito:** 12 caixas de fósforo de cozinha, em 4 camadas, com percevejos como puxadores
+- **Escritório do depósito, um por módulo:** mesa de blocos de montar, de 9,6 x 4,8 cm (12 x 6 pinos), e cadeira de palitos de picolé cortados
+- **Armário de armas do depósito:** duas latas pequenas de sardinha em pé, uma de tomate e outra de ervas, de 9,4 x 6 x 2,1 cm; uma fechada com cadeado de mala, e a outra entreaberta, com palitos de dente atravessados
 - **Compartimentos de bugigangas do depósito:** três porta-comprimidos semanais, de 15 x 3,4 x 2,4 cm, um em cima do outro, no chão
-- **Paredes do depósito:** painel perfurado de oficina, com um furo a cada 2,56 cm e ganchos vazios; os rótulos são de fita de rotulador de 18 mm
+- **Paredes do depósito:** painel perfurado de oficina, com um furo a cada 2,56 cm e ganchos vazios
 - **Cano de água contra incêndio:** tubos de caneta sextavada de 8 mm, emendados com tampas azuis; o sprinkler é a tampa borrifadora de um perfume, com anel de 15 mm
 - **Tampa da entrada:** tampa de rosca de um pote de biscoito, de uns 16 cm, o dobro da largura das outras portas
 - **Sala:** 22 cm de altura e 42 cm de largura por módulo

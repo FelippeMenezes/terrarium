@@ -64,10 +64,9 @@ uniform vec3 uWall;       // enfeites da parede da cozinha: x do relógio, do ca
 uniform sampler2D uWatch; // a frente do relógio (paint-watch.js)
 uniform sampler2D uBadge; // a marca da sanduicheira (paint-badge.js)
 uniform sampler2D uCalendar; // e a do calendário (paint-calendar.js)
-uniform float uStorage[24]; // depósito: ver os #define de DRAWERS_AT em diante, e STORAGE (sim/furniture/)
-uniform vec3 uTapes[3];   // fitas de rotulador do depósito: x, y e metade do comprimento: ver STORAGE_LABELS (sim/furniture/)
-uniform sampler2D uTin;   // a tampa da lata de sardinha (paint-storage.js)
-uniform sampler2D uTapeSheet; // as fitas e, na última linha, os dias da semana (paint-storage.js)
+uniform float uStorage[27]; // depósito: ver os #define de DRAWERS_AT em diante, e STORAGE (sim/furniture/)
+uniform sampler2D uTin;   // as tampas das latas de sardinha, a da esquerda e a da direita (paint-storage.js)
+uniform sampler2D uDays;  // os dias da semana dos porta-comprimidos (paint-storage.js)
 uniform vec2 uBunk;      // profundidade do travesseiro, a partir do vidro; e o meio da escada, a partir do meio do beliche
 uniform float uAisle;    // piso livre na frente dos móveis (0 nas peças avulsas)
 uniform vec2 uEye;       // posição da câmera: lado e altura
@@ -1197,23 +1196,29 @@ void bedroom(inout vec2 m, vec3 p) {
 
 // ---------- Depósito ----------
 // Gaveteiro (x, meia largura, altura e fundura), latinhas (x do meio das duas, meia largura, altura, fundura, grossura da
-// tampa e vão entre elas), porta-comprimidos (x, meia largura, altura de cada um e fundura), escadinha (x, bloco e z de trás), furos do painel, ganchos (y, x do primeiro e quanto saem)
-// e altura da fita.
+// tampa e vão entre elas), porta-comprimidos (x, meia largura, altura de cada um e fundura), mesa (x, z do
+// meio e metade de cada lado), cadeira (x, z do meio, giro e altura), furos do painel, ganchos (y, x do primeiro e quanto saem)
+// e camadas do gaveteiro.
 #define DRAWERS_AT vec3(uStorage[0], 0., BACK)
 #define DRAWERS_SIZE vec3(uStorage[1], uStorage[2], uStorage[3])
 #define TINS_AT vec3(uStorage[4], uStorage[6] * .5, BACK)
 #define TIN_SIZE vec3(uStorage[5], uStorage[6], uStorage[7])
 #define PILLS_AT vec3(uStorage[10], 0., BACK)
 #define PILLS_SIZE vec3(uStorage[11], uStorage[12], uStorage[13])
-#define STEPS_AT vec3(uStorage[14], 0., uStorage[18])
-/** Comprimento, altura e largura de um bloco. */
-#define STEP_SIZE vec3(uStorage[15], uStorage[17], uStorage[16])
-#define PEG uStorage[19]
-#define TAPE uStorage[23]
+#define DESK_AT vec3(uStorage[14], 0., uStorage[15])
+#define DESK_HALF vec2(uStorage[16], uStorage[17])
+#define CHAIR_AT vec3(uStorage[18], 0., uStorage[19])
+/** Blocos de montar: de um pino ao outro, altura do bloco e da placa. */
+#define STUD (.8 * uCm)
+#define BLOCK (.96 * uCm)
+#define PLATE (.32 * uCm)
+#define PEG uStorage[22]
+/** Camadas de caixas de fósforo. */
+#define ROWS uStorage[26]
 /** Quanto a porta da latinha da direita está aberta, em radianos. */
 const float AJAR = .95;
 /** Gavetas abertas: coluna, fileira a partir de baixo e quanto saem. */
-const vec3 OPEN_DRAWERS[3] = vec3[3](vec3(0, 5, 16), vec3(2, 3, 11), vec3(1, 6, 20));
+const vec3 OPEN_DRAWERS[3] = vec3[3](vec3(0, 2, 16), vec3(2, 1, 11), vec3(1, 3, 20));
 /** A tampinha aberta de cada porta-comprimidos, de baixo para cima. */
 const float OPEN_PILLS[3] = float[3](4., 1., 5.);
 /** Latinha vista de frente: cantos redondos no plano xy. `half_`: metade de cada lado. */
@@ -1230,21 +1235,64 @@ vec3 tinLid(vec3 q, float open) {
   float c = cos(open), s = sin(open);
   return vec3(uStorage[5] - dot(v, vec2(-c, s)), q.y, dot(v, vec2(s, c)) - uStorage[8] * .5);
 }
+/** Palito de picolé deitado ao longo de x, de pontas redondas. `long_`: metade do comprimento. */
+float popsicle(vec3 q, float long_) {
+  return max(length(vec2(max(abs(q.x) - long_ + 4.3, 0.), q.y)) - 4.3, abs(q.z) - .9);
+}
+/** Mesa de escritório de blocos de montar: um pé estreito, um gaveteiro junto à parede, um painel na frente e o tampo. */
+void desk(inout vec2 m, vec3 p) {
+  vec3 q = p - DESK_AT;
+  vec2 half_ = DESK_HALF;
+  float legs = 4. * BLOCK, top = legs + PLATE;
+  float around = box(q - vec3(0, top * .5, 0), vec3(half_.x, top * .5 + 1., half_.y) + 2., 0.);
+  if (around > 8.) { add(m, around, BRICK); return; }
+  float y = q.y - legs * .5;
+  add(m, box(vec3(q.x + half_.x - STUD, y, q.z), vec3(STUD, legs * .5, half_.y) - .1, .3), BRICK);
+  add(m, box(vec3(q.x - half_.x + 2. * STUD, y, q.z), vec3(2. * STUD, legs * .5, half_.y) - .1, .3), BRICK);
+  add(m, box(q - vec3(0, legs - BLOCK, half_.y - STUD * 1.5), vec3(half_.x - .2, BLOCK, STUD * .5) - .1, .3), BRICK);
+  add(m, box(q - vec3(0, legs + PLATE * .5, 0), vec3(half_.x, PLATE * .5, half_.y) - .1, .3), BRICK);
+  // Os pinos do tampo
+  vec2 stud = (clamp(floor(q.xz / STUD), -half_ / STUD, half_ / STUD - 1.) + .5) * STUD;
+  add(m, cyl(vec3(q.x - stud.x, q.y - top - .7, q.z - stud.y), .9, .24 * uCm, .3), BRICK);
+}
+/** Cadeira de palitos de picolé cortados. O encosto fica em +z, antes do giro. */
+void chair(inout vec2 m, vec3 p) {
+  vec3 q = p - CHAIR_AT;
+  float high = uStorage[21], seat = 23.;
+  float around = box(q - vec3(0, high * .5, 0), vec3(22., high * .5 + 2., 22.), 0.);
+  if (around > 8.) { add(m, around, STICK); return; }
+  q.xz = rot(uStorage[20]) * q.xz;
+  // O assento: três palitos lado a lado
+  float col = clamp(floor(q.x / 8.8 + .5), -1., 1.) * 8.8;
+  add(m, box(q - vec3(col, seat, 0), vec3(4.2, .9, 13.), .5), STICK);
+  float side = abs(q.x) - 14.1;
+  // Pés da frente, e os de trás, que sobem até o encosto
+  add(m, box(vec3(side, q.y - seat * .5, q.z + 8.), vec3(.9, seat * .5, 4.3), .4), STICK);
+  add(m, max(popsicle(vec3(q.y - high * .5 + 3., q.z - 8., side), high * .5 + 3.), -q.y), STICK);
+  // As travessas do encosto e as que seguram o assento
+  add(m, popsicle(vec3(q.x, q.y - high + 6., q.z - 13.2), 18.), STICK);
+  add(m, popsicle(vec3(q.x, q.y - high + 18., q.z - 13.2), 18.), STICK);
+  add(m, box(vec3(q.x, q.y - seat + 5.3, abs(q.z) - 13.2), vec3(15., 4.3, .9), .4), STICK);
+}
 /** Um móvel por tipo de item: roupas, armas e bugigangas. Tudo vazio: os itens ainda não existem. */
 void storage(inout vec2 m, vec3 p) {
   p.x = inModule(p.x);
+  desk(m, p);
+  chair(m, p);
+  // A mesa do módulo vizinho fica rente à divisa: sem contá-la, o raio que vem deste lado passaria por dentro dela
+  if (p.x < -140.) desk(m, p + vec3(PEG * 18., 0, 0));
   // Longe de tudo, basta uma distância aproximada
-  float bound = max(p.z - STEPS_AT.z - 3. * STEP_SIZE.z - 2., p.y - uStorage[20] - 8.);
+  float bound = max(p.z - BACK - DRAWERS_SIZE.z - 26., p.y - uStorage[23] - 8.);
   if (bound > 12.) { add(m, bound, DRAWER); return; }
 
-  // O gaveteiro: 7 camadas de 3 caixas de fósforo. Os puxadores são cabeças de percevejo
+  // O gaveteiro: camadas de 3 caixas de fósforo. Os puxadores são cabeças de percevejo
   vec3 q = p - DRAWERS_AT, size = DRAWERS_SIZE;
   float around = box(q - vec3(0, size.y * .5, size.z * .5 + 12.), vec3(size.x, size.y * .5, size.z * .5 + 12.) + 2., 0.);
   if (around > 10.) add(m, around, DRAWER);
   else {
     add(m, box(q - vec3(0, size.y * .5, size.z * .5), vec3(size.x, size.y * .5, size.z * .5), .6), DRAWER);
-    vec2 one = vec2(size.x * 2. / 3., size.y / 7.);
-    vec2 cell = clamp(floor((q.xy + vec2(size.x, 0)) / one), vec2(0), vec2(2, 6));
+    vec2 one = vec2(size.x * 2. / 3., size.y / ROWS);
+    vec2 cell = clamp(floor((q.xy + vec2(size.x, 0)) / one), vec2(0), vec2(2, ROWS - 1.));
     vec2 k = q.xy + vec2(size.x, 0) - (cell + .5) * one;
     bool shut = true;
     for (int i = 0; i < 3; i++) {
@@ -1256,20 +1304,6 @@ void storage(inout vec2 m, vec3 p) {
       add(m, cylz(d - vec3(0, 0, half_.z + 1.2), 1.4, 2.7, .8), GOLD);
     }
     if (shut) add(m, cylz(vec3(k, q.z - size.z - 1.2), 1.4, 2.7, .8), GOLD);
-  }
-
-  // A escadinha: três degraus de blocos de montar, com os pinos
-  vec3 s = p - STEPS_AT, brick = STEP_SIZE;
-  around = box(s - vec3(0, brick.y * 1.5, brick.z * 1.5), vec3(brick.x * .5, brick.y * 1.5, brick.z * 1.5) + 2., 0.);
-  if (around > 8.) add(m, around, BRICK);
-  else for (float i = 0.; i < 3.; i++) {
-    float deep = (3. - i) * brick.z;
-    vec3 k = s - vec3(0, (i + .5) * brick.y, deep * .5);
-    add(m, box(k, vec3(brick.x * .5, brick.y * .5, deep * .5) - .1, .35), BRICK);
-    // Dois por quatro em cada bloco. Os de baixo de outro bloco não aparecem
-    float gap = brick.z * .5;
-    vec2 stud = vec2(clamp(floor(k.x / gap) + .5, -1.5, 1.5) * gap, (3. - i) * brick.z - (s.z > deep - gap ? .5 : 1.5) * gap);
-    add(m, cyl(vec3(k.x - stud.x, k.y - brick.y * .5 - .75, s.z - stud.y), .9, .24 * uCm, .3), BRICK);
   }
 
   // As latinhas em pé: a da esquerda trancada, e a da direita entreaberta, com dois palitos de dente atravessados
@@ -1317,8 +1351,8 @@ void storage(inout vec2 m, vec3 p) {
   }
 
   // Os ganchos, encaixados nos furos do painel e ainda sem nada
-  float at = clamp(floor((p.x - uStorage[21]) / (2. * PEG) + .5), 0., 4.) * 2. * PEG + uStorage[21], out_ = uStorage[22];
-  vec3 h = p - vec3(at, uStorage[20], BACK);
+  float at = clamp(floor((p.x - uStorage[24]) / (2. * PEG) + .5), 0., 4.) * 2. * PEG + uStorage[24], out_ = uStorage[25];
+  vec3 h = p - vec3(at, uStorage[23], BACK);
   add(m, min(cap(h, vec3(0), vec3(0, -2., out_ - 4.), 1.3), cap(h, vec3(0, -2., out_ - 4.), vec3(0, 5., out_), 1.3)), METAL);
   add(m, box(h - vec3(0, -4., .8), vec3(2.6, 7., .9), .5), METAL);
 }
@@ -1739,23 +1773,6 @@ vec3 pegboard(vec2 u) {
   c *= 1. + smoothstep(1.1, .3, abs(hole)) * (k.y < 0. ? .55 : -.25);
   return mix(c, vec3(.012, .016, .02), smoothstep(.3, -.3, hole));
 }
-/** Uma das fitas do rotulador, na linha `i` da folha. `u`: a partir do meio dela. */
-vec3 tapeInk(int i, vec2 u) {
-  vec2 v = clamp(u / vec2(2. * uTapes[i].z, TAPE) + .5, .004, .996);
-  return pow(textureLod(uTapeSheet, vec2(v.x, 1. - (float(i) + 1. - v.y) / 4.), .5).rgb, vec3(2.2));
-}
-/** A parede do fundo do depósito, com os três rótulos. */
-vec3 labeledWall(vec2 u, out float gloss) {
-  gloss = .2;
-  for (int i = 0; i < 3; i++) {
-    vec2 k = vec2(inModule(u.x), u.y) - uTapes[i].xy, off = abs(k) - vec2(uTapes[i].z, TAPE * .5);
-    float edge = max(off.x, off.y);
-    if (edge < 0.) { gloss = .45; return tapeInk(i, k); }
-    // Uma sombra fina em volta da fita
-    if (edge < 1.) return pegboard(u) * .5;
-  }
-  return pegboard(u);
-}
 /** O que cobre a parede do fundo de cada ambiente. */
 vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : room == 7 ? pegboard(u) : cardboard(u); }
 /**
@@ -1944,7 +1961,7 @@ vec3 matchbox(vec3 b, vec3 n) {
 vec3 storageColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirror) {
   if (id == DRAWER) {
     gloss = .2;
-    vec3 q = p - DRAWERS_AT, size = DRAWERS_SIZE, one = vec3(size.x * 2. / 3., size.y / 7., size.z);
+    vec3 q = p - DRAWERS_AT, size = DRAWERS_SIZE, one = vec3(size.x * 2. / 3., size.y / ROWS, size.z);
     // A gaveta aberta, para fora da caixa: papelão claro
     if (q.z > size.z + .5) return vec3(.6, .46, .29) * (n.z > .5 ? 1. : .8) * (.88 + .2 * fbm(p.xy * .15 + p.z * .1));
     // Um passo para dentro, senão a face de cima cairia na camada seguinte
@@ -1968,7 +1985,7 @@ vec3 storageColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirro
     // Pintada só por fora da tampa; o resto é folha de flandres
     if (l.z > uStorage[8] * .5 - 1. && abs(l.x) < size.x && abs(l.y) < size.y * .5) {
       gloss = .7; mirror = .04;
-      vec3 c = pow(texture(uTin, vec2(l.x / size.x, l.y / size.y * 2.) * .5 + .5).rgb, vec3(2.2));
+      vec3 c = pow(texture(uTin, vec2((l.x / size.x * .5 + .5 + step(0., side)) * .5, l.y / size.y + .5)).rgb, vec3(2.2));
       // As quinas gastas até o metal
       float edge = min(size.x - abs(l.x), size.y * .5 - abs(l.y));
       return mix(c, vec3(.42, .41, .39), .8 * smoothstep(2.2, .6, edge + 2.6 * (noise(l.xy * .3) - .35)));
@@ -1990,13 +2007,20 @@ vec3 storageColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirro
       vec2 off = abs(f) - vec2(one * .5 - 1.1, size.y * .5 - 2.2);
       tone *= 1. - .6 * smoothstep(.7, .2, abs(max(off.x, off.y)));
       vec2 u = f / 13. + .5;
-      if (u == clamp(u, 0., 1.)) tone = mix(tone, vec3(.85), textureLod(uTapeSheet, vec2((col + u.x) / 7., u.y / 4.), .5).a);
+      if (u == clamp(u, 0., 1.)) tone = mix(tone, vec3(.85), textureLod(uDays, vec2((col + u.x) / 7., u.y), .5).a);
     }
     return tone * (.92 + .12 * noise(q.xy * .2));
   }
-  // Blocos de montar: uma cor por degrau
+  // Blocos de montar: o tampo é uma placa clara, e cada camada dos pés tem a sua cor
   gloss = .85;
-  return p.y < STEP_SIZE.y + .1 ? vec3(.02, .13, .5) : p.y < STEP_SIZE.y * 2. + .1 ? vec3(.8, .5, .02) : vec3(.03, .36, .1);
+  vec3 q = p - DESK_AT;
+  if (q.y > 4. * BLOCK) return vec3(.62, .6, .55);
+  float layer = clamp(floor(q.y / BLOCK), 0., 3.);
+  vec3 tone = layer < 1. ? vec3(.02, .13, .5) : layer < 2. ? vec3(.8, .5, .02) : layer < 3. ? vec3(.62, .03, .02) : vec3(.03, .36, .1);
+  // O risco entre as camadas e, de lado, entre um bloco e outro, desencontrados
+  float seam = min(q.y - layer * BLOCK, (layer + 1.) * BLOCK - q.y);
+  if (abs(n.x) > .5) seam = min(seam, abs(q.z - (mod(layer, 2.) < 1. ? 1. : -1.) * STUD));
+  return tone * mix(.35, 1., smoothstep(.1, .7, seam));
 }
 vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out vec3 glow) {
   gloss = .08; mirror = 0.; glow = vec3(0);
@@ -2032,9 +2056,8 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
       return metro(abs(n.z) > .5 ? u : vec2(p.z - BACK + 12. * uCm, p.y));
     }
     if (room == 7) {
-      if (abs(n.z) > .5) return labeledWall(u, gloss);
       gloss = .2;
-      return pegboard(vec2(p.z - BACK, p.y));
+      return pegboard(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y));
     }
     return cardboard(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
   }
@@ -2213,6 +2236,8 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
   }
   if (id == STICK) {
     gloss = .12;
+    // A cadeira do depósito: a madeira clara, sem o letreiro do filtro
+    if (room == 7) return vec3(.72, .53, .32) * (.84 + .24 * noise(vec2(p.x + p.z, p.y) * .5) * noise(p.xy * vec2(.9, .1)) + .08 * n.y);
     vec3 q = vec3(inModule(p.x), p.yz) - FILTER_AT;
     bool lying = abs(q.y - uStation[8]) < 4.6 || abs(q.y - 16.) < 4.6;
     vec3 c = vec3(.68, .5, .3) * (.86 + .22 * noise(lying ? q.xy * vec2(.05, 1.1) : q.xy * vec2(1.1, .05)));
