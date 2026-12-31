@@ -3,15 +3,15 @@
 // Uso: npm run bake:rooms           (tudo)
 //      npm run bake:rooms -- sleep    (só os nomes que começam assim: sleep-1, sleep-1-flat, sleep-2...)
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/closetBrand.ts';
-import * as layout from '../../src/game/rooms.ts';
-import { lightingOf } from '../../src/game/roomLights.ts';
+import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/scenery/closetBrand.ts';
+import * as layout from '../../src/game/scenery/rooms.ts';
+import { lightingOf } from '../../src/game/scenery/roomLights.ts';
 import {
   AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, bunksOf, CHARGER, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FOUNTAIN, GEARS, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
   SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_TUBE, SPARE_PARTS, TOILET, SPRINKLERS, STATION, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH,
-} from '../../src/sim/furniture.ts';
-import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/map.ts';
-import { DOOR_HALF_ANGLE, TOILET_DOOR } from '../../src/game/toiletDoor.ts';
+} from '../../src/sim/furniture/index.ts';
+import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/aquarium/map.ts';
+import { DOOR_HALF_ANGLE, TOILET_DOOR } from '../../src/game/mechanisms/toiletDoor.ts';
 import { cutCharts, extractSurface, flatten, normalOf, simplify, unwrap } from './mesh.js';
 import { openBrowser, requireGpu } from './browser.mjs';
 import { paintBoxes } from './paint-boxes.js';

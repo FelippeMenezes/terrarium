@@ -5,16 +5,16 @@
 //      npm run bake:models -- residents         (só os corpos e as cabeças)
 //      npm run bake:models -- sneakers flats    (só estes calçados)
 import { mkdir, writeFile } from 'node:fs/promises';
-import { CHARACTER_SCALE } from '../../src/game/characters.ts';
-import { GARMENTS } from '../../src/game/garments.ts';
-import { MATERIALS as M, POSITION_SCALE, VERTEX_BYTES } from '../../src/game/modelFormat.ts';
-import { CAP_LINE, FACES, FIGURES, footSize, HAIRS, HEAD_SCALE, PAN_GRIP, SPATULA, SPINE, TOE_JOINT, unit } from '../../src/game/poses.ts';
-import { ARM_REST, boneIndex, restJoints } from '../../src/game/skeleton.ts';
-import { CUFF, HEMS, LIMB, LOOSE_MAX, REGIONS, skinPoint } from '../../src/game/skinLayout.ts';
-import { FOOD_IDS, FOOD_SIZE } from '../../src/sim/food.ts';
-import { KITCHEN } from '../../src/sim/furniture.ts';
-import { CM } from '../../src/sim/map.ts';
-import { CLOTHES_IDS, GENDERS, WARDROBE } from '../../src/sim/wardrobe.ts';
+import { CHARACTER_SCALE } from '../../src/game/residents/characters.ts';
+import { GARMENTS } from '../../src/game/residents/garments.ts';
+import { MATERIALS as M, POSITION_SCALE, VERTEX_BYTES } from '../../src/game/residents/modelFormat.ts';
+import { CAP_LINE, FACES, FIGURES, footSize, HAIRS, HEAD_SCALE, PAN_GRIP, SPATULA, SPINE, TOE_JOINT, unit } from '../../src/game/residents/poses/index.ts';
+import { ARM_REST, boneIndex, restJoints } from '../../src/game/residents/skeleton.ts';
+import { CUFF, HEMS, LIMB, LOOSE_MAX, REGIONS, skinPoint } from '../../src/game/residents/skinLayout.ts';
+import { FOOD_IDS, FOOD_SIZE } from '../../src/sim/residents/food.ts';
+import { KITCHEN } from '../../src/sim/furniture/index.ts';
+import { CM } from '../../src/sim/aquarium/map.ts';
+import { CLOTHES_IDS, GENDERS, WARDROBE } from '../../src/sim/residents/wardrobe.ts';
 import { ball, blend, box, carve, clamp, lock, mix, openness, ring, sculpt, slope, stick } from './sculpt.mjs';
 
 const output = new URL('../../public/models/', import.meta.url);

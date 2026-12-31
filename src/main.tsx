@@ -1,10 +1,10 @@
 import Phaser from 'phaser';
 import { createRoot } from 'react-dom/client';
-import { AquariumScene } from './game/AquariumScene';
-import { supports3D } from './game/Scenery3D';
-import { forceCanvas } from './session';
+import { AquariumScene } from './game/scene/AquariumScene.ts';
+import { supports3D } from './game/webgl/supports3D.ts';
+import { forceCanvas } from './session.ts';
 import './style.css';
-import { App } from './ui/App';
+import { App } from './ui/App.tsx';
 
 // Jogo e painel são vizinhos na página: o React nunca controla o canvas do Phaser.
 new Phaser.Game({

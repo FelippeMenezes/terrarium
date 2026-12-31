@@ -1,8 +1,8 @@
-// Pinta as roupas, ponto a ponto, no molde de src/game/skinLayout.ts.
+// Pinta as roupas, ponto a ponto, no molde de src/game/residents/skinLayout.ts.
 // O cinza médio (0,5) vira a cor escolhida pelo jogador; mais escuro é sombra ou costura, e mais
 // claro vai em direção ao branco. A transparência diz onde não há pano.
-import { WAISTBAND } from '../../src/game/garments.ts';
-import { CHARTS, CUFF, LIMB, SKIN_HEIGHT, SKIN_WIDTH } from '../../src/game/skinLayout.ts';
+import { WAISTBAND } from '../../src/game/residents/garments.ts';
+import { CHARTS, CUFF, LIMB, SKIN_HEIGHT, SKIN_WIDTH } from '../../src/game/residents/skinLayout.ts';
 
 /** Amostras por lado de cada ponto: alisa as bordas. */
 const SAMPLES = 3;

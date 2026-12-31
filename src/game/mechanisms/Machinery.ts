@@ -1,0 +1,61 @@
+import type { Layout } from '../../sim/aquarium/layout.ts';
+import type { SpotKind } from '../../sim/furniture/index.ts';
+import type { Resident } from '../../sim/types.ts';
+import { FRIDGE_SECONDS } from '../../sim/world/settings.ts';
+import { type Fountain, fountainsOf, runFountains } from './fountains.ts';
+import { type FridgeDoor, fridgesOf, swingFridges } from './fridgeDoor.ts';
+import { slideToilets, type Toilet, toiletsOf } from './toilets.ts';
+import { turnValves, type Valve, valvesOf } from './valves.ts';
+import { spinWheels, type Wheel, wheelsIn } from './wheels.ts';
+
+/** O que estas máquinas precisam saber de cada Red. */
+export type Operator = Pick<Resident, 'id' | 'spot' | 'state' | 'targetX' | 'targetFloor' | 'remaining' | 'elapsed'>;
+
+/** Lugares em que há uma peça que se mexe. */
+const MOVED_BY: ReadonlySet<SpotKind> = new Set<SpotKind>(['wheel', 'valve', 'fridge', 'fountain', 'toilet']);
+/** Depois de uma travada longa, em milissegundos, não tenta recuperar tudo. */
+const LONGEST_FRAME = 250;
+
+/**
+ * Tudo o que se mexe nas salas de trabalho: rodas, volantes, geladeiras, bebedouros e banheiros. É só visual, como as
+ * portas: a simulação decide quem usa o quê, e aqui se calcula o que o jogador vê. Os dois modos de desenho leem daqui.
+ */
+export class Machinery {
+  readonly wheels: Wheel[];
+  readonly valves: Valve[];
+  readonly fridges: FridgeDoor[];
+  readonly fountains: Fountain[];
+  readonly toilets: Toilet[];
+  /** Algo se mexeu neste quadro. Se nada se mexe em lugar nenhum, o desenho nem é refeito. */
+  moving = false;
+  /** Quem está usando alguma máquina agora. A lista é reaproveitada, para não criar outra a cada quadro. */
+  private readonly operators: Operator[] = [];
+
+  constructor(layout: Layout) {
+    this.wheels = wheelsIn(layout);
+    this.valves = valvesOf(layout);
+    this.fridges = fridgesOf(layout);
+    this.fountains = fountainsOf(layout);
+    this.toilets = toiletsOf(layout);
+  }
+
+  /** `delta`: milissegundos desde o quadro anterior. `now`: relógio do jogo, também em milissegundos. */
+  update(delta: number, residents: readonly Operator[], now: number): void {
+    const { operators } = this;
+    // Uma passada só por todos os Reds: depois, cada máquina procura entre os poucos que estão trabalhando.
+    operators.length = 0;
+    for (const resident of residents) {
+      if (resident.state === 'doing' && resident.spot && MOVED_BY.has(resident.spot)) operators.push(resident);
+    }
+
+    const time = Math.min(delta, LONGEST_FRAME);
+    const changes = [
+      spinWheels(this.wheels, operators, time),
+      turnValves(this.valves, operators, now),
+      swingFridges(this.fridges, operators, time, FRIDGE_SECONDS),
+      runFountains(this.fountains, operators),
+      slideToilets(this.toilets, operators, time),
+    ];
+    this.moving = changes.includes(true);
+  }
+}

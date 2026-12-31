@@ -1,89 +1,32 @@
-import { addGlassFloor } from './sim/glassFloor';
-import { Layout } from './sim/layout';
-import { createRandom } from './sim/random';
-import { addWorkRooms, randomPlan } from './sim/randomPlan';
-import type { HairStyle, NewResident, Personality } from './sim/types';
-import { BUILDS, clothesFor, type Gender, type Slot, WARDROBE, type Worn } from './sim/wardrobe';
-import { World } from './sim/World';
+// Ponto de encontro das três partes do jogo: a simulação (src/sim), o desenho (src/game) e o painel (src/ui).
+// O desenho e o painel não se conhecem. Os dois leem o `world` e trocam recados pela `session`.
 
-// Ponto de encontro entre a simulação, o Phaser (desenho) e o React (painel).
+import { createDemoAquarium } from './setup/demoAquarium.ts';
+import { sampleRed } from './setup/sampleReds.ts';
+import { readUrlOptions } from './setup/urlOptions.ts';
+import { World } from './sim/world/World.ts';
 
-const params = new URLSearchParams(window.location.search);
+const options = readUrlOptions(window.location.search);
 
-/** ?renderer=canvas força o modo sem placa de vídeo. */
-export const forceCanvas = params.get('renderer') === 'canvas';
+/** O jogador pediu, pela URL, o modo sem placa de vídeo. */
+export const { forceCanvas } = options;
 
-/**
- * Aquário de demonstração, até o jogador poder construir. O número é a semente do sorteio:
- * enquanto não mudar, as salas e os elevadores são sempre os mesmos.
- */
-const DEMO_AQUARIUM = 2;
-const random = createRandom(DEMO_AQUARIUM);
-// As salas de água e as cozinhas entram no fim, no lugar de salas vazias: assim o resto do sorteio continua igual.
-const watered = addWorkRooms(addGlassFloor(randomPlan(random)), random, 'water');
-const layout = new Layout(addWorkRooms(watered, random, 'cook'));
+/** O mundo do jogo. A semente é a hora em que ele abre: a vida dos Reds é diferente a cada vez. */
+export const world = new World(Date.now(), createDemoAquarium());
+for (let i = 0; i < options.population; i++) world.add(sampleRed(i));
 
-export const world = new World(Date.now(), layout);
-
-export type CameraRequest = 'in' | 'out' | 'all' | { follow: number };
+/** Aproximar, afastar, enquadrar o mapa inteiro ou seguir um Red. */
+type CameraRequest = 'in' | 'out' | 'all' | { follow: number };
 
 export const session = {
+  /** O Red em que o jogador clicou. */
   selectedId: null as number | null,
   /** Tempo médio de CPU por quadro, em ms. Não inclui o trabalho da placa de vídeo. */
   frameCost: 0,
+  /** Quantas vezes por segundo a tela é redesenhada. */
   fps: 0,
+  /** Nome do modo de desenho em uso, para o painel. */
   renderer: '',
   /** Pedido do painel para a câmera; ela atende no próximo quadro e limpa. */
   cameraRequest: null as CameraRequest | null,
 };
-
-export const SKINS = ['#f6cfae', '#d9a074', '#9c6440', '#5f3b26'];
-export const HAIRS = ['#2b1d18', '#8a4b22', '#e0b04a', '#c9c9d1'];
-
-/** Alternam entre nomes de mulher e de homem: ver `sample`. */
-const NAMES = [
-  'Ana', 'Beto', 'Cida', 'Davi', 'Elza', 'Fábio', 'Gina', 'Hugo', 'Iara', 'Joca',
-  'Kátia', 'Léo', 'Mara', 'Nilo', 'Olga', 'Pepe', 'Rita', 'Saulo', 'Tina', 'Vito',
-];
-const HAIR_STYLES: HairStyle[] = ['long', 'short', 'bun', 'curly'];
-const PERSONALITIES: Personality[] = ['glutton', 'lazy', 'social', 'grumpy'];
-
-const pick = <T>(list: T[], index: number): T => list[index % list.length]!;
-
-/** Uma peça que serve, variando o modelo e a cor. */
-function wear(slot: Slot, gender: Gender, index: number): Worn {
-  const options = clothesFor(slot, gender);
-  const item = pick(options, index);
-  // A cada volta na lista, muda a cor: senão cada modelo sairia sempre na mesma.
-  return { item, color: pick(WARDROBE[item].colors, index + Math.floor(index / options.length)) };
-}
-
-/** Visuais iniciais diferentes. Cada um ocupa memória de imagem, por isso se repetem. */
-const SAMPLE_LOOKS = 24;
-
-function sample(position: number): NewResident {
-  const index = position % SAMPLE_LOOKS;
-  const gender: Gender = index % 2 ? 'male' : 'female';
-  return {
-    name: pick(NAMES, position),
-    personality: pick(PERSONALITIES, index),
-    look: {
-      gender,
-      build: pick(BUILDS, (index >> 1) + Math.floor(index / 6)),
-      skin: pick(SKINS, index * 3 + 1),
-      hair: pick(HAIRS, index + (index >> 2)),
-      hairStyle: pick(HAIR_STYLES, index + (index >> 2)),
-      outfit: {
-        top: wear('top', gender, index), bottom: wear('bottom', gender, index >> 1),
-        shoes: wear('shoes', gender, index >> 2),
-      },
-    },
-  };
-}
-
-/** ?reds=200 muda a população inicial, para teste de carga. */
-const requested = Number(params.get('reds') ?? 200);
-const population = Number.isInteger(requested) && requested >= 0 ? requested : 200;
-for (let i = 0; i < population; i++) {
-  if (!world.add(sample(i))) break;
-}

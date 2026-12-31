@@ -4,8 +4,8 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import { GARMENTS, underwear } from '../../src/game/garments.ts';
-import { GENDERS } from '../../src/sim/wardrobe.ts';
+import { GARMENTS, underwear } from '../../src/game/residents/garments.ts';
+import { GENDERS } from '../../src/sim/residents/wardrobe.ts';
 import { openBrowser } from './browser.mjs';
 
 const at = (path) => fileURLToPath(new URL(path, import.meta.url));
