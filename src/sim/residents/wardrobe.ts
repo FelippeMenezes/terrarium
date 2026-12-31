@@ -28,8 +28,8 @@ const CLOTHES = {
   'tank-jersey': { slot: 'top', colors: ['#3f7fd1', '#b8333a', '#4fa65a'] },
   pants: { slot: 'bottom', colors: ['#3f5f96', '#41434d', '#a38a68'] },
   shorts: { slot: 'bottom', colors: ['#5d7fb5', '#6e7a4c', '#b9a27e'] },
-  sneakers: { slot: 'shoes', only: 'male', colors: ['#c23a35', '#e8e8ec', '#4a3428'] },
   flats: { slot: 'shoes', only: 'female', colors: ['#c23a35', '#2d2a33', '#d9a08a'] },
+  sneakers: { slot: 'shoes', colors: ['#c23a35', '#e8e8ec', '#4a3428'] },
   'flip-flops': { slot: 'shoes', colors: ['#3f7fd1', '#e39a2d', '#4fa65a'] },
 } satisfies Record<string, Clothing>;
 

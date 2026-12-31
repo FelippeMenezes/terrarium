@@ -57,7 +57,7 @@ AddType image/webp .webp
   </FilesMatch>
   # A página e a arte têm sempre o mesmo nome. O navegador guarda, mas antes de usar pergunta se mudou, e a resposta "não"
   # tem poucos bytes. Sem isso, logo depois de uma atualização, o código novo poderia encontrar um modelo 3D antigo.
-  <FilesMatch "\.(html|webp|bin|mesh)$">
+  <FilesMatch "\.(html|webp|bin|mesh|wav)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
 </IfModule>

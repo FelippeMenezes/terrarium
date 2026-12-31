@@ -14,6 +14,7 @@ new Phaser.Game({
   transparent: true,
   // O jogo ocupa todo o espaço da janela; quem enquadra o mapa é a câmera.
   scale: { mode: Phaser.Scale.RESIZE },
+  // O som é do próprio jogo (src/game/sound), mais leve que o do Phaser.
   audio: { noAudio: true },
   // Suaviza só bordas de polígonos, e aqui tudo é imagem: seria custo à toa. Além disso,
   // no OpenGL da NVIDIA (Linux) ele faz sumir partes da tela em alguns quadros.

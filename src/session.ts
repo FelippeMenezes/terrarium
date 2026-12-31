@@ -30,4 +30,6 @@ export const session = {
   renderer: '',
   /** Pedido do painel para a câmera; ela atende no próximo quadro e limpa. */
   cameraRequest: null as CameraRequest | null,
+  /** Volume do som, de 0 (mudo) a 1. */
+  volume: 0.8,
 };

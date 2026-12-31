@@ -4,6 +4,7 @@ import { CameraPanel } from './CameraPanel.tsx';
 import { CreateForm } from './CreateForm.tsx';
 import { PerformancePanel } from './PerformancePanel.tsx';
 import { ResidentPanel } from './ResidentPanel.tsx';
+import { SoundPanel } from './SoundPanel.tsx';
 import { useRefresh } from './useRefresh.ts';
 
 /** De quanto em quanto tempo o painel relê a simulação: 4 vezes por segundo. */
@@ -20,6 +21,7 @@ export function App() {
       <ArrivalPanel />
       <ResidentPanel resident={selected} />
       <CameraPanel />
+      <SoundPanel />
       <PerformancePanel />
     </>
   );
