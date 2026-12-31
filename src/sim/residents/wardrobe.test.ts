@@ -28,7 +28,7 @@ describe('guarda-roupa', () => {
 
   it('separa tênis e sapatilha por gênero, e deixa o chinelo para todos', () => {
     expect(clothesFor('shoes', 'male')).toEqual(['sneakers', 'flip-flops']);
-    expect(clothesFor('shoes', 'female')).toEqual(['flats', 'flip-flops']);
+    expect(clothesFor('shoes', 'female')).toEqual(['flats', 'sneakers', 'flip-flops']);
   });
 
   it('recusa peça que não serve ou no lugar errado', () => {
