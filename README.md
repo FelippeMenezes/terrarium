@@ -28,6 +28,12 @@ Depois, abra <http://localhost:5173>.
 - **Clicar em um Red:** mostra como ele está
 - **Arrastar um Red:** carrega uma imagem vermelha dele; solte-a em uma sala aberta, e ele larga o que está fazendo e vai para lá. Perto da borda da tela, o mapa anda sozinho. Esc desiste
 
+## Som
+
+Aproxime a câmera para ouvir os passos dos Reds no piso de madeira. O som segue o centro da tela: quem está no meio se ouve bem, quem está em volta, baixinho e do lado em que aparece, e de longe não se ouve nada. O volume fica no painel, e zero é mudo. O navegador só libera o som depois do primeiro clique na página.
+
+Cada calçado tem o seu som. São gravações de verdade, de GiocoSound, com licença CC0 (uso livre): [sapatilha](https://freesound.org/people/giocosound/sounds/421148/), [chinelo](https://freesound.org/people/giocosound/sounds/421153/) e [tênis](https://freesound.org/people/giocosound/sounds/421152/). O jogo usa 8 versões levemente diferentes de cada uma, para os passos não soarem repetidos.
+
 ## Como os Reds chegam
 
 A entrada tem, na parede da esquerda, uma tampa de pote de biscoito. A cada 5 minutos ela se desenrosca, alguém que você encolheu entra a pé, e ela se fecha. Quem você cria no painel passa pela mesma tampa, na hora. O painel mostra quanto falta para a próxima chegada. Com 400 Reds o aquário está cheio, e ninguém mais entra.
@@ -66,6 +72,7 @@ Os corpos robustos somam um jeito próprio a qualquer um deles. A energia ainda 
 - **O sorteio é repetível.** A mesma semente gera sempre a mesma história, o que torna os testes confiáveis.
 - **A luz das salas vem pronta.** Ela é calculada uma vez, por uma ferramenta, e gravada na textura. O jogo não gasta a placa de vídeo com isso.
 - **Há um plano B sem placa de vídeo.** Nesse caso, o jogo troca o 3D por imagens, com as mesmas regras. Ao abrir, ele fotografa cada Red já vestido, então toda roupa nova funciona nos dois modos.
+- **O som que não se ouviria não é tocado.** Antes de cada passo, o jogo calcula o volume dele pela distância da câmera e do centro da tela. Só tocam até 8 sons ao mesmo tempo, 3 deles guardados para o centro, e de longe o sistema de som é desligado.
 - **Camisa e calça são skins.** São 6 corpos com o mesmo molde, então uma imagem de poucos kB veste todos eles. O corpo engorda um pouco sob o pano, para a roupa ter volume, e a cor é aplicada na hora. Só o calçado é um modelo 3D. O jogo baixa apenas o que alguém está usando.
 
 ## Tamanho das coisas
@@ -104,6 +111,7 @@ Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `C
 2. Em `src/game/residents/garments.ts`, defina o corte: folga, manga, barra, gola e estampa.
 3. Em `src/labels.ts`, escreva o nome que aparece no painel.
 4. Rode `npm run bake:skins -- nome-da-peca` (calçado: `bake:models`).
+5. Só para calçado: ponha a gravação de uma pisada em `tools/bake/recordings/nome-da-peca.wav` e rode `npm run bake:sounds -- nome-da-peca`.
 
 A manga, a barra e a perna só terminam nas alturas listadas em `HEMS` (`src/game/residents/skinLayout.ts`), onde o modelo consegue formar a dobra. Para uma altura nova, acrescente o valor lá e rode também `npm run bake:models`.
 
@@ -116,9 +124,10 @@ Uma estampa ou um detalhe novo é pintado em `tools/bake/paint-skins.js`. Uma pe
 - `npm run build`: confere os tipos e gera a versão final em `dist/`
 - `npm run preview`: serve a versão final para teste
 
-Os comandos abaixo refazem a arte. Só são necessários se você mudar os modelos. Com exceção do primeiro, precisam do Chrome; os dois últimos, também de uma placa de vídeo:
+Os comandos abaixo refazem a arte. Só são necessários se você mudar os modelos. Com exceção dos dois primeiros, precisam do Chrome; os dois últimos, também de uma placa de vídeo:
 
 - `npm run bake:models`: corpos, cabeças, cabelos e calçados em 3D (aceita nomes, como `-- sneakers`)
+- `npm run bake:sounds`: som dos passos, a partir das gravações em `tools/bake/recordings` (aceita nomes, como `-- sneakers`)
 - `npm run bake:skins`: imagens das roupas (aceita nomes, como `-- pants shorts`)
 - `npm run bake`: fotos de reserva, para navegadores sem WebGL nenhum
 - `npm run bake:rooms`: salas 3D e as fotos do cenário, usadas sem placa de vídeo

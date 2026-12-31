@@ -21,8 +21,9 @@ A tela é redesenhada umas 60 vezes por segundo. Em cada uma, `AquariumScene.upd
 1. **Avança a simulação** (`world.step`), sempre em passos de 0,1 segundo. Um computador lento mostra menos quadros, mas as regras são as mesmas.
 2. **Move a câmera** (`CameraControl`) e quem estiver na ponta do cursor (`Hand`).
 3. **Calcula onde cada Red aparece** (`ResidentMotion`). Como a simulação dá só 10 passos por segundo, o desenho mostra um ponto entre o passo anterior e o atual. É por isso que os campos têm um par, como `x` e `previousX`.
-4. **Mexe portas e máquinas** (`Doors`, `ClosetDoors` e `Machinery`).
-5. **Desenha**, em um dos dois modos.
+4. **Toca os passos** de quem pisou neste quadro, se a câmera estiver perto (`Sounds`).
+5. **Mexe portas e máquinas** (`Doors`, `ClosetDoors` e `Machinery`).
+6. **Desenha**, em um dos dois modos.
 
 ## Os dois modos de desenho
 
@@ -49,6 +50,7 @@ Os dois mostram a mesma coisa, porque o que decide movimento e pose fica fora de
 - `scenery/`: medidas e cores do cenário que os dois modos dividem
 - `world3d/`: cada parte do mundo em 3D
 - `images/`: cada parte do mundo em fotos
+- `sound/`: os sons. `hearing.ts` calcula o quanto se ouve; `footsteps.ts` percebe cada pisada; `Speaker.ts` fala com o som do navegador; `Sounds.ts` liga os três
 - `webgl/`: as ferramentas básicas para falar com a placa de vídeo
 
 ### O resto
@@ -65,6 +67,8 @@ Os dois mostram a mesma coisa, porque o que decide movimento e pose fica fora de
 - **mudar de quanto em quanto tempo chega um Red:** `ARRIVAL_SECONDS`, em `src/sim/world/settings.ts`; como ele entra, em `arrivals.ts`
 - **mudar o que um Red à toa faz:** `src/sim/world/chooseActivity.ts`
 - **mudar quem sai de uma sala de trabalho cheia:** `whoLeaves`, em `src/sim/world/workPosts.ts`
+- **mudar de que distância se ouve, ou quanto o som foca no centro:** `ZOOM` e `FOCUS`, em `src/game/sound/hearing.ts`
+- **trocar o som de um calçado:** `tools/bake/recordings/`, e depois `npm run bake:sounds`
 - **criar uma roupa:** veja o README
 - **mudar que habilidade combina com que trabalho, e decide quem sai:** `WORK_ATTRIBUTE`, em `src/sim/residents/mood.ts`
 - **mudar um texto do painel:** `src/labels.ts` ou `src/ui/`
@@ -79,6 +83,7 @@ O jogo é pensado para computadores antigos. Estas são as regras que o mantêm 
 - **Nada de criar objetos a cada quadro.** O navegador precisa parar para jogar fora o que não se usa mais, e isso causa engasgos. Listas e imagens são reaproveitadas (veja `ImagePool`).
 - **De longe, as salas viram uma foto** enquanto a câmera está parada (`FarPhoto`).
 - **Roupas são baixadas só quando alguém as veste.**
+- **Som que ninguém ouviria não toca**, e de longe o sistema de som é desligado (`Speaker`).
 - **As bibliotecas ficam em arquivos à parte.** Quem já abriu o jogo não as baixa de novo a cada atualização.
 
 ## Vocabulário
@@ -98,5 +103,6 @@ O jogo é pensado para computadores antigos. Estas são as regras que o mantêm 
 - **WebGL:** o jeito de o navegador falar com a placa de vídeo.
 - **Skin:** a imagem de uma roupa, vestida no corpo pelo shader.
 - **Folha (*sheet*):** uma imagem com muitas fotos lado a lado, uma para cada momento de uma animação.
+- **Voz (de som):** um dos sons que tocam ao mesmo tempo. São no máximo 8.
 - **Bake:** preparar a arte antes, com calma, para o jogo só ter de mostrá-la.
 - **CSP (política de conteúdo):** a lista do que o navegador pode carregar em uma página. O que não está nela é recusado.

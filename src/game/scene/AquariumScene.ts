@@ -8,6 +8,7 @@ import { Machinery } from '../mechanisms/Machinery.ts';
 import { Actor } from '../residents/Actor.ts';
 import { type Project, ResidentMotion } from '../residents/ResidentMotion.ts';
 import { floorY } from '../scenery/rooms.ts';
+import { Sounds } from '../sound/Sounds.ts';
 import { AquariumMap } from './AquariumMap.ts';
 import { CameraControl } from './CameraControl.ts';
 import { Hand } from './Hand.ts';
@@ -28,6 +29,7 @@ export class AquariumScene extends Phaser.Scene {
   private sprites: ResidentSprites | null = null;
   private readonly doors = new Doors(world.layout);
   private readonly machinery = new Machinery(world.layout, world.hatch);
+  private readonly sounds = new Sounds();
   private map!: AquariumMap;
   private control!: CameraControl;
   /** Milissegundos que já passaram na tela e ainda não na simulação. */
@@ -81,6 +83,7 @@ export class AquariumScene extends Phaser.Scene {
       if (!motion) this.motions.set(resident.id, motion = new ResidentMotion(resident, world.layout));
       motion.update(progress, delta, this.time.now, visible, this.project);
     }
+    this.sounds.update(this.motions.values(), visible, this.control.zoom, session.volume, delta);
     this.doors.update(delta, this.motions.values());
     this.machinery.update(delta, world.residents, this.time.now, progress);
     this.map.drawMoving(visible);

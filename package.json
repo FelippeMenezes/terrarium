@@ -11,7 +11,8 @@
     "bake": "node tools/bake/bake.mjs",
     "bake:models": "node tools/bake/bake-models.mjs",
     "bake:skins": "node tools/bake/bake-skins.mjs",
-    "bake:rooms": "node tools/bake/bake-rooms.mjs"
+    "bake:rooms": "node tools/bake/bake-rooms.mjs",
+    "bake:sounds": "node tools/bake/bake-sounds.mjs"
   },
   "dependencies": {
     "phaser": "^3.90.0",
