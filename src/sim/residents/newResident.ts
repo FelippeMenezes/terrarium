@@ -3,6 +3,7 @@
 // de fora, e quem os envia pode mandar qualquer coisa.
 
 import type { NewResident } from '../types.ts';
+import { isFairStart } from './attributes.ts';
 import { isWearable } from './wardrobe.ts';
 
 /** As cores de pele que o jogador pode escolher. */
@@ -16,10 +17,11 @@ export const MAX_NAME_LENGTH = 16;
 const isColor = (text: string) => /^#[0-9a-f]{6}$/i.test(text);
 
 /** O que há de errado com estes dados, ou null se servem. */
-export function problemWith({ name, look }: NewResident): string | null {
+export function problemWith({ name, look, attributes }: NewResident): string | null {
   if (!name.trim()) return 'O nome está vazio';
   if (name.length > MAX_NAME_LENGTH) return `O nome passa de ${MAX_NAME_LENGTH} letras`;
   if (!isColor(look.skin) || !isColor(look.hair)) return 'A cor da pele ou do cabelo não existe';
   if (!isWearable(look.outfit, look.gender)) return `A roupa de ${name} não serve`;
+  if (!isFairStart(attributes)) return `Os VALORES de ${name} não seguem as regras de quem chega`;
   return null;
 }

@@ -1,5 +1,6 @@
-import { ACTIVITY_LABELS, PERSONALITY_LABELS } from '../labels.ts';
+import { ACTIVITY_LABELS, ATTRIBUTE_LABELS, PERSONALITY_LABELS } from '../labels.ts';
 import { session } from '../session.ts';
+import { ATTRIBUTE_IDS, MAX_ATTRIBUTE, MAX_LEVEL } from '../sim/residents/attributes.ts';
 import type { Resident } from '../sim/types.ts';
 
 /** Uma necessidade em barra: vermelha abaixo de 30, verde acima de 60. */
@@ -39,10 +40,18 @@ export function ResidentPanel({ resident }: { resident: Resident | undefined }) 
   return (
     <section>
       <h2>{resident.name}</h2>
+      <p>Nível {String(resident.level).padStart(2, '0')} de {MAX_LEVEL}</p>
       <p>{PERSONALITY_LABELS[resident.personality]}. {statusOf(resident)}.</p>
       <Need label="Comida" value={resident.needs.food} />
       <Need label="Energia" value={resident.needs.energy} />
       <Need label="Diversão" value={resident.needs.fun} />
+      <h3>VALORES</h3>
+      {ATTRIBUTE_IDS.map((id) => (
+        <div key={id} className="attribute">
+          <span>{ATTRIBUTE_LABELS[id]}</span>
+          <span>{resident.attributes[id]} de {MAX_ATTRIBUTE}</span>
+        </div>
+      ))}
       <button
         type="button"
         className="secondary"
