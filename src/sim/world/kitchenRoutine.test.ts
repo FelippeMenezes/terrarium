@@ -38,7 +38,7 @@ describe('cozinhar', () => {
       const cooks = Array.from({ length: modules * 2 }, (_, i) => add(i));
       cooks.forEach(send);
       for (let i = 0; i < others; i++) add(i);
-      expect(cooks.map(({ kitchenAt }) => kitchenAt)).toEqual(middles.flatMap((middle) => [middle, middle]));
+      expect(cooks.map(({ moduleAt }) => moduleAt)).toEqual(middles.flatMap((middle) => [middle, middle]));
       // O tempo de todos chegarem e de cada dupla se acertar
       run(world, 1000);
       const next: Record<string, string> = { fridge: 'stove', stove: 'buffet', buffet: 'fridge' };
@@ -47,15 +47,15 @@ describe('cozinhar', () => {
       for (let i = 0; i < 6000; i++) {
         world.step();
         cooks.forEach((cook, at) => {
-          const { id, spot, state, meal, cooked, x, depth, kitchenAt } = cook;
+          const { id, spot, state, meal, cooked, x, depth, moduleAt } = cook;
           expect(isWaiting(cook)).toBe(false);
           expect(cook.activity).toBe('cook');
-          expect(kitchenAt).toBe(middles[at >> 1]);
+          expect(moduleAt).toBe(middles[at >> 1]);
           // Nunca os dois na mesma etapa
           expect(spot).not.toBe(cooks[at ^ 1]!.spot);
           if (state !== 'doing') return;
           const post = KITCHEN_POSTS[spot as keyof typeof KITCHEN_POSTS];
-          expect(x).toBeCloseTo(kitchenAt + post.x, 5);
+          expect(x).toBeCloseTo(moduleAt + post.x, 5);
           expect(depth).toBe(post.depth);
           if (spot === 'stove') expect(meal).not.toBeNull();
           if (spot === 'buffet') expect(cooked && meal !== null).toBe(true);
@@ -73,7 +73,7 @@ describe('cozinhar', () => {
     const { world, middles, send, add } = kitchen(3);
     const cook = add(0);
     send(cook);
-    expect(cook.kitchenAt).toBe(middles[0]);
+    expect(cook.moduleAt).toBe(middles[0]);
     run(world, 500);
     let served = 0;
     for (let i = 0; i < 6000; i++) {
@@ -89,11 +89,11 @@ describe('cozinhar', () => {
     const { world, middles, send, add } = kitchen(2);
     const [first, second, third] = [add(0), add(1), add(2)] as const;
     [first, second, third].forEach(send);
-    expect([first, second, third].map(({ kitchenAt }) => kitchenAt)).toEqual([middles[0], middles[0], middles[1]]);
+    expect([first, second, third].map(({ moduleAt }) => moduleAt)).toEqual([middles[0], middles[0], middles[1]]);
     world.send(first.id, 100, 0);
     const fourth = add(3);
     send(fourth);
-    expect(fourth.kitchenAt).toBe(middles[0]);
+    expect(fourth.moduleAt).toBe(middles[0]);
   });
 
   it('com a cozinha cheia, sai quem tem menos Agilidade; no empate, menos pontos; e o novo fica com o módulo dele', () => {
@@ -109,12 +109,12 @@ describe('cozinhar', () => {
     const newcomer = withPoints(0, 0);
     send(newcomer);
     expect(cooks.map(({ activity }) => activity === 'cook')).toEqual([true, true, false, true]);
-    expect(newcomer).toMatchObject({ activity: 'cook', kitchenAt: middles[1] });
+    expect(newcomer).toMatchObject({ activity: 'cook', moduleAt: middles[1] });
     expect(cooks[2]).toMatchObject({ meal: null, cooked: false });
     // Agora quem tem menos é o recém-chegado
     const another = withPoints(5, 5);
     send(another);
-    expect([newcomer.activity === 'cook', another.kitchenAt]).toEqual([false, middles[1]]);
+    expect([newcomer.activity === 'cook', another.moduleAt]).toEqual([false, middles[1]]);
   });
 
   it('quem perde o parceiro segue cozinhando, e a dupla nova volta a se acertar', () => {

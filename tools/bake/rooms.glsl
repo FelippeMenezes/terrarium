@@ -8,7 +8,7 @@ precision highp float;
 uniform vec2 uSize;      // tamanho da imagem, em unidades do jogo
 uniform float uScale;    // pixels por unidade
 uniform vec2 uOffset;    // canto do ladrilho, em pixels
-uniform int uPiece;      // ambiente (0 = quarto, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água, 5 = cozinha, 6 = entrada e 7 = depósito, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
+uniform int uPiece;      // ambiente (0 = quarto, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água, 5 = cozinha, 6 = entrada, 7 = depósito e 8 = ambiente clínico, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
 uniform float uHalf;     // salas: do meio até o lado de dentro da parede
 uniform float uAt[12];   // onde fica cada beliche e furo do canudo de ar: ver furnitureOf, em bake-rooms.mjs
 uniform vec3 uAmbient;   // luz da sala: ver roomLights.ts
@@ -64,9 +64,14 @@ uniform vec3 uWall;       // enfeites da parede da cozinha: x do relógio, do ca
 uniform sampler2D uWatch; // a frente do relógio (paint-watch.js)
 uniform sampler2D uBadge; // a marca da sanduicheira (paint-badge.js)
 uniform sampler2D uCalendar; // e a do calendário (paint-calendar.js)
-uniform float uStorage[27]; // depósito: ver os #define de DRAWERS_AT em diante, e STORAGE (sim/furniture/)
+uniform float uShut; // depósito: 1 = as peças que os Reds abrem aparecem, fechadas. É delas que sai a pintura das peças do jogo
+uniform float uStorage[36]; // depósito: ver os #define de DRAWERS_AT em diante, e STORAGE (sim/furniture/)
 uniform sampler2D uTin;   // as tampas das latas de sardinha, a da esquerda e a da direita (paint-storage.js)
 uniform sampler2D uDays;  // os dias da semana dos porta-comprimidos (paint-storage.js)
+uniform float uBlister[18]; // de cada cartela: x, metade da altura em pé, metade da largura e da altura dela, giro e inclinação
+uniform vec4 uTablet[19]; // de cada comprimido: x e y na cartela, raio (0: já usado) e qual cartela
+uniform float uClinic[59]; // ambiente clínico: ver os #define de GURNEY_AT em diante, e CLINIC (sim/furniture/)
+uniform sampler2D uClinicPrints; // o que vai impresso nos objetos dele (paint-clinic.js)
 uniform vec2 uBunk;      // profundidade do travesseiro, a partir do vidro; e o meio da escada, a partir do meio do beliche
 uniform float uAisle;    // piso livre na frente dos móveis (0 nas peças avulsas)
 uniform vec2 uEye;       // posição da câmera: lado e altura
@@ -100,7 +105,9 @@ const float WALL = 1., FLOOR = 2., SLABM = 3., WOOD = 4., CARD = 5., PENCIL = 6.
   COOLER = 60., TRAY = 61., GELPACK = 62., ICE = 63., GRIDDLE = 65., SANDWICH = 66., POT = 68., MATCHBOX = 70., DISH = 71., LETTUCE = 73., SHAKER = 74.,
   CHEESE = 75., BROCCOLI = 76., CARROT = 77., EGG = 78., SAUSAGE = 79., TOMATO = 80., POPCORN = 81., EXHAUST = 82., WATCH = 83., CALENDAR = 84., RULER = 85., BADGE = 86.,
   CARTON = 87., GARMENT = 88., SPOOL = 17., THREAD = 18., CORK = 19., TOOTHPICK = 93., FOLDED = 94., SHOE = 95., BASIN = 96., DRY = 97., COG = 98., PINION = 99., BOOTH = 9.,
-  DRAWER = 10., TIN = 11., PILLS = 12., BRICK = 20.;
+  DRAWER = 10., TIN = 11., PILLS = 12., BRICK = 20.,
+  GAUZE = 16., TAPE = 22., JAR = 23., BLISTER = 24., SKELETON = 29., SMARTWATCH = 32., DRIP = 33.,
+  CAPSULE = 39., TORCH = 64., GURNEY = 69.;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) {
@@ -1215,12 +1222,17 @@ void bedroom(inout vec2 m, vec3 p) {
 #define PEG uStorage[22]
 /** Camadas de caixas de fósforo. */
 #define ROWS uStorage[26]
-/** Quanto a porta da latinha da direita está aberta, em radianos. */
-const float AJAR = .95;
+/** A gaveta e a tampinha que os Reds abrem: coluna e fileira. A tampa da lata é a da direita. No jogo, elas são peças à parte. */
+#define USED_DRAWER vec2(uStorage[27], uStorage[28])
+#define USED_PILL vec2(uStorage[29], uStorage[30])
+/** O papel em cima da mesa: x, z e metade de cada lado; e o giro dele, que é o da cadeira. */
+#define PAPER_AT vec2(uStorage[31], uStorage[32])
+#define PAPER_HALF vec2(uStorage[33], uStorage[34])
+#define PAPER_TOP uStorage[35]
 /** Gavetas abertas: coluna, fileira a partir de baixo e quanto saem. */
-const vec3 OPEN_DRAWERS[3] = vec3[3](vec3(0, 2, 16), vec3(2, 1, 11), vec3(1, 3, 20));
+const vec3 OPEN_DRAWERS[2] = vec3[2](vec3(0, 2, 16), vec3(2, 1, 11));
 /** A tampinha aberta de cada porta-comprimidos, de baixo para cima. */
-const float OPEN_PILLS[3] = float[3](4., 1., 5.);
+const float OPEN_PILLS[3] = float[3](4., 3., 5.);
 /** Latinha vista de frente: cantos redondos no plano xy. `half_`: metade de cada lado. */
 float tinShape(vec3 q, vec3 half_, float e) {
   // Cantos bem redondos, como os de uma lata de sardinha
@@ -1251,6 +1263,9 @@ void desk(inout vec2 m, vec3 p) {
   add(m, box(vec3(q.x - half_.x + 2. * STUD, y, q.z), vec3(2. * STUD, legs * .5, half_.y) - .1, .3), BRICK);
   add(m, box(q - vec3(0, legs - BLOCK, half_.y - STUD * 1.5), vec3(half_.x - .2, BLOCK, STUD * .5) - .1, .3), BRICK);
   add(m, box(q - vec3(0, legs + PLATE * .5, 0), vec3(half_.x, PLATE * .5, half_.y) - .1, .3), BRICK);
+  // O papel, em cima dos pinos, na direção de quem se senta
+  vec2 sheet = rot(uStorage[20]) * (p.xz - PAPER_AT);
+  add(m, box(vec3(sheet.x, p.y - PAPER_TOP, sheet.y), vec3(PAPER_HALF.x, .35, PAPER_HALF.y), .1), BRICK);
   // Os pinos do tampo
   vec2 stud = (clamp(floor(q.xz / STUD), -half_ / STUD, half_ / STUD - 1.) + .5) * STUD;
   add(m, cyl(vec3(q.x - stud.x, q.y - top - .7, q.z - stud.y), .9, .24 * uCm, .3), BRICK);
@@ -1290,12 +1305,18 @@ void storage(inout vec2 m, vec3 p) {
   float around = box(q - vec3(0, size.y * .5, size.z * .5 + 12.), vec3(size.x, size.y * .5, size.z * .5 + 12.) + 2., 0.);
   if (around > 10.) add(m, around, DRAWER);
   else {
-    add(m, box(q - vec3(0, size.y * .5, size.z * .5), vec3(size.x, size.y * .5, size.z * .5), .6), DRAWER);
     vec2 one = vec2(size.x * 2. / 3., size.y / ROWS);
+    float boxes = box(q - vec3(0, size.y * .5, size.z * .5), vec3(size.x, size.y * .5, size.z * .5), .6);
+    // O vão da gaveta que os Reds abrem
+    vec3 gap = vec3((USED_DRAWER.x + .5) * one.x - size.x, (USED_DRAWER.y + .5) * one.y, size.z - 14.);
+    if (uShut < .5) boxes = max(boxes, -box(q - gap, vec3(one * .5 - vec2(1.5, 1.3), 16.), .3));
+    add(m, boxes, DRAWER);
     vec2 cell = clamp(floor((q.xy + vec2(size.x, 0)) / one), vec2(0), vec2(2, ROWS - 1.));
     vec2 k = q.xy + vec2(size.x, 0) - (cell + .5) * one;
     bool shut = true;
-    for (int i = 0; i < 3; i++) {
+    bool used = cell == USED_DRAWER && uShut < .5;
+    if (used) shut = false;
+    for (int i = 0; i < 2; i++) {
       vec3 open = OPEN_DRAWERS[i];
       if (cell == open.xy) shut = false;
       vec3 d = q - vec3((open.x + .5) * one.x - size.x, (open.y + .5) * one.y, size.z + open.z * .5 - 1.);
@@ -1306,18 +1327,18 @@ void storage(inout vec2 m, vec3 p) {
     if (shut) add(m, cylz(vec3(k, q.z - size.z - 1.2), 1.4, 2.7, .8), GOLD);
   }
 
-  // As latinhas em pé: a da esquerda trancada, e a da direita entreaberta, com dois palitos de dente atravessados
+  // As latinhas em pé: a da esquerda fechada, e a da direita sem a tampa, que é do jogo, com dois palitos de dente atravessados
   vec3 t = p - TINS_AT, tin = TIN_SIZE;
   float lid = uStorage[8], deep = tin.z - lid;
   around = box(t - vec3(0, 0, 32.), vec3(2. * tin.x + 2., tin.y * .5, 32.) + 2., 0.);
   if (around > 10.) add(m, around, TIN);
   else for (float side = -1.; side < 2.; side += 2.) {
     vec3 k = t - vec3(side * (tin.x + uStorage[9] * .5), 0, 0);
-    vec3 base = vec3(tin.x - .8, tin.y * .5 - .8, deep * .5), l = tinLid(k, side < 0. ? 0. : AJAR);
+    vec3 base = vec3(tin.x - .8, tin.y * .5 - .8, deep * .5), l = tinLid(k, 0.);
     float body = tinShape(k - vec3(0, 0, deep * .5), base, .6), door = tinShape(l, vec3(tin.xy * vec2(1., .5), lid * .5), 1.4);
-    if (side > 0.) {
+    if (side > 0. && uShut < .5) {
       body = max(body, -tinShape(k - vec3(0, 0, deep * .5 + 2.), base - vec3(1.9, 1.9, 0), .3));
-      door = max(door, -tinShape(l + vec3(0, 0, 2.), vec3(tin.x - 1.9, tin.y * .5 - 1.9, lid * .5), .3));
+      door = 1e4;
       vec3 rack = vec3(k.x, abs(k.y) - 17., k.z - deep * .5);
       add(m, max(cap(rack, vec3(-tin.x, 0, 0), vec3(tin.x, 0, 0), 1.2), abs(k.x) - tin.x + 2.), TOOTHPICK);
     }
@@ -1339,14 +1360,20 @@ void storage(inout vec2 m, vec3 p) {
       vec3 k = w - vec3(0, (float(i) + .5) * pill.y, pill.z * .5);
       float body = box(k, vec3(pill.x, pill.y * .5 - .5, pill.z * .5), 1.8);
       float x = k.x + pill.x - (OPEN_PILLS[i] + .5) * day;
-      add(m, max(body, -box(vec3(x, k.yz) - vec3(0, 0, 5.), vec3(day * .5 - 1.6, pill.y * .5 - 3., pill.z * .5), 1.)), PILLS);
+      vec3 hole = vec3(day * .5 - 1.6, pill.y * .5 - 3., pill.z * .5);
+      body = max(body, -box(vec3(x, k.yz) - vec3(0, 0, 5.), hole, 1.));
+      // O vão da tampinha que os Reds abrem
+      if (float(i) == USED_PILL.y && uShut < .5)
+        body = max(body, -box(vec3(k.x + pill.x - (USED_PILL.x + .5) * day, k.yz) - vec3(0, 0, 5.), hole, 1.));
+      add(m, body, PILLS);
       // A tampinha dela, para cima e para a frente
       vec3 a = vec3(x, k.y - pill.y * .5 + 3., k.z - pill.z * .5);
       a.yz = rot(-.35) * a.yz;
       add(m, box(a - vec3(0, 0, 11.), vec3(day * .5 - 1.4, 1.1, 11.5), .5), PILLS);
       // O dente por onde se abre cada uma das outras
       float col = clamp(floor((k.x + pill.x) / day), 0., 6.);
-      if (col != OPEN_PILLS[i]) add(m, box(vec3(k.x + pill.x - (col + .5) * day, k.y + pill.y * .5 - 4., k.z - pill.z * .5), vec3(3.4, .9, 1.5), .5), PILLS);
+      bool missing = vec2(col, i) == USED_PILL && uShut < .5;
+      if (col != OPEN_PILLS[i] && !missing) add(m, box(vec3(k.x + pill.x - (col + .5) * day, k.y + pill.y * .5 - 4., k.z - pill.z * .5), vec3(3.4, .9, 1.5), .5), PILLS);
     }
   }
 
@@ -1355,6 +1382,240 @@ void storage(inout vec2 m, vec3 p) {
   vec3 h = p - vec3(at, uStorage[23], BACK);
   add(m, min(cap(h, vec3(0), vec3(0, -2., out_ - 4.), 1.3), cap(h, vec3(0, -2., out_ - 4.), vec3(0, 5., out_), 1.3)), METAL);
   add(m, box(h - vec3(0, -4., .8), vec3(2.6, 7., .9), .5), METAL);
+}
+
+// ---------- Ambiente clínico ----------
+// Na ordem de clinicNumbers, em bake-rooms.mjs: maca, soros, relógio, cápsulas, frascos, lanterna e esqueleto.
+#define GURNEY_AT vec3(uClinic[0], 0., uClinic[1])
+#define GURNEY_HALF vec2(uClinic[2], uClinic[3])
+/** O alto do estrado, a grossura do colchão e o raio das rodas. */
+#define DECK uClinic[4]
+#define MATTRESS uClinic[5]
+#define CASTER uClinic[6]
+#define DRIP_AT vec3(uClinic[8], 0., uClinic[9])
+#define DRIP_TOP uClinic[10]
+#define DRIP_ARM uClinic[11]
+#define SMARTWATCH_AT vec3(uClinic[12], uClinic[13], BACK)
+#define SMARTWATCH_SIZE vec3(uClinic[14], uClinic[15], uClinic[16])
+#define STRAP uClinic[32]
+/** Cada frasco: x, z, raio e altura. */
+#define JAR_OF(i) vec4(uClinic[23 + i * 4], uClinic[24 + i * 4], uClinic[25 + i * 4], uClinic[26 + i * 4])
+#define TORCH_RADIUS uClinic[31]
+/** A lente da lanterna, a outra ponta dela e onde acaba cada clipe. */
+#define TORCH_POINT(i) vec3(uClinic[33 + i * 3], uClinic[34 + i * 3], uClinic[35 + i * 3])
+
+/** Uma cápsula caída, vista ao longo dela. `i`: qual das duas. */
+vec3 fromCapsule(vec3 p, int i) {
+  vec3 q = p - vec3(uClinic[17 + i * 3], .375 * uCm, uClinic[18 + i * 3]);
+  q.xz = rot(uClinic[19 + i * 3]) * q.xz;
+  return q;
+}
+/** Um ponto visto pela lanterna: x para o lado, no plano da parede, y ao longo dela, a partir da lente. */
+vec3 fromTorch(vec3 p) {
+  vec3 way = normalize(TORCH_POINT(1) - TORCH_POINT(0)), side = normalize(vec3(-way.y, way.x, 0)), q = p - TORCH_POINT(0);
+  return vec3(dot(q, side), dot(q, way), dot(q, cross(side, way)));
+}
+/** Um trecho roliço, de `from` a `to`. */
+float turnedPart(vec3 q, float from, float to, float r, float e) { return cyl(q - vec3(0, (from + to) * .5, 0), (to - from) * .5, r, e); }
+/** Um clipe de papel de `a` a `b`: duas voltas de arame, uma dentro da outra. Na malha, grossa demais para o vão entre elas, a de dentro é uma haste. */
+float paperclip(vec3 p, vec3 a, vec3 b) {
+  vec3 way = normalize(b - a), side = normalize(cross(way, vec3(0, 0, 1))), q = p - (a + b) * .5;
+  vec3 k = vec3(dot(q, way), dot(q, side), dot(q, cross(way, side)));
+  float half_ = length(b - a) * .5 + 1.5, wire = uMode == 1 ? 1.4 : .9;
+  float outer = length(vec2(length(vec2(max(abs(k.x) - half_ + 5., 0.), k.y)) - 5., k.z)) - wire;
+  float inner = length(vec2(length(vec2(max(abs(k.x + 3.) - half_ + 6.5, 0.), k.y)) - (uMode == 1 ? 0. : 2.2), k.z - .6)) - wire;
+  return min(outer, inner);
+}
+/** Uma placa com os quatro cantos redondos, de raio `r`, vistos de frente. */
+float roundedSlab(vec3 q, vec3 h, float r) {
+  vec2 d = abs(q.xy) - h.xy + r;
+  vec2 w = vec2(length(max(d, 0.)) + min(max(d.x, d.y), 0.) - r, abs(q.z) - h.z) + 1.;
+  return length(max(w, 0.)) + min(max(w.x, w.y), 0.) - 1.;
+}
+/**
+ * Os frascos de remédio, a partir do fundo. O 0 é o pote de vitaminas, de plástico, com a base e a tampa da mesma largura; o 1,
+ * o de antibiótico, de vidro, com ombros redondos e tampa mais estreita.
+ */
+float jar(vec3 q, float r, float tall, int i) {
+  if (i == 0) {
+    float pot = min(turnedPart(q, 0., tall * .13, r, 1.4), turnedPart(q, 1., tall * .8, r * .95, 2.));
+    return min(pot, turnedPart(q, tall * .795, tall, r, 1.8));
+  }
+  float glass = smin(turnedPart(q, 0., tall * .72, r, r * .3), turnedPart(q, tall * .6, tall * .83, r * .62, 1.), 7.);
+  return min(glass, min(turnedPart(q, tall * .815, tall * .84, r * .76, .6), turnedPart(q, tall * .845, tall, r * .73, 1.4)));
+}
+/** Um ponto visto pela cartela `i`, a partir do meio dela. O pé está no chão, e o alto encosta na parede. */
+vec3 fromBlister(vec3 p, int i) {
+  float tall = uBlister[i * 6 + 1], lean = uBlister[i * 6 + 5], c = cos(lean), s = sin(lean);
+  vec3 q = p - vec3(uBlister[i * 6], 0., BACK + 2. * tall * s);
+  q = vec3(q.x, q.y * c - q.z * s - tall, q.y * s + q.z * c);
+  q.xy = rot(uBlister[i * 6 + 4]) * q.xy;
+  return q;
+}
+vec2 blisterHalf(int i) { return vec2(uBlister[i * 6 + 2], uBlister[i * 6 + 3]); }
+#define SKELETON_AT vec3(uClinic[45], 0., uClinic[46])
+/** O rolo de esparadrapo em que ele fica: raio e altura. */
+#define PEDESTAL vec2(uClinic[47], uClinic[48])
+/** As juntas, na régua do modelo dos Reds: altura do quadril, do peito e do pescoço. */
+#define BONE(i) uClinic[49 + i]
+#define BONE_SCALE uClinic[58]
+/** Um ponto na régua do esqueleto, com os pés em y = 0. */
+vec3 fromSkeleton(vec3 p) { return (p - SKELETON_AT - vec3(0, PEDESTAL.y + 1.5, 0)) / BONE_SCALE; }
+#define SKULL vec3(0, BONE(2) + 6.6, .6)
+#define RIBS vec3(0, BONE(1) - 1.4, .1)
+/** Os ossos de um Red. Costelas, olhos e dentes são só pintados: finos assim, sumiriam na malha. */
+float bones(vec3 q) {
+  vec3 k = vec3(abs(q.x), q.yz);
+  float d = smin(ell(q - SKULL, vec3(6., 5.8, 5.7)), box(q - SKULL - vec3(0, -5., 1.3), vec3(2.6, 1.6, 2.7), 1.3), 1.4);
+  // As covas dos olhos
+  d = max(d, -ell(k - SKULL - vec3(2.3, -.7, 5.4), vec3(1.6, 1.8, 1.8)));
+  d = min(d, cap(q, vec3(0, BONE(0), -.6), SKULL - vec3(0, 4., 1.), 1.05));
+  d = min(d, ell(q - RIBS, vec3(4.1, 5.4, 3.1)));
+  // Clavículas, bacia e membros, com as pontas mais grossas
+  vec3 shoulder = vec3(BONE(3) + .4, BONE(4), 0), elbow = shoulder + vec3(.7, -BONE(5), -.3), wrist = elbow + vec3(.3, -BONE(5) + .6, .9);
+  d = min(d, cap(k, vec3(0, BONE(4) + .8, 1.4), shoulder, .85));
+  d = min(d, smin(ell(k - vec3(2.1, BONE(0) + .7, 0), vec3(2.6, 2.7, 1.9)), ell(q - vec3(0, BONE(0) - 1.2, .4), vec3(2.2, 1.3, 1.6)), .8));
+  vec3 thigh = vec3(BONE(6), BONE(0) - .8, 0), knee = vec3(BONE(6), BONE(7), .4), ankle = vec3(BONE(6), BONE(8) - 1., 0);
+  float limbs = min(cap(k, shoulder, elbow, .9), cap(k, elbow, wrist, .85));
+  limbs = min(limbs, min(cap(k, thigh, knee, 1.05), cap(k, knee, ankle, .95)));
+  float ends = min(length(k - shoulder) - 1.35, min(length(k - elbow) - 1.2, min(length(k - knee) - 1.55, length(k - thigh) - 1.4)));
+  d = min(d, smin(limbs, ends, .6));
+  d = min(d, ell(k - wrist - vec3(0, -1.9, .2), vec3(1.1, 2.1, .9)));
+  return min(d, ell(k - vec3(BONE(6), 1.1, 1.7), vec3(1.5, 1.1, 3.4)));
+}
+void clinic(inout vec2 m, vec3 p) {
+  p.x = inModule(p.x);
+  // O módulo vizinho começa a mais de 30 da divisa: o raio nunca anda mais que isso às cegas, senão passaria por dentro dele
+  add(m, 228. - abs(p.x), GURNEY);
+
+  // A mesa e a cadeira do depósito, no mesmo lugar do módulo
+  desk(m, p);
+  chair(m, p);
+
+  // A maca de rodinhas, de palitos: dois X, o estrado com os cabos, as grades e o colchão
+  vec3 q = p - GURNEY_AT;
+  vec2 bed = GURNEY_HALF;
+  float around = box(q - vec3(0, 28., 0), vec3(bed.x + 2., 30., bed.y + 5.), 0.);
+  if (around > 8.) add(m, around, GURNEY);
+  else {
+    vec3 k = vec3(q.xy, abs(q.z));
+    float leg = bed.y - 3., low = CASTER + 1., foot = 36., bar = 1.9;
+    float wood_ = min(cap(k, vec3(-foot, low, leg), vec3(foot - 6., DECK - 2.5, leg), bar), cap(k, vec3(foot, low, leg - 3.8), vec3(6. - foot, DECK - 2.5, leg - 3.8), bar));
+    // Os eixos, e as travessas em que o estrado se apoia
+    wood_ = min(wood_, cap(vec3(abs(q.x), k.yz), vec3(foot, low, 0), vec3(foot, low, leg), 1.5));
+    wood_ = min(wood_, cap(vec3(abs(q.x), k.yz), vec3(foot - 6., DECK - 2.5, 0), vec3(foot - 6., DECK - 2.5, leg), 1.5));
+    // Os dois varões, que passam do estrado e viram cabos, e as ripas
+    wood_ = min(wood_, cap(k, vec3(2. - bed.x, DECK, bed.y - 2.), vec3(bed.x - 2., DECK, bed.y - 2.), 2.));
+    float slat = clamp(floor(q.x / 11. + .5), -4., 4.) * 11.;
+    wood_ = min(wood_, box(q - vec3(slat, DECK + 1.2, 0), vec3(3.4, .9, bed.y - 1.), .4));
+    // As grades
+    wood_ = min(wood_, cap(k, vec3(-34., DECK + 12., bed.y - 1.), vec3(34., DECK + 12., bed.y - 1.), 1.5));
+    float post_ = clamp(floor(q.x / 30. + .5), -1., 1.) * 30.;
+    wood_ = min(wood_, cap(k, vec3(post_, DECK, bed.y - 1.), vec3(post_, DECK + 12., bed.y - 1.), 1.4));
+    add(m, wood_, GURNEY);
+    vec3 pad = q - vec3(0, DECK + 2. + MATTRESS * .5, 0);
+    add(m, box(pad, vec3(bed.x - 13., MATTRESS * .5, bed.y - 4.), 3.) + .5 * noise(pad.xz * .16) - .25, GAUZE);
+    // As rodas, de borracha, com o miolo de metal
+    vec3 wheel = vec3(abs(q.x) - foot, q.y - CASTER, k.z - bed.y - .5);
+    add(m, cylz(wheel, 1.7, CASTER, .7), BLACK);
+    add(m, cylz(wheel, 2.2, CASTER * .5, .4), METAL);
+  }
+
+  // Os frascos, atrás da maca
+  for (int i = 0; i < 2; i++) {
+    vec4 one = JAR_OF(i);
+    add(m, jar(p - vec3(one.x, 0, one.y), one.z, one.w, i), JAR);
+  }
+
+  // As cartelas, em pé no chão, apoiadas na parede. A 0 tem a embalagem por cima da metade de baixo, e a 2 é oval
+  if (p.z < BACK + 30.) for (int i = 0; i < 3; i++) {
+    vec3 k = fromBlister(p, i);
+    vec2 size = blisterHalf(i);
+    float near_ = box(k - vec3(0, 0, 4.), vec3(size + 5., 6.), 0.);
+    if (near_ > 8.) { add(m, near_, BLISTER); continue; }
+    float card = i == 2 ? max((length(k.xy / size) - 1.) * size.y, abs(k.z - 1.) - 1.) : roundedSlab(k - vec3(0, 0, 1.), vec3(size, 1.), i == 1 ? 5. : 3.);
+    if (i == 0) card = min(card, roundedSlab(k - vec3(0, -size.y * .42, 1.8), vec3(size.x + .4, size.y * .58, 1.8), 1.5));
+    for (int j = 0; j < 19; j++) if (int(uTablet[j].w + .5) == i && uTablet[j].z > 0.)
+      card = min(card, ell(k - vec3(uTablet[j].xy, 1.8), vec3(uTablet[j].z, uTablet[j].z, 3.)));
+    add(m, card, BLISTER);
+  } else add(m, p.z - BACK - 20., BLISTER);
+
+  // O esqueleto de estudo: o rolo de esparadrapo, a haste com o gancho e os ossos
+  q = p - SKELETON_AT;
+  around = box(q - vec3(0, 58., 0), vec3(20., 60., 20.), 0.);
+  if (around > 8.) add(m, around, SKELETON);
+  else {
+    add(m, turnedPart(q, 0., PEDESTAL.y, PEDESTAL.x, .8), TAPE);
+    float top_ = PEDESTAL.y + (SKULL.y + 9.) * BONE_SCALE;
+    add(m, min(cap(q, vec3(0, PEDESTAL.y, -10.), vec3(0, top_, -10.), 1.4), cap(q, vec3(0, top_, -10.), vec3(0, top_ - 5., 0), 1.4)), METAL);
+    add(m, bones(fromSkeleton(p)) * BONE_SCALE, SKELETON);
+  }
+
+  // A lanterna, com frisos perto da lente e a presilha de bolso, e os clipes que a seguram
+  q = fromTorch(p);
+  float long_ = length(TORCH_POINT(1) - TORCH_POINT(0)), wide_ = TORCH_RADIUS;
+  around = turnedPart(q, -4., long_ + 4., wide_ + 5., 0.);
+  if (around > 8.) add(m, around, TORCH);
+  else {
+    float light = max(turnedPart(q, 0., 20., wide_, 1.2), -turnedPart(q, -4., 3.5, wide_ - 2., .2));
+    for (float i = 0.; i < 3.; i++) light = min(light, turnedPart(q, 20. + i * 3.4, 22.6 + i * 3.4, wide_ - 1. - i * .6, .5));
+    light = min(light, turnedPart(q, 19., 35., wide_ * .74, .6));
+    light = min(light, turnedPart(q, 34., long_ - 14., wide_ * .7, .6));
+    light = min(light, turnedPart(q, long_ - 13., long_, wide_ * .76, 1.4));
+    light = min(light, min(cap(q, vec3(wide_ * .5, long_ - 14., 3.), vec3(wide_ + 1., long_ - 16., 4.), 1.3), cap(q, vec3(wide_ + 1., long_ - 16., 4.), vec3(wide_ * .86, 32., 3.), 1.3)));
+    add(m, light, TORCH);
+  }
+  add(m, min(paperclip(p, TORCH_POINT(1), TORCH_POINT(2)), paperclip(p, TORCH_POINT(2), TORCH_POINT(3))), METAL);
+  // O fio que acende a lanterna: sai dos fios do teto, no fundo, vem por cima e desce ao lado dos clipes até ela
+  float cord = uMode == 1 ? max(uPower[0], 1.45) : uPower[0];
+  vec3 tail = TORCH_POINT(1), into = mix(tail, TORCH_POINT(0), .12), over = vec3(tail.x + 17., H - uPower[2], tail.z);
+  add(m, cap(p, vec3(over.xy, BACK + 7.), over, cord), WIRE);
+  // A descida é uma curva, em pedacinhos: do teto, para baixo, até entrar de lado
+  vec3 bow = tail + vec3(22., -4., 4.), from_ = over;
+  for (float i = 1.; i < 9.; i++) {
+    float t = i / 8.;
+    vec3 to_ = mix(mix(over, bow, t), mix(bow, into, t), t);
+    add(m, cap(p, from_, to_, cord), WIRE);
+    from_ = to_;
+  }
+  // O esparadrapo que prende o clipe no teto
+  add(m, box(p - TORCH_POINT(3), vec3(13., 1.2, 6.), .4), TAPE);
+
+  // Os soros: o cotonete em pé em uma tampa azul, o arame, as duas bolsinhas e os tubos até a maca
+  q = p - DRIP_AT;
+  around = box(q - vec3(-10., 44., -4.), vec3(26., 50., 18.), 0.);
+  if (around > 8.) add(m, around, DRIP);
+  else {
+    add(m, turnedPart(q, 0., 11., 9., 1.), DRIP);
+    add(m, turnedPart(q, 8., DRIP_TOP - 8., 1.4, .2), DRIP);
+    add(m, ell(q - vec3(0, DRIP_TOP - 6., 0), vec3(3.2, 8., 3.2)) + noise(q.xy * .8 + q.z) * .3, GAUZE);
+    float hang = DRIP_TOP - 17., arm = DRIP_ARM;
+    vec3 k = vec3(abs(q.x), q.yz);
+    add(m, min(cap(k, vec3(0, hang, 2.), vec3(arm, hang + 2.5, 2.), 1.), cap(k, vec3(arm, hang + 2.5, 2.), vec3(arm, hang - 3., 2.), 1.)), METAL);
+    float bag = cap(k, vec3(arm, hang - 7.5, 2.), vec3(arm, hang - 20., 2.), 4.3);
+    add(m, smin(bag, cap(k, vec3(arm, hang - 22., 2.), vec3(arm, hang - 28., 2.), 1.7), 2.), DRIP);
+    vec3 bedside = vec3(-31., DECK + MATTRESS + 3., -13.);
+    for (float side = -1.; side < 2.; side += 2.) {
+      vec3 low = vec3(side * arm, 29., -3.);
+      add(m, min(cap(q, vec3(side * arm, hang - 28., 2.), low, 1.4), cap(q, low, bedside + vec3(side * 2., 0, 0), 1.4)), DRIP);
+    }
+  }
+
+  // O relógio, com a pulseira esticada: a caixa de cantos redondos, a tela e a coroa
+  q = p - SMARTWATCH_AT;
+  vec3 face = SMARTWATCH_SIZE;
+  around = box(q - vec3(0, 0, 5.), vec3(face.x + 4., STRAP + 2., 7.), 0.);
+  if (around > 8.) add(m, around, SMARTWATCH);
+  else {
+    add(m, roundedSlab(q - vec3(0, 0, face.z * .5 + 1.), vec3(face.xy, face.z * .5), 9.), SMARTWATCH);
+    add(m, box(q - vec3(0, 0, 1.4), vec3(face.x * .72, STRAP, 1.6), .9), SMARTWATCH);
+    add(m, cyl((q - vec3(face.x + .8, 7., face.z * .55 + 1.)).yxz, 1.6, 2.6, .5), SMARTWATCH);
+  }
+
+  for (int i = 0; i < 2; i++) {
+    vec3 k = fromCapsule(p, i);
+    add(m, cap(k, vec3(-.65 * uCm, 0, 0), vec3(.65 * uCm, 0, 0), k.x < 0. ? .375 * uCm : .345 * uCm), CAPSULE);
+  }
 }
 
 vec2 map(vec3 p) {
@@ -1378,12 +1639,13 @@ vec2 map(vec3 p) {
   }
   if (uMode != 1) shell(m, p);
   if (room == 0) bedroom(m, p);
-  if (room == 1 || room == 2 || room == 4 || room == 5 || room == 7) airAndPower(m, p);
+  if (room == 1 || room == 2 || room == 4 || room == 5 || room == 7 || room == 8) airAndPower(m, p);
   if (!ALL_GLASS) exhaust(m, p);
   if (room == 5) kitchen(m, p);
   if (room == 4) { waterworks(m, p); spareParts(m, p); toilet(m, p); }
   if (room == 2) generator(m, p);
   if (room == 7) storage(m, p);
+  if (room == 8) clinic(m, p);
   return m;
 }
 
@@ -1773,16 +2035,60 @@ vec3 pegboard(vec2 u) {
   c *= 1. + smoothstep(1.1, .3, abs(hole)) * (k.y < 0. ? .55 : -.25);
   return mix(c, vec3(.012, .016, .02), smoothstep(.3, -.3, hole));
 }
-/** O que cobre a parede do fundo de cada ambiente. */
-vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : room == 7 ? pegboard(u) : cardboard(u); }
+/** A linha de um eletrocardiograma, em milímetros. `x`: ao longo do papel, também em milímetros. Um batimento a cada 21. */
+float heartbeat(float x) {
+  float at = mod(x, 21.);
+  #define WAVE(middle, wide, high) high * exp(-pow((at - middle) / wide, 2.))
+  return WAVE(4., 1.1, 1.3) + WAVE(7.3, .32, -1.2) + WAVE(8., .42, 11.) + WAVE(8.8, .4, -2.8) + WAVE(14., 1.9, 2.6);
+}
 /**
- * Teto, só pintado (pedido do dono): na sala de energia e na de água, igual ao piso, sem o caminho gasto; na cozinha,
+ * Parede do ambiente clínico: tiras de papel de eletrocardiograma no tamanho real, de 8 cm de altura, coladas uma em cima
+ * da outra, com um quadrado a cada 5 mm. O exame é de gente grande: um batimento é do tamanho da cabeça de um Red.
+ */
+vec3 cardiogram(vec2 u) {
+  float tall = 8. * uCm, row = floor(u.y / tall), y = u.y - row * tall, mm = uCm * .1;
+  float x = u.x + hash(vec2(row, 5.)) * 90. + 900.;
+  vec3 c = vec3(.62, .5, .47) * (.94 + .08 * hash(vec2(row, 2.))) * (.96 + .07 * fbm(u * .04));
+  // Os quadrados de 5 mm e, bem mais claros, os de 1 mm
+  vec2 big = abs(mod(vec2(x, y) + 2.5 * mm, 5. * mm) - 2.5 * mm), small = abs(mod(vec2(x, y) + .5 * mm, mm) - .5 * mm);
+  vec3 ruled = vec3(.62, .22, .2);
+  c = mix(c, ruled, .1 * smoothstep(.22, .08, min(small.x, small.y)));
+  c = mix(c, ruled, .36 * smoothstep(.42, .1, min(big.x, big.y)));
+  // O traço da agulha: a distância até a curva leva em conta a inclinação dela
+  float t = x / mm, high = heartbeat(t), slope = heartbeat(t + .1) - heartbeat(t - .1);
+  float off = abs((y - tall * .42) / mm - high) / sqrt(1. + pow(slope * 5., 2.)) * mm;
+  c = mix(c, vec3(.03, .035, .07), .85 * smoothstep(1.05, .4, off));
+  // A beirada de cada tira, por cima da de baixo
+  return c * mix(.72, 1., smoothstep(0., 1.6, y)) * mix(1.1, 1., smoothstep(.3, 1.2, tall - y));
+}
+/**
+ * Piso do ambiente clínico: manta vinílica de hospital, verde-água com salpicos, colada na tábua, com uma faixa mais escura
+ * junto da parede do fundo. No caminho das portas, os passos tiraram o brilho. `worn`: como em rubber.
+ */
+vec3 vinyl(vec2 u, float worn, out float gloss) {
+  vec3 c = vec3(.2, .4, .37) * (.93 + .12 * fbm(u * .03));
+  float speck = noise(u * .9 + 30.), dark = noise(u * .8 + 90.);
+  c = mix(c, vec3(.5, .62, .58), .5 * smoothstep(.74, .84, speck));
+  c = mix(c, vec3(.07, .18, .18), .5 * smoothstep(.76, .86, dark));
+  c = mix(c, vec3(.05, .19, .2), .8 * smoothstep(BACK + 9., BACK + 8., u.y));
+  float off = abs(u.y - 44.) + (fbm(u * vec2(.018, .05) + 21.) - .5) * 34.;
+  float path = smoothstep(40., 16., off) * worn;
+  float scuff = noise(u * vec2(.035, .5) + 150.) * .6 + noise(u * vec2(.09, .9) + 170.) * .4;
+  c = mix(c, vec3(.3, .37, .34) * (.6 + .7 * scuff), path * .5);
+  gloss = mix(.5, .14, path);
+  return c;
+}
+/** O que cobre a parede do fundo de cada ambiente. */
+vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : room == 7 ? pegboard(u) : room == 8 ? cardiogram(u) : cardboard(u); }
+/**
+ * Teto, só pintado (pedido do dono): nas salas de energia e de água e no ambiente clínico, igual ao piso, sem o caminho gasto; na cozinha,
  * igual às paredes, com as fileiras a partir da quina do fundo. `u`: x e z.
  */
-bool paintedCeiling() { return room == 2 || room == 4 || room == 5; }
+bool paintedCeiling() { return room == 2 || room == 4 || room == 5 || room == 8; }
 vec3 ceilingColor(vec2 u, out float gloss) {
   if (room == 2) return rubber(u, 0., gloss);
   if (room == 4) return blueTiles(u, 0., gloss);
+  if (room == 8) return vinyl(u, 0., gloss);
   gloss = .75;
   return metro(vec2(u.x, u.y - BACK));
 }
@@ -1962,6 +2268,8 @@ vec3 storageColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirro
   if (id == DRAWER) {
     gloss = .2;
     vec3 q = p - DRAWERS_AT, size = DRAWERS_SIZE, one = vec3(size.x * 2. / 3., size.y / ROWS, size.z);
+    // Dentro do vão da gaveta que os Reds abrem
+    if (n.z > .5 && q.z < size.z - 2.) return vec3(.1, .07, .04);
     // A gaveta aberta, para fora da caixa: papelão claro
     if (q.z > size.z + .5) return vec3(.6, .46, .29) * (n.z > .5 ? 1. : .8) * (.88 + .2 * fbm(p.xy * .15 + p.z * .1));
     // Um passo para dentro, senão a face de cima cairia na camada seguinte
@@ -1981,9 +2289,9 @@ vec3 storageColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirro
     vec3 q = p - TINS_AT, size = TIN_SIZE;
     float side = q.x < 0. ? -1. : 1.;
     q.x -= side * (size.x + uStorage[9] * .5);
-    vec3 l = tinLid(q, side < 0. ? 0. : AJAR);
+    vec3 l = tinLid(q, 0.);
     // Pintada só por fora da tampa; o resto é folha de flandres
-    if (l.z > uStorage[8] * .5 - 1. && abs(l.x) < size.x && abs(l.y) < size.y * .5) {
+    if ((side < 0. || uShut > .5) && l.z > uStorage[8] * .5 - 1. && abs(l.x) < size.x && abs(l.y) < size.y * .5) {
       gloss = .7; mirror = .04;
       vec3 c = pow(texture(uTin, vec2((l.x / size.x * .5 + .5 + step(0., side)) * .5, l.y / size.y + .5)).rgb, vec3(2.2));
       // As quinas gastas até o metal
@@ -1999,8 +2307,12 @@ vec3 storageColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirro
     float row = clamp(floor(q.y / size.y), 0., 2.), one = size.x * 2. / 7., col = clamp(floor((q.x + size.x) / one), 0., 6.);
     vec3 tone = row < 1. ? vec3(.03, .2, .55) : row < 2. ? vec3(.04, .4, .16) : vec3(.75, .24, .03);
     vec2 f = vec2(q.x + size.x - (col + .5) * one, q.y - (row + .5) * size.y);
-    // A tampinha aberta e o lado de dentro
-    if (q.z > size.z + 1.8) return tone * 1.25;
+    // A tampinha aberta, da cor da fileira em que ela está presa: a ponta sobe até a altura da de cima
+    if (q.z > size.z + 1.8) {
+      row = clamp(floor((q.y - (q.z - size.z) * tan(.35)) / size.y), 0., 2.);
+      tone = row < 1. ? vec3(.03, .2, .55) : row < 2. ? vec3(.04, .4, .16) : vec3(.75, .24, .03);
+      return tone * 1.25;
+    }
     if (n.z > .5 && q.z < size.z - 3.) return tone * .45;
     if (n.z > .5) {
       // O corte em volta de cada tampinha, e a letra do dia em relevo branco
@@ -2014,13 +2326,148 @@ vec3 storageColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirro
   // Blocos de montar: o tampo é uma placa clara, e cada camada dos pés tem a sua cor
   gloss = .85;
   vec3 q = p - DESK_AT;
-  if (q.y > 4. * BLOCK) return vec3(.62, .6, .55);
+  vec2 sheet = rot(uStorage[20]) * (p.xz - PAPER_AT), off = abs(sheet) - PAPER_HALF;
+  if (p.y > PAPER_TOP - .6 && max(off.x, off.y) < .3) {
+    // Um pedaço de folha de caderno, com as pautas e umas linhas já escritas
+    gloss = .05;
+    vec3 tone = vec3(.86, .85, .8);
+    float row = abs(fract(sheet.y / 2.6) - .5) * 2.6;
+    tone = mix(tone, vec3(.45, .6, .8), smoothstep(.22, .08, abs(row - 1.2)) * .6);
+    float ink = step(.32, noise(vec2(sheet.x * 1.7, floor(sheet.y / 2.6) * 9.))) * step(abs(sheet.x), PAPER_HALF.x - 1.6);
+    return mix(tone, vec3(.05, .08, .3), smoothstep(.45, .2, abs(row - .3)) * ink * .8);
+  }
+  if (q.y > 4. * BLOCK) return room == 8 ? vec3(.8, .8, .78) : vec3(.62, .6, .55);
   float layer = clamp(floor(q.y / BLOCK), 0., 3.);
   vec3 tone = layer < 1. ? vec3(.02, .13, .5) : layer < 2. ? vec3(.8, .5, .02) : layer < 3. ? vec3(.62, .03, .02) : vec3(.03, .36, .1);
+  // No ambiente clínico, brancos, com poucos vermelhos (pedido do dono). De frente, cada bloco tem 4 pinos de largura
+  float shift = mod(layer, 2.) * 2. * STUD, block = floor((q.x + shift) / (4. * STUD));
+  if (room == 8) {
+    bool red = layer < 1. ? block > .5 : layer < 2. ? q.x < 0. : layer > 2.5 && block == 0.;
+    // A frente fica à sombra: sem clarear, o branco pareceria cinza
+    tone = (red ? vec3(.68, .02, .025) : vec3(.86, .86, .84)) * (n.z > .5 ? 1.7 : 1.1);
+  }
   // O risco entre as camadas e, de lado, entre um bloco e outro, desencontrados
   float seam = min(q.y - layer * BLOCK, (layer + 1.) * BLOCK - q.y);
   if (abs(n.x) > .5) seam = min(seam, abs(q.z - (mod(layer, 2.) < 1. ? 1. : -1.) * STUD));
+  if (room == 8 && abs(n.z) > .5) seam = min(seam, min(q.x + shift - block * 4. * STUD, (block + 1.) * 4. * STUD - q.x - shift));
   return tone * mix(.35, 1., smoothstep(.1, .7, seam));
+}
+/** Uma parte da folha de paint-clinic.js. `at`: canto de cima e tamanho, em pixels; `u`: de 0 a 1, a partir do canto de baixo. */
+vec3 clinicPrint(vec4 at, vec2 u) {
+  u = clamp(u, .01, .99);
+  vec2 sheet = vec2(textureSize(uClinicPrints, 0));
+  return pow(textureLod(uClinicPrints, vec2(at.x + u.x * at.z, sheet.y - at.y - (1. - u.y) * at.w) / sheet, .6).rgb, vec3(2.2));
+}
+vec3 clinicColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirror, inout vec3 glow) {
+  gloss = .1;
+  // Trama de algodão, com os fios à mostra
+  if (id == GAUZE) return vec3(.78, .79, .77) * (.86 + .1 * sin(p.x * 2.6) * sin(p.z * 2.6)) * (abs(n.y) < .5 ? .82 + .16 * sin(p.y * 4.) : 1.);
+  if (id == TAPE) return vec3(.76, .73, .66) * (.92 + .1 * noise(vec2(p.x + p.z, p.y) * 1.5)) * (.96 + .05 * sin(p.y * 5.));
+  if (id == GURNEY) { gloss = .2; return vec3(.66, .43, .22) * (.84 + .26 * noise(p.xz * vec2(.09, 1.2) + p.y * 1.1)); }
+  if (id == JAR) {
+    int i = abs(p.x - JAR_OF(0).x) < abs(p.x - JAR_OF(1).x) ? 0 : 1;
+    vec4 one = JAR_OF(i);
+    vec3 q = p - vec3(one.x, 0, one.y);
+    float around = atan(q.x, q.z), high = q.y / one.w;
+    // Os rótulos, um pouco virados para fora: quem trabalha fica entre os dois
+    vec2 u = i == 0 ? vec2((around + .12) / 2.4 + .5, (high - .15) / .62) : vec2((around - .2) / 2.4 + .5, (high - .1) / .52);
+    if (u == clamp(u, 0., 1.)) { gloss = .3; return clinicPrint(vec4(i == 0 ? 320 : 640, 0, 300, 300), u); }
+    gloss = .6;
+    float lid = i == 0 ? .8 : .845;
+    vec3 white = vec3(.82, .82, .81);
+    if (high > lid - .03 || i == 0) {
+      // As ranhuras da tampa
+      if (high > lid + .01 && abs(n.y) < .5) white *= .82 + .2 * cos(around * 36.);
+      return white * (1. - .4 * smoothstep(.9, .2, abs(q.y - one.w * lid)));
+    }
+    // Vidro âmbar: escuro onde há remédio, mais claro no alto e nas beiradas, por onde a luz passa
+    gloss = 1.; mirror = .07;
+    float edge_ = 1. - abs(n.z);
+    vec3 amber = mix(vec3(.075, .016, .004), vec3(.3, .075, .012), smoothstep(.62, .7, high) * .7 + .4 * edge_ * edge_);
+    return amber + vec3(.5, .3, .18) * smoothstep(.1, .02, abs(around + .75)) * step(.08, high) * step(high, .7);
+  }
+  if (id == BLISTER) {
+    gloss = .75;
+    for (int i = 0; i < 3; i++) {
+      vec3 k = fromBlister(p, i);
+      vec2 u = k.xy / blisterHalf(i) * .5 + .5;
+      if (abs(u.x - .5) > .54 || abs(u.y - .5) > .54) continue;
+      return clinicPrint(i == 0 ? vec4(180, 360, 480, 208) : i == 1 ? vec4(0, 360, 160, 420) : vec4(680, 360, 240, 211.2), u) * 1.15;
+    }
+    return vec3(.4);
+  }
+  if (id == SKELETON) {
+    vec3 q = fromSkeleton(p), skull = q - SKULL, ribs = q - RIBS;
+    gloss = .35;
+    // Resina cor de marfim
+    vec3 c = vec3(.76, .68, .5) * (.92 + .12 * noise(q.xy * 1.7 + q.z)), dark = vec3(.045, .032, .025);
+    if (skull.y > -7. && length(skull.xz) < 7.) {
+      vec2 e = vec2(abs(skull.x) - 2.3, skull.y + .7);
+      if (skull.z > 1.) {
+        c = mix(c, dark, smoothstep(1.12, .9, length(e / vec2(1.6, 1.8))));
+        c = mix(c, dark, step(abs(skull.x), .25 * (-1.9 - skull.y) + .1) * step(-4.1, skull.y) * step(skull.y, -2.3));
+        // Os dentes
+        if (abs(skull.y + 5.) < .75 && abs(skull.x) < 2.3) c = mix(vec3(.86, .84, .76), dark, max(step(abs(skull.y + 5.), .14), step(.8, fract(skull.x * 1.1 + .4))));
+      }
+      return c;
+    }
+    if (length(ribs / vec3(4.1, 5.4, 3.1)) < 1.1 && abs(ribs.y) < 5.) {
+      // As costelas descem para os lados, e o esterno as une na frente
+      float rib = fract((ribs.y + abs(ribs.x) * .32) * .58);
+      float gap = smoothstep(.5, .6, rib) * smoothstep(1., .9, rib);
+      if (ribs.z > 0.) gap *= smoothstep(.55, .85, abs(ribs.x));
+      return mix(c, dark, gap * .93);
+    }
+    return c;
+  }
+  if (id == SMARTWATCH) {
+    vec3 q = p - SMARTWATCH_AT, size = SMARTWATCH_SIZE;
+    // A pulseira de tecido
+    if (q.z < 3.4 && abs(q.x) < size.x * .74 && abs(q.y) > size.y - 1.) return vec3(.035, .04, .05) * (.8 + .5 * noise(q.xy * vec2(1.2, 2.4)));
+    vec2 u = q.xy / (size.xy - 2.6), corner = max(abs(q.xy) - size.xy + 9., 0.);
+    gloss = .9;
+    if (n.z > .6 && q.z > size.z - 1. && length(corner) < 7.) {
+      // A tela é acesa: brilha por conta própria
+      glow = clinicPrint(vec4(0, 0, 300, 350), u * .47 + .5) * .75;
+      return vec3(.01);
+    }
+    mirror = .08;
+    return vec3(.5, .49, .47);
+  }
+  if (id == DRIP) {
+    vec3 q = p - DRIP_AT;
+    gloss = .85;
+    float bags = length(vec2(abs(q.x) - DRIP_ARM, q.z - 2.));
+    if (q.y < 11.5 && length(q.xz) < 9.6) return vec3(.02, .16, .55) * (abs(n.y) < .5 ? .8 + .3 * cos(atan(q.x, q.z) * 26.) : 1.);
+    if (bags < 5. && q.y > DRIP_TOP - 46.) {
+      float level = q.y - DRIP_TOP + 26.;
+      vec3 c = level > 0. ? vec3(.66, .74, .76) : q.x < 0. ? vec3(.5, .66, .7) : vec3(.56, .01, .025);
+      return c + vec3(.28) * smoothstep(.8, .2, abs(abs(q.x) - DRIP_ARM + 1.6));
+    }
+    return vec3(.68, .76, .78);
+  }
+  if (id == TORCH) {
+    vec3 q = fromTorch(p);
+    float r = length(q.xz);
+    if (q.y < 4.4 && r < TORCH_RADIUS - 1.6) {
+      glow = mix(vec3(2.6, 2.6, 2.4), vec3(.75, .8, .85), smoothstep(2., TORCH_RADIUS - 2., r));
+      return vec3(.1);
+    }
+    gloss = .85; mirror = .1;
+    vec3 c = vec3(.36, .37, .39);
+    // O recartilhado do cabo: riscos cruzados
+    if (q.y > 36. && r < TORCH_RADIUS * .74) {
+      float a = atan(q.x, q.z) * TORCH_RADIUS * .7;
+      c *= .74 + .3 * step(.5, fract((a + q.y) * .32)) * step(.5, fract((a - q.y) * .32)) + .14 * noise(q.xy);
+    }
+    return c;
+  }
+  if (id == CAPSULE) {
+    gloss = .85;
+    vec3 a = fromCapsule(p, 0), b = fromCapsule(p, 1);
+    return (length(a) < length(b) ? a.x : b.x) < 0. ? vec3(.7, .03, .03) : vec3(.84, .83, .78);
+  }
+  return vec3(.5);
 }
 vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out vec3 glow) {
   gloss = .08; mirror = 0.; glow = vec3(0);
@@ -2059,6 +2506,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
       gloss = .2;
       return pegboard(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y));
     }
+    if (room == 8) return cardiogram(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
     return cardboard(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
   }
   if (id == FLOOR) {
@@ -2073,6 +2521,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     vec3 c = board(p.xz);
     if (room == 4) { c = blueTiles(p.xz, 1., gloss); mirror = 0.; }
     if (room == 5) { c = shards(p.xz, gloss); mirror = 0.; }
+    if (room == 8) { c = vinyl(p.xz, 1., gloss); mirror = 0.; }
     if (room == 2) {
       c = rubber(p.xz, 1., gloss);
       mirror = 0.;
@@ -2142,6 +2591,8 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     if (q.y < uCloset.w + 2.2) return vec3(.78, .77, .74);
     return pair < 0. ? vec3(.55, .05, .06) : pair < .5 ? vec3(.7, .7, .68) : vec3(.05, .16, .36);
   }
+  if (room == 8 && (id == GAUZE || id == TAPE || id == JAR || id == SKELETON || id == BLISTER || id == SMARTWATCH || id == DRIP || id == CAPSULE || id == TORCH || id == GURNEY))
+    return clinicColor(id, vec3(inModule(p.x), p.yz), n, gloss, mirror, glow);
   if (id == DRAWER || id == TIN || id == PILLS || id == BRICK) return storageColor(id, vec3(inModule(p.x), p.yz), n, gloss, mirror);
   if (id == STRAW) return strawColor(p, gloss);
   if (id == PEN) return penColor(p, n, gloss);

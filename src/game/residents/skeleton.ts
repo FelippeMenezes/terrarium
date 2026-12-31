@@ -162,8 +162,11 @@ export function toBones(pose: Solved, rest: Vec3[], size: number): Float32Array<
   else if (pose.food) set('food', pose.body, [0, 0, 0], add(hands, apply(pose.body, [0, 1.6, 2.6])));
   else hide('food', hands);
   if (pose.board) set('board', mul(pose.body, pose.board.turn), [0, 0, 0], apply(pose.body, pose.board.at));
+  // Quase sumida, e não de todo: o lápis faz parte da mesma peça, e só é desenhado se ela aparecer
+  else if (pose.pencil) set('board', IDENTITY, [0, 0, 0], apply(pose.body, pose.pencil), [0.03, 0.03, 0.03]);
   else hide('board', hands);
   if (pose.board) set('pencil', mul(pose.body, PENCIL), [0, 0, 0], apply(pose.body, pose.board.tip));
+  else if (pose.pencil) set('pencil', mul(pose.body, PENCIL), [0, 0, 0], apply(pose.body, pose.pencil));
   else if (pose.tool) set('pencil', mul(pose.body, arc([0, 1, 0], pose.tool.way)), [0, 0, 0], apply(pose.body, pose.tool.at));
   else hide('pencil', hands);
   hide('pan', hands);
@@ -209,6 +212,13 @@ const FORWARD: ModelClip[] = [
   'chat',
   'kiss',
   'climb',
+  'drawer',
+  'tin',
+  'pills',
+  'settle',
+  'write',
+  'browse',
+  'ponder',
 ];
 const tables = new Map<string, Float32Array[]>();
 

@@ -7,11 +7,15 @@ import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/scenery/closetBrand.
 import * as layout from '../../src/game/scenery/rooms.ts';
 import { lightingOf } from '../../src/game/scenery/roomLights.ts';
 import {
-  AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, bunksOf, CHARGER, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
+  AIR, AIR_OUTLET, airHolesOf, BATTERY, BLISTER_LEAN, blisterReach, BLISTERS, BUNK, bunksOf, CHARGER, CLINIC, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PILLS_ON_FLOOR, PINION_HEIGHT, POWER, ROOMS,
   SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_TUBE, SPARE_PARTS, TOILET, SPRINKLERS, STATION, STORAGE, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH,
 } from '../../src/sim/furniture/index.ts';
 import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/aquarium/map.ts';
+import { CHARACTER_SCALE } from '../../src/game/residents/characters.ts';
+import { FIGURES } from '../../src/game/residents/poses/index.ts';
+import { restJoints } from '../../src/game/residents/skeleton.ts';
 import { aroundHole } from '../../src/game/scenery/hatchWall.ts';
+import { DRAWER, FLAP, LID, STORAGE_PRINTS } from '../../src/game/mechanisms/storageDoors.ts';
 import { DOOR_HALF_ANGLE, TOILET_DOOR } from '../../src/game/mechanisms/toiletDoor.ts';
 import { cutCharts, extractSurface, flatten, normalOf, simplify, unwrap } from './mesh.js';
 import { openBrowser, requireGpu } from './browser.mjs';
@@ -19,6 +23,7 @@ import { paintBoxes } from './paint-boxes.js';
 import { paintBadge } from './paint-badge.js';
 import { paintCalendar } from './paint-calendar.js';
 import { paintCharger } from './paint-charger.js';
+import { paintClinic } from './paint-clinic.js';
 import { paintExhaust } from './paint-exhaust.js';
 import { paintMatchboxes } from './paint-matchbox.js';
 import { paintMotherboards } from './paint-motherboard.js';
@@ -41,6 +46,9 @@ const MOTHERBOARDS = { width: MODULE_WIDTH / 2, height: layout.ROOM_INNER.height
 /** A tampa de uma das latas de sardinha do depósito, em pé, e a folha dos dias da semana dos porta-comprimidos, em pixels. */
 const TIN_SHEET = { width: 640, height: 1003 };
 const DAYS_SHEET = { width: 896, height: 160 };
+
+/** O que vai impresso nos objetos do ambiente clínico, em pixels. Os lugares estão em paint-clinic.js e no shader. */
+const CLINIC_SHEET = { width: 1024, height: 800 };
 
 /** Folha dos rótulos da sala de água, na ordem que o shader espera (waterPrint). */
 const WATER_SHEET = { width: 160, height: 40 };
@@ -87,7 +95,7 @@ const kitchenNumbers = () => {
 
 /** Na ordem dos #define de DRAWERS_AT em diante, em rooms.glsl. */
 const storageNumbers = () => {
-  const { drawers, tins, pills, desk, chair, peg, hooks } = STORAGE;
+  const { drawers, tins, pills, desk, chair, paper, peg, hooks } = STORAGE;
   const z = (depth) => layout.AISLE + layout.FLOOR_LIP - depth;
   return [
     drawers.x, drawers.halfWidth, drawers.height, drawers.deep,
@@ -96,6 +104,31 @@ const storageNumbers = () => {
     desk.x, z(desk.depth), desk.halfWidth, desk.halfDepth,
     chair.x, z(chair.depth), chair.turn, chair.height,
     peg, hooks.y, hooks.first, hooks.reach, drawers.rows,
+    drawers.used.column, drawers.used.row, pills.used.column, pills.used.row,
+    paper.x, z(paper.depth), ...paper.half, paper.height,
+  ];
+};
+
+/** Na ordem dos #define de GURNEY_AT em diante, em rooms.glsl. */
+/** O esqueleto de estudo tem as juntas de um Red de verdade, na régua do modelo: quadril, peito, pescoço, ombro, braço e perna. */
+const skeletonNumbers = () => {
+  const joints = restJoints(FIGURES['male-slim']);
+  const [hip, chest, neck, shoulder, elbow] = joints;
+  const [thigh, knee, ankle] = joints.slice(9);
+  return [hip[1], chest[1], neck[1], shoulder[0], shoulder[1], Math.hypot(...elbow.map((v, i) => v - shoulder[i])), thigh[0], knee[1], ankle[1], CHARACTER_SCALE];
+};
+const clinicNumbers = () => {
+  const { gurney, jars, torch, skeleton, drip, watch } = CLINIC;
+  const z = (depth) => layout.AISLE + layout.FLOOR_LIP - depth;
+  return [
+    gurney.x, z(gurney.depth), gurney.halfLength, gurney.halfDepth, gurney.deck, gurney.mattress, gurney.wheel, 0,
+    drip.x, z(drip.depth), drip.height, drip.arm,
+    watch.x, watch.y, watch.halfWidth, watch.halfTall, watch.thick,
+    ...PILLS_ON_FLOOR.flatMap((pill) => [pill.x, z(pill.depth), pill.turn]),
+    ...jars.flatMap((jar) => [jar.x, z(jar.depth), jar.radius, jar.height]),
+    torch.radius, watch.strap,
+    ...[torch.head, torch.tail, ...torch.links].flatMap((point) => [point.x, point.y, z(point.depth)]),
+    skeleton.x, z(skeleton.depth), skeleton.base.radius, skeleton.base.height, ...skeletonNumbers(),
   ];
 };
 
@@ -158,6 +191,7 @@ try {
       gl.uniform4fv(at('uCoils'), room.coils);
       gl.uniform2fv(at('uGears'), room.gears);
       gl.uniform4fv(at('uMotors'), room.motors);
+      gl.uniform1f(at('uShut'), room.shut ?? 0);
       gl.uniform1fv(at('uToilet'), room.toilet);
       gl.uniform1fv(at('uStation'), room.station);
       gl.uniform4f(at('uSprinklers'), ...room.sprinklers);
@@ -286,6 +320,10 @@ try {
     gl.uniform2f(at('uExhaustAt'), ...l.exhaustAt);
     gl.uniform1fv(at('uKitchen'), l.kitchen);
     gl.uniform1fv(at('uStorage'), l.storage);
+    gl.uniform1fv(at('uClinic'), l.clinic);
+    gl.uniform1fv(at('uBlister'), l.blisters);
+    gl.uniform4fv(at('uTablet'), l.tablets);
+    gl.uniform1i(at('uClinicPrints'), 12);
     gl.uniform1i(at('uTin'), 10);
     gl.uniform1i(at('uDays'), 11);
     gl.uniform1i(at('uWatch'), 5);
@@ -371,6 +409,10 @@ try {
     prints: printPlaces(WATER_PRINTS, WATER_SHEET),
     kitchen: kitchenNumbers(),
     storage: storageNumbers(),
+    clinic: clinicNumbers(),
+    blisters: BLISTERS.flatMap((one) => [one.x, blisterReach(one).tall, one.halfWidth, one.halfTall, one.turn, BLISTER_LEAN]),
+    // De cada comprimido: o lugar na cartela, o raio (0: já usado) e a cartela
+    tablets: BLISTERS.flatMap((one, i) => one.tablets.flatMap(({ x, y, used }) => [x, y, used ? 0 : one.tablet, i])),
     exhaust: [EXHAUST.y, EXHAUST.half, EXHAUST.thick, EXHAUST.frame],
     exhaustAt: [EXHAUST.x, layout.AISLE + layout.FLOOR_LIP - EXHAUST.depth],
     motherboards: MOTHERBOARDS.width * MOTHERBOARDS.count,
@@ -401,6 +443,8 @@ try {
   await page.evaluate((image) => window.usePainting(10, image), tin);
   const days = await page.evaluate(paintDays, DAYS_SHEET);
   await page.evaluate((image) => window.usePainting(11, image), days);
+  const clinicPrints = await page.evaluate(paintClinic, { ...CLINIC_SHEET, blisters: BLISTERS });
+  await page.evaluate((image) => window.usePainting(12, image), clinicPrints);
 
   await mkdir(output, { recursive: true });
   // Peças avulsas: os números são os de rooms.glsl, a partir de LOOSE.
@@ -443,6 +487,7 @@ try {
       + `${mesh.density.toFixed(2)} pixels por unidade, ${Math.round((Date.now() - started) / 1000)} s`);
   }
   if (!only || TOILET_DOOR.name.startsWith(only)) await bakeToiletDoor(page, scenes.find(({ name }) => TOILET_DOOR.name.startsWith(name)));
+  if (!only || STORAGE_PRINTS.name.startsWith(only)) await bakeStorageDoors(page, scenes.find(({ name }) => name === 'storage-1'));
   console.log(`Ladrilhos repetidos: ${await page.evaluate(() => window.retries)}`);
 } finally {
   await browser.close();
@@ -470,6 +515,35 @@ async function bakeToiletDoor(page, scene) {
     if (i < columns) sheet.indices.push(...(v ? [at, at + 1, at + 2] : [at, at + 2, at + 1]));
   }
   const texture = await page.evaluate(([r, m, w, h]) => window.bakeTexture(r, m, w, h), [{ ...scene, room: { ...scene.room, toilet } }, sheet, width, height]);
+  const data = Buffer.from(texture, 'base64');
+  await writeFile(new URL(`${name}.webp`, output), data);
+  console.log(`${name}.webp  ${Math.round(data.length / 1024)} kB`);
+}
+
+/**
+ * A gaveta, a tampa da lata e a tampinha que os Reds abrem no depósito, que são do jogo: a frente de cada uma, fechada, com a
+ * mesma pintura e luz do resto. As três ficam em uma imagem só.
+ */
+async function bakeStorageDoors(page, scene) {
+  const { name, size, tin, drawer, pills } = STORAGE_PRINTS;
+  const front = layout.AISLE + layout.FLOOR_LIP;
+  const sheet = { positions: [], normals: [], uvs: [], shell: [], indices: [] };
+  for (const [[left, top, wide, tall], from, to, depth] of [
+    [tin, [LID.x - LID.width, 0], [LID.x, LID.height], LID.depth - LID.thick],
+    [drawer, [DRAWER.x - DRAWER.halfWidth, DRAWER.low], [DRAWER.x + DRAWER.halfWidth, DRAWER.high], DRAWER.front],
+    [pills, [FLAP.x - FLAP.halfWidth, FLAP.y - FLAP.long], [FLAP.x + FLAP.halfWidth, FLAP.y], FLAP.depth],
+  ]) {
+    const at = sheet.positions.length / 3;
+    // A primeira linha da imagem é a de cima
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+      sheet.positions.push(from[0] + u * (to[0] - from[0]), from[1] + v * (to[1] - from[1]), front - depth);
+      sheet.normals.push(0, 0, 1);
+      sheet.uvs.push(left + u * wide, top + (1 - v) * tall);
+      sheet.shell.push(0);
+    }
+    sheet.indices.push(at, at + 1, at + 2, at, at + 2, at + 3);
+  }
+  const texture = await page.evaluate(([r, m, s]) => window.bakeTexture(r, m, s, s), [{ ...scene, room: { ...scene.room, shut: 1 } }, sheet, size]);
   const data = Buffer.from(texture, 'base64');
   await writeFile(new URL(`${name}.webp`, output), data);
   console.log(`${name}.webp  ${Math.round(data.length / 1024)} kB`);
@@ -521,7 +595,7 @@ function furnitureOf(activity, modules) {
   const list = (items, size) => Array.from({ length: size }, (_, i) => items[i] ?? AWAY);
   const places = () => {
     // Os beliches do quarto; nas outras, só os furos do canudo de ar, nos mesmos lugares. O resto fica em volta de cada LED.
-    if (['bedroom', 'idle', 'generate', 'water', 'cook', 'storage'].includes(activity)) return airHolesOf(modules);
+    if (['bedroom', 'idle', 'generate', 'water', 'cook', 'storage', 'clinic'].includes(activity)) return airHolesOf(modules);
     // Só o vidro
     if (isAllGlass(activity)) return [];
     throw new Error(`Faltam os móveis do ambiente ${activity}`);
@@ -601,20 +675,57 @@ function kitchenPiece(x, y, depth, modules) {
   return null;
 }
 
+/** A mesa ou a cadeira de escritório, iguais no depósito e no ambiente clínico. `from`: a partir do meio do módulo. */
+function officePiece(from, y, depth) {
+  const { desk, chair } = STORAGE;
+  const isOffice = depth > layout.DOOR_DEPTH + layout.DOOR_HALF + 4 && depth < chair.depth + chair.reach + 2 && Math.abs(from - desk.x) < desk.halfWidth + 2;
+  if (!isOffice) return null;
+  return depth > desk.depth + desk.halfDepth + 0.5 || y > desk.height + 3 ? 'chair' : 'desk';
+}
+
 /** O mesmo, no depósito: cada móvel à parte. */
 function storagePiece(x, y, depth, modules) {
   const leds = ledsOf(modules);
   const module = leds.reduce((near, led, i) => (Math.abs(x - led) < Math.abs(x - leds[near]) ? i : near), 0);
   const from = x - leds[module];
-  const { drawers, tins, pills, hooks, desk, chair } = STORAGE;
-  // O escritório: mesa e cadeira
-  if (depth > layout.DOOR_DEPTH + layout.DOOR_HALF + 4 && depth < chair.depth + chair.reach + 2 && Math.abs(from - desk.x) < desk.halfWidth + 2) {
-    return depth > desk.depth + desk.halfDepth + 0.5 || y > desk.height + 3 ? `chair${module}` : `desk${module}`;
-  }
+  const { drawers, tins, pills, hooks } = STORAGE;
+  const office = officePiece(from, y, depth);
+  if (office) return `${office}${module}`;
   if (y > hooks.y - 8 && from < pills.x - pills.halfWidth - 1) return `hooks${module}`;
   if (Math.abs(from - drawers.x) < drawers.halfWidth + 3) return `drawers${module}`;
   if (Math.abs(from - tins.x) < tins.halfWidth * 2 + 6) return `tins${module}`;
   if (Math.abs(from - pills.x) < pills.halfWidth + 3) return `pills${module}`;
+  return null;
+}
+
+/** O mesmo, no ambiente clínico: cada objeto à parte. */
+function clinicPiece(x, y, depth, modules) {
+  const leds = ledsOf(modules);
+  const module = leds.reduce((near, led, i) => (Math.abs(x - led) < Math.abs(x - leds[near]) ? i : near), 0);
+  const from = x - leds[module];
+  const { gurney, jars, torch, skeleton, drip, watch } = CLINIC;
+  const office = officePiece(from, y, depth);
+  if (office) return `${office}${module}`;
+  // A lanterna: o que está perto da reta entre as duas pontas dela
+  const [dx, dy, dz] = [torch.tail.x - torch.head.x, torch.tail.y - torch.head.y, torch.tail.depth - torch.head.depth];
+  const along = ((from - torch.head.x) * dx + (y - torch.head.y) * dy + (depth - torch.head.depth) * dz) / (dx * dx + dy * dy + dz * dz);
+  const away = Math.hypot(from - torch.head.x - along * dx, y - torch.head.y - along * dy, depth - torch.head.depth - along * dz);
+  if (along > -0.05 && along < 1.05 && away < torch.radius + 3) return `torch${module}`;
+  const onWall = (thing, thick) => depth > BACK_WALL - thick - 3 && Math.abs(from - thing.x) < thing.halfWidth + 3 && Math.abs(y - thing.y) < thing.halfTall + 2;
+  if (onWall(watch, watch.thick)) return `watch-face${module}`;
+  const blister = BLISTERS.findIndex((one) => {
+    const { wide, tall, foot } = blisterReach(one);
+    return depth > BACK_WALL - foot - 7 && y < tall * 2 + 4 && Math.abs(from - one.x) < wide + 3;
+  });
+  if (blister >= 0) return `blister${module}-${blister}`;
+  const jar = jars.findIndex((one) => Math.hypot(from - one.x, depth - one.depth) < one.radius + 1.5 && y < one.height + 2);
+  if (jar >= 0) return `jar${module}-${jar}`;
+  const pill = PILLS_ON_FLOOR.findIndex((one) => Math.hypot(from - one.x, depth - one.depth) < 11);
+  if (pill >= 0) return `pill${module}-${pill}`;
+
+  if (Math.hypot(from - skeleton.x, depth - skeleton.depth) < skeleton.base.radius + 4) return `skeleton${module}`;
+  if (Math.abs(from - drip.x) < drip.arm + 6 && depth > drip.depth - 12 && y < drip.height + 6) return `drip${module}`;
+  if (from < gurney.x + gurney.halfLength + 3 && depth < gurney.depth + gurney.halfDepth + 4) return `gurney${module}`;
   return null;
 }
 
@@ -638,8 +749,9 @@ async function buildMesh(page, scene) {
   };
   /** Vários quadriláteros da parede esquerda em um recorte só da textura. */
   const ringed = (quads) => flatten(quads.flat(), quads.flatMap((_, i) => [[0, 2, 1], [0, 3, 2]].map((t) => t.map((v) => v + i * 4))), [1, 0, 0]);
+  // O papel de eletrocardiograma tem traço fino: com os mesmos pontos das outras paredes, viraria um borrão
   const wall = (from, to, bottom) =>
-    quad([[from, bottom, back], [to, bottom, back], [to, H, back], [from, H, back]], [0, 0, 1]);
+    quad([[from, bottom, back], [to, bottom, back], [to, H, back], [from, H, back]], [0, 0, 1], scene.activity === 'clinic' ? 1.9 : 1);
   const shell = [
     wall(-W, W, 0),
     quad([[-P, 0, edge], [P, 0, edge], [P, 0, back], [-P, 0, back]], [0, 1, 0]),
@@ -721,6 +833,7 @@ async function buildMesh(page, scene) {
     if (scene.activity === 'water' && y < H - 32) piece = waterPiece(x, y, edge - z, scene.modules) ?? 'furniture';
     if (scene.activity === 'cook' && y < H - 32) piece = kitchenPiece(x, y, edge - z, scene.modules) ?? 'furniture';
     if (scene.activity === 'storage' && y < H - 32) piece = storagePiece(x, y, edge - z, scene.modules) ?? 'furniture';
+    if (scene.activity === 'clinic' && y < H - 32) piece = clinicPiece(x, y, edge - z, scene.modules) ?? 'furniture';
     // O exaustor tem letras e avisos
     if (Math.abs(y - EXHAUST.y) < EXHAUST.half + 1) {
       const module = ledsOf(scene.modules).findIndex((led) => Math.abs(x - led - EXHAUST.x) < EXHAUST.half + 1);
@@ -737,7 +850,7 @@ async function buildMesh(page, scene) {
   }
   const furniture = [...pieces].flatMap(([piece, triangles]) =>
     cutCharts({ positions: light.positions, triangles })
-      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge)/.test(piece) ? 8 : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('tins') ? 2.6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear)/.test(piece) ? 3 : piece.startsWith('closet') ? 1.2 : /^(pump|part)/.test(piece) ? 1.5 : 2 })));
+      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge)/.test(piece) ? (piece.startsWith('watch-face') ? 4 : 8) : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('tins') ? 2.6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear|jar|torch|blister)/.test(piece) ? 3 : piece.startsWith('closet') ? 1.2 : /^(pump|part|gurney)/.test(piece) ? 1.5 : 2 })));
   const mesh = unwrap([...shell, ...furniture], ...layout.atlasSize(scene.activity, scene.modules), layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DOOR_HALF, ROOM_INNER } from '../../game/scenery/rooms.ts';
 import { BACK_WALL, DOOR_DEPTH, FREE_DEPTH, MODULE_WIDTH, WALL_WIDTH } from '../aquarium/map.ts';
-import { type Modules, obstaclesOf, STORAGE, WATER, workSpotsOf } from './index.ts';
+import { DESK_PATH, type Modules, obstaclesOf, pathLength, PILLS_TO_DESK, pointAlong, STORAGE, WATER, workSpotsOf } from './index.ts';
 
 describe('Depósito', () => {
   const { drawers, tins, pills, desk, chair, hooks, peg } = STORAGE;
@@ -41,7 +41,7 @@ describe('Depósito', () => {
     expect(chair.x - chair.reach).toBeGreaterThan(desk.x - desk.halfWidth);
   });
 
-  it('ninguém atravessa a mesa nem chega à cadeira, uma de cada por módulo', () => {
+  it('ninguém atravessa a mesa, uma por módulo', () => {
     expect([1, 2, 3].map((modules) => obstaclesOf('storage', modules as Modules).length)).toEqual([1, 2, 3]);
     const [table] = obstaclesOf('storage', 1);
     expect(table!.freeDepth).toBeLessThan(desk.depth - desk.halfDepth);
@@ -57,7 +57,25 @@ describe('Depósito', () => {
     expect(hooks.first + (hooks.count - 1) * 2 * peg).toBeLessThan(pills.x - pills.halfWidth);
   });
 
-  it('é só enfeite: não tem lugar de trabalho', () => {
-    expect(workSpotsOf('storage', 3)).toEqual([]);
+  it('cada tarefa tem o seu lugar em cada módulo, longe das paredes, e a cadeira cabe um Red à frente', () => {
+    expect([1, 2, 3].map((modules) => workSpotsOf('storage', modules as Modules).length)).toEqual([4, 8, 12]);
+    for (const { x, depth } of workSpotsOf('storage', 1)) {
+      expect(Math.abs(x)).toBeLessThan(MODULE_WIDTH / 2 - WALL_WIDTH - 15);
+      expect(depth).toBeLessThan(BACK_WALL - pills.deep - 10);
+    }
+    const seat = DESK_PATH.at(-1)!;
+    expect(seat.depth - desk.depth - desk.halfDepth).toBeGreaterThan(8);
+    expect(chair.depth - 13 - seat.depth).toBeGreaterThan(6);
+  });
+
+  it('dos porta-comprimidos à cadeira, passa sem encostar nela nem na mesa', () => {
+    const BODY = 10;
+    for (let at = 0; at < pathLength(PILLS_TO_DESK) - 14; at += 2) {
+      const { x, depth } = pointAlong(PILLS_TO_DESK, at);
+      expect(Math.hypot(x - chair.x, depth - chair.depth)).toBeGreaterThan(13 + BODY);
+      expect(depth - desk.depth - desk.halfDepth).toBeGreaterThan(BODY);
+    }
+    // Os dois caminhos acabam no mesmo ponto: é nele que um dá lugar ao outro
+    expect(PILLS_TO_DESK.at(-1)).toEqual(DESK_PATH.at(-1));
   });
 });

@@ -6,7 +6,7 @@ import { pregnant } from '../../sim/residents/romance.ts';
 import type { Look, Resident } from '../../sim/types.ts';
 import type { Doors } from '../mechanisms/Doors.ts';
 import { hiddenStrip, isInToilet, type Toilet } from '../mechanisms/toilets.ts';
-import { CHARACTER_SCALE, CLIPS, FRAME_WIDTH, ORIGIN_Y } from '../residents/characters.ts';
+import { CHARACTER_SCALE, CLIPS, type ExtraPart, FRAME_WIDTH, isExtra, ORIGIN_Y } from '../residents/characters.ts';
 import type { Place, Project, ResidentMotion } from '../residents/ResidentMotion.ts';
 import type { Carry } from '../scene/Carry.ts';
 import { WALL_WIDTH } from '../scenery/rooms.ts';
@@ -18,6 +18,10 @@ import { loadResidentSheet, shadowKey } from './residentSheet.ts';
 import { ResidentSprite, type Sheets } from './ResidentSprite.ts';
 import { SelectionOutline } from './SelectionOutline.ts';
 import { TOILET_LAYER } from './ToiletDrawings.ts';
+
+/** As folhas que o trabalho dele pede: as da sala e a da mesa, que serve às duas. */
+const extraFor = ({ activity }: Resident): ExtraPart[] =>
+  activity === 'storage' || activity === 'clinic' ? [activity, 'desk'] : [];
 
 /** Reds desenhados com imagens prontas, para PCs sem placa de vídeo. */
 export class ResidentSprites {
@@ -140,7 +144,7 @@ export class ResidentSprites {
     const [common, key] = await Promise.all([
       loadResidentSheet(this.scene, look, 'common'), loadResidentSheet(this.scene, look, mood),
     ]);
-    return { common, energy: { mood, key }, dissatisfied: null, romance: null };
+    return { common, energy: { mood, key }, dissatisfied: null, romance: null, storage: null, clinic: null, desk: null };
   }
 
   /**
@@ -165,7 +169,7 @@ export class ResidentSprites {
   }
 
   /**
-   * Pede a folha que falta quando a energia muda o jeito dele, ou quando ele vai a um trabalho de que não gosta ou forma um casal. Só para
+   * Pede a folha que falta quando a energia muda o jeito dele, ou quando ele vai a um trabalho de que não gosta, ao depósito ou ao ambiente clínico, ou forma um casal. Só para
    * quem está na tela: fotografar custa caro. Até ela chegar, segue com as que tem.
    */
   private keepMood(resident: Resident, sprite: ResidentSprite): void {
@@ -173,12 +177,12 @@ export class ResidentSprites {
     const mood = energyMood(resident);
     const willComplain = mood !== 'exhausted' && dislikes(resident);
     const part = mood !== sheets.energy.mood ? mood : willComplain && !sheets.dissatisfied ? 'dissatisfied'
-      : resident.romance && !sheets.romance ? 'romance' : null;
+      : resident.romance && !sheets.romance ? 'romance' : extraFor(resident).find((extra) => !sheets[extra]) ?? null;
     if (!part || this.asking.has(resident.id)) return;
     this.asking.add(resident.id);
     loadResidentSheet(this.scene, resident.look, part).then((key) => {
       this.asking.delete(resident.id);
-      if (part === 'dissatisfied' || part === 'romance') sprite.sheets = { ...sprite.sheets, [part]: key };
+      if (part === 'dissatisfied' || isExtra(part)) sprite.sheets = { ...sprite.sheets, [part]: key };
       else sprite.sheets = { ...sprite.sheets, energy: { mood: part, key } };
       // Se falhar, o número dele continua em `asking`, para não tentar de novo a cada quadro.
     }).catch((error: unknown) => console.error(`Não foi possível mudar o jeito de ${resident.name}`, error));

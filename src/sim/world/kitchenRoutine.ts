@@ -9,7 +9,8 @@ import { KITCHEN_POSTS } from '../furniture/index.ts';
 import type { Resident } from '../types.ts';
 import { isIn, travel } from './journey.ts';
 import { isTaken } from './occupancy.ts';
-import { COOKS_PER_MODULE, LANES, PAN_SECONDS, STEP_SECONDS } from './settings.ts';
+import { partnerOf } from './pairs.ts';
+import { LANES, PAN_SECONDS, STEP_SECONDS } from './settings.ts';
 import { between, middleOf, type WorldState } from './WorldState.ts';
 
 type Station = keyof typeof KITCHEN_POSTS;
@@ -17,28 +18,18 @@ type Station = keyof typeof KITCHEN_POSTS;
 /** Onde se espera a geladeira, perto dela e fora do caminho: `x` a partir do lugar de quem a usa. */
 const QUEUE = { x: { from: -5, to: 25 }, depth: { from: 40, to: 60 } };
 
-/** Os Reds que cozinham neste módulo, ou estão a caminho dele. `at`: o meio do módulo, no mapa. */
-const cooksAt = ({ residents }: WorldState, { floor }: Room, at: number): Resident[] =>
-  residents.filter(({ activity, kitchenAt, targetFloor }) => activity === 'cook' && kitchenAt === at && targetFloor === floor);
-
-/** O primeiro módulo que ainda não tem dois cozinheiros, da esquerda para a direita. undefined: a cozinha está cheia. */
-export const firstFreeModule = (world: WorldState, room: Room, resident: Resident): number | undefined =>
-  world.layout.modulesOf(room).find(
-    (at) => cooksAt(world, room, at).filter((cook) => cook !== resident).length < COOKS_PER_MODULE,
-  );
-
 /**
  * O próximo passo do ciclo. Só reserva o lugar quem já está na sala: senão, quem viesse de longe travaria a geladeira para o
  * parceiro. Com o lugar ocupado, espera e pergunta de novo a cada passo. Não trava, porque o buffet sempre desocupa.
  */
 export function goToKitchen(world: WorldState, resident: Resident, room: Room): void {
-  const { meal, cooked, kitchenAt } = resident;
+  const { meal, cooked, moduleAt } = resident;
   const next: Station = !meal ? 'fridge' : cooked ? 'buffet' : 'stove';
   const here = isIn(world, resident, room);
   const post = world.layout.workSpots(room)
     .map((spot) => ({ ...spot, x: middleOf(room) + spot.x }))
-    .find(({ kind, x }) => kind === next && Math.abs(x - kitchenAt - KITCHEN_POSTS[next].x) < 1)!;
-  const atFridge = kitchenAt + KITCHEN_POSTS.fridge.x;
+    .find(({ kind, x }) => kind === next && Math.abs(x - moduleAt - KITCHEN_POSTS[next].x) < 1)!;
+  const atFridge = moduleAt + KITCHEN_POSTS.fridge.x;
   if (here && !isTaken(world, room, resident, post.x)) {
     travel(world, resident, room, { x: post.x, depth: post.depth, spot: next, lane: LANES.to });
   } else if (meal || (here && resident.state === 'doing' && !resident.spot && Math.abs(resident.x - atFridge) < QUEUE.x.to + 1)) {
@@ -49,10 +40,6 @@ export function goToKitchen(world: WorldState, resident: Resident, room: Room): 
     });
   }
 }
-
-/** O outro cozinheiro do módulo, se já chegou à sala. */
-const partnerOf = (world: WorldState, resident: Resident, room: Room): Resident | undefined =>
-  cooksAt(world, room, resident.kitchenAt).find((other) => other !== resident && isIn(world, other, room));
 
 /** Um passo na chapa. Sozinho, cozinha pelo tempo sorteado; com parceiro, até ele estar acabando na geladeira. */
 export function tendStove(world: WorldState, resident: Resident): void {

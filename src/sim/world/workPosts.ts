@@ -1,5 +1,6 @@
 // Os postos de trabalho das salas de energia (rodas) e de água (registros e filtros), e quem dá a vez em qualquer sala de
-// trabalho cheia. As regras são do dono. Na cozinha não há posto fixo: os Reds se revezam (kitchenRoutine.ts).
+// trabalho cheia. As regras são do dono. Na cozinha, no depósito e no ambiente clínico não há posto fixo: os Reds se revezam
+// (pairs.ts).
 
 import type { Room } from '../aquarium/layout.ts';
 import type { PlacedSpot, SpotKind } from '../furniture/index.ts';
@@ -9,8 +10,9 @@ import type { Resident } from '../types.ts';
 import { isTaken } from './occupancy.ts';
 import { middleOf, pick, type WorldState } from './WorldState.ts';
 
+const POSTS: ReadonlySet<SpotKind> = new Set<SpotKind>(['wheel', 'valve', 'filter']);
 /** Este lugar é um posto, em que o Red fica até o jogador o tirar? O bebedouro e o banheiro da sala de água não são. */
-export const isPost = (spot: SpotKind | null): boolean => spot === 'wheel' || spot === 'valve' || spot === 'filter';
+export const isPost = (spot: SpotKind | null): boolean => spot !== null && POSTS.has(spot);
 
 /**
  * O primeiro posto livre, da esquerda para a direita. Na sala de água, isso dá registro, filtro, registro, filtro... O `x`
@@ -24,7 +26,7 @@ export const firstFreePost = (world: WorldState, room: Room, resident: Resident)
 
 /**
  * Quem sai da sala cheia para outro entrar: o que tem menos da habilidade daquele trabalho (WORK_ATTRIBUTE: Vigor na
- * energia, Observação na água, Agilidade na cozinha). No empate, o de menos pontos somando todos os VALORES. Se ainda houver empate, um deles, por
+ * energia, Observação na água, Agilidade na cozinha). No depósito e no ambiente clínico, que ainda não têm a sua, e no empate, o de menos pontos somando todos os VALORES. Se ainda houver empate, um deles, por
  * sorteio. Quem ainda está a caminho também conta, menos quem está chegando agora (`newcomer`).
  */
 export function whoLeaves(world: WorldState, room: Room, newcomer: Resident): Resident | undefined {

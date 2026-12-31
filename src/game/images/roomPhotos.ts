@@ -2,6 +2,7 @@ import type Phaser from 'phaser';
 import type { Layout, Room } from '../../sim/aquarium/layout.ts';
 import { hasCloset } from '../../sim/furniture/index.ts';
 import { loadImage } from '../files.ts';
+import { STORAGE_PRINTS } from '../mechanisms/storageDoors.ts';
 import { TOILET_DOOR } from '../mechanisms/toiletDoor.ts';
 import { brandsOf, CLOSET_SHEET } from '../scenery/closetBrand.ts';
 import { closetsIn } from '../scenery/closets.ts';
@@ -25,7 +26,7 @@ const UNLIT = '#3f4458';
 
 /** Baixa e prepara todas as fotos do cenário. */
 export async function loadRoomPhotos(scene: Phaser.Scene, layout: Layout): Promise<void> {
-  const names = new Set(['gravel', 'shaft-back', 'shaft-front', CLOSET_SHEET, TOILET_DOOR.name, ...layout.rooms.map(flatName)]);
+  const names = new Set(['gravel', 'shaft-back', 'shaft-front', CLOSET_SHEET, TOILET_DOOR.name, STORAGE_PRINTS.name, ...layout.rooms.map(flatName)]);
   await Promise.all([...names].map((name) => loadPhoto(scene, name)));
   addClosets(scene, layout);
   addUnlit(scene, layout);

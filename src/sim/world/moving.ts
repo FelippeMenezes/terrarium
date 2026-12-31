@@ -8,17 +8,19 @@ import { VISIT } from '../residents/toiletVisit.ts';
 import type { Resident } from '../types.ts';
 import { passHatch } from './arrivals.ts';
 import { walk } from './journey.ts';
-import { moveAtTable } from './tableRoutine.ts';
+import { followOwnPath, hasOwnPath, moveAtTable } from './tableRoutine.ts';
 import {
   COOK_SECONDS,
   DRINK_SECONDS,
   ELEVATOR_SPEED,
   FRIDGE_SECONDS,
   REST_SECONDS,
+  SEARCH_SECONDS,
   SERVE_SECONDS,
   STEP_SECONDS,
   WORK_SECONDS,
 } from './settings.ts';
+import { hasRound } from './workRounds.ts';
 import { lasting, pick, type WorldState } from './WorldState.ts';
 
 /** Um passo de quem está a caminho: sair do lugar em que estava, andar, pegar elevadores e se acomodar no destino. */
@@ -33,7 +35,10 @@ export function move(world: WorldState, resident: Resident): void {
   }
   if (rideElevators(world, resident)) return;
   walk(world, resident, resident.targetX, resident.targetDepth);
-  if (resident.x === resident.targetX && resident.depth === resident.targetDepth) begin(world, resident);
+  if (resident.x !== resident.targetX || resident.depth !== resident.targetDepth) return;
+  // A cadeira de escritório fica atrás da mesa, e as cartelas, atrás da maca: daqui em diante, contorna o móvel
+  if (hasOwnPath(resident.spot)) followOwnPath(resident, resident.spot);
+  else begin(world, resident);
 }
 
 /** Enquanto houver viagem de elevador pela frente, anda até ele ou muda de andar. Devolve false quando já está no andar certo. */
@@ -61,11 +66,12 @@ function begin(world: WorldState, resident: Resident): void {
 
 /** Quanto tempo se fica em cada lugar. Os fixos são os que têm uma animação com começo e fim. */
 function secondsAt(world: WorldState, { spot, activity }: Resident): number {
-  // Na cozinha, à espera da geladeira ou do buffet: pergunta de novo a cada passo
-  if (!spot && (activity === 'cook' || activity === 'eat')) return 0;
+  // Na cozinha, no depósito ou no ambiente clínico, à espera da vez: pergunta de novo a cada passo
+  if (!spot && (activity === 'cook' || activity === 'eat' || hasRound(activity))) return 0;
   switch (spot) {
     case 'fridge': return FRIDGE_SECONDS;
     case 'buffet': case 'buffetSide': return SERVE_SECONDS;
+    case 'drawer': case 'tin': case 'pills': return SEARCH_SECONDS;
     case 'fountain': return DRINK_SECONDS;
     case 'toilet': return VISIT.seconds;
     case 'stove': return lasting(world, COOK_SECONDS);
