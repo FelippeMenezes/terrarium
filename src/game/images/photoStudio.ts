@@ -1,10 +1,8 @@
-import { CHANGE } from '../../sim/residents/changing.ts';
 import type { Food } from '../../sim/residents/food.ts';
-import type { Look, Personality } from '../../sim/types.ts';
-import { jumpHeight } from '../mechanisms/closetVisit.ts';
+import type { Mood } from '../../sim/residents/mood.ts';
+import type { Look } from '../../sim/types.ts';
 import {
-  CHARACTER_SCALE, type Clip, CLIPS, FRAME_COUNT, FRAME_HEIGHT, frameTime, FRAME_WIDTH, GROUND, isLying, lieLift,
-  SHEET_COLUMNS, SIDE_FROM, TILT,
+  CHARACTER_SCALE, type Clip, CLIPS, FRAME_HEIGHT, frameTime, FRAME_WIDTH, GROUND, moodShown, SHEET_COLUMNS, TILT,
 } from '../residents/characters.ts';
 import { figureOf, FIGURES, footSize, solve, WORK_YAW } from '../residents/poses/index.ts';
 import { type Posed, ResidentModels } from '../residents/ResidentModels.ts';
@@ -38,17 +36,11 @@ const LIGHT = new Float32Array([
 export type Shot = 'full' | 'plain';
 
 /** Quadros de todas as animações, na ordem da folha. */
-const FRAMES = (Object.keys(CLIPS) as Clip[]).flatMap((clip) => (
-  Array.from({ length: CLIPS[clip].length }, (_, i) => {
-    // Deitar de ladinho só tem os quadros que diferem de deitar de costas.
-    const index = clip === 'lieSide' ? SIDE_FROM + i : i;
-    const lift = isLying(clip) ? lieLift(index / (CLIPS.lie.length - 1)) : 0;
-    const time = clip === 'lieSide' ? index / CLIPS.lie.length : frameTime(clip, index);
-    // No ar, a sombra subiria junto com os pés: melhor sem ela
-    const grounded = lift === 0 && !(clip === 'change' && jumpHeight(time * CHANGE.seconds) > 0);
-    return { clip, time, lift, grounded };
-  })
-));
+const FRAMES = (Object.keys(CLIPS) as Clip[]).flatMap((clip) =>
+  Array.from({ length: CLIPS[clip].length }, (_, i) => ({ clip, time: frameTime(clip, i) })),
+);
+
+const ALL_FRAMES: readonly number[] = FRAMES.map((_, i) => i);
 
 /** Gira os ossos para a câmera ver o Red um pouco de cima. */
 export function tilt(pose: Float32Array): void {
@@ -122,36 +114,45 @@ export class PhotoStudio {
     return photo;
   }
 
-  /** Uma folha com todos os quadros, em pixels de mapa: 1 unidade do Red = CHARACTER_SCALE. */
-  async photograph(look: Look, personality: Personality, shot: Shot): Promise<HTMLCanvasElement> {
+  /**
+   * Uma folha com estes quadros, um depois do outro, em pixels de mapa: 1 unidade do Red = CHARACTER_SCALE.
+   * Sem `frames`, todos.
+   */
+  async photograph(look: Look, mood: Mood, shot: Shot, frames: readonly number[] = ALL_FRAMES): Promise<HTMLCanvasElement> {
     await this.models.wardrobe.ready(look.outfit);
     const { gl, models, canvas } = this;
     const frame = { width: canvas.width / SHEET_COLUMNS, height: canvas.height };
     const cell = { width: Math.round(VIEW.width), height: Math.round(VIEW.height) };
     const sheet = document.createElement('canvas');
     sheet.width = cell.width * SHEET_COLUMNS;
-    sheet.height = cell.height * Math.ceil(FRAME_COUNT / SHEET_COLUMNS);
+    sheet.height = cell.height * Math.ceil(frames.length / SHEET_COLUMNS);
     const context = sheet.getContext('2d', { willReadFrequently: true })!;
     context.imageSmoothingQuality = 'high';
 
     const figure = figureOf(look);
     const [rest, size] = [restJoints(FIGURES[figure]), footSize(FIGURES[figure])];
-    for (let first = 0; first < FRAME_COUNT; first += SHEET_COLUMNS) {
+    for (let first = 0; first < frames.length; first += SHEET_COLUMNS) {
       // Uma fileira por vez: um canvas pequeno cabe em qualquer computador.
       const top = (first / SHEET_COLUMNS) * cell.height;
-      FRAMES.slice(first, first + SHEET_COLUMNS).forEach(({ clip, time, lift, grounded }, column) => {
-        const pose = toBones(solve(clip, time, personality, figure), rest, size);
+      gl.disable(gl.SCISSOR_TEST);
+      // A última fileira pode vir incompleta: sem isto, sobrariam nela fotos da anterior
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.SCISSOR_TEST);
+      frames.slice(first, first + SHEET_COLUMNS).forEach((index, column) => {
+        const { clip, time } = FRAMES[index]!;
+        const shown = moodShown(look, clip, mood);
+        const pose = toBones(solve(clip, time, shown, figure, undefined, look.pregnant), rest, size);
         tilt(pose);
         const red: Posed = {
-          x: 0, y: -lift * CHARACTER_SCALE, depth: 0, yaw: 0, shaft: null, pose, light: LIGHT,
-          resident: { personality, look },
+          x: 0, y: 0, depth: 0, yaw: 0, shaft: null, pose, light: LIGHT,
+          mood: shown, resident: { look },
         };
         gl.viewport(column * frame.width, 0, frame.width, frame.height);
         gl.scissor(column * frame.width, 0, frame.width, frame.height);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         models.begin(VIEW, 'solid');
         models.draw(red, false, false);
-        if (shot === 'full' && grounded) drawShadow(context, column * cell.width, top, cell);
+        if (shot === 'full') drawShadow(context, column * cell.width, top, cell);
       });
       context.drawImage(canvas, 0, top, sheet.width, cell.height);
       // Devolve o controle ao navegador entre uma fileira e outra, para o jogo não travar.

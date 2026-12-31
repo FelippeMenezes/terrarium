@@ -1,6 +1,6 @@
 # Terrarium
 
-Simulador dos **Reduzidos**, ou **Reds**: pessoas encolhidas que moram em um aquário na parede de uma casa. Você cria cada Red, escolhe a personalidade e a aparência, e acompanha a vida dele. Os ambientes estão sendo refeitos em tamanho real: por enquanto, o aquário tem três quartos, três salas de gerar energia, onde os Reds correm em rodas de hamster, três de tratamento de água, onde eles cuidam do filtro e do registro, e três cozinhas, onde pegam comida na geladeira, cozinham e a põem no buffet. As cozinhas também têm mesas para dois, onde os Reds comem o que pegam no buffet. O último andar é todo de salas de vidro, sem nada dentro. O resto são salas vazias, boa parte delas trancada e de luz apagada.
+Simulador dos **Reduzidos**, ou **Reds**: pessoas encolhidas que moram em um aquário na parede de uma casa. Você cria cada Red, escolhe as habilidades e a aparência, e acompanha a vida dele. Os ambientes estão sendo refeitos em tamanho real: por enquanto, o aquário tem três quartos, três salas de gerar energia, onde os Reds correm em rodas de hamster, três de tratamento de água, onde eles cuidam do filtro e do registro, e três cozinhas, onde pegam comida na geladeira, cozinham e a põem no buffet. As cozinhas também têm mesas para dois, onde os Reds comem o que pegam no buffet. O último andar é todo de salas de vidro, sem nada dentro. O resto são salas vazias, boa parte delas trancada e de luz apagada.
 
 ![Salas do aquário, com os Reds e o elevador](docs/terrarium.webp)
 
@@ -32,7 +32,26 @@ Cada Red tem sete habilidades, inspiradas no S.P.E.C.I.A.L. do Fallout: **V**igo
 
 - Ao criar um Red, você reparte 8 pontos: até 2 em cada habilidade, e só duas podem ter 2. Com o tempo, cada uma poderá chegar a 10.
 - Todo Red chega no nível 1, e o máximo é 99.
-- Por enquanto, os pontos e o nível só aparecem no painel: ainda não mudam o que o Red faz, e não há como subir de nível.
+- Por enquanto, não há como subir de nível, e os pontos só dizem de que trabalho o Red gosta e quem dá a vez em uma sala de trabalho cheia.
+
+## À toa e trabalhando
+
+- **Todo Red começa à toa.** Sozinho, ele varia, por sorteio, entre ir ao banheiro, beber no bebedouro e comer: pega a comida no buffet e se senta à mesa ao lado dele. Se estiver tudo ocupado, fica parado ou passeia.
+- **Trabalhar é ordem sua.** Arraste um Red até uma sala de energia, e ele corre na primeira roda livre. Na de água, ele gira o primeiro registro ou, se estiver ocupado, analisa o filtro ao lado com a prancheta, e assim por diante. Os lugares se enchem da esquerda para a direita, e ele fica no dele até você o mandar para outra sala.
+- **Sala cheia:** na de energia, quem tem menos Vigor sai e volta a ficar à toa; na de água, quem tem menos Observação; na cozinha, menos Agilidade. No empate, sai quem tem menos pontos no total; se ainda empatar, um deles, por sorteio.
+- **Quarto:** quem você manda para lá fica à toa sem sair, até ir para outra sala. Se houver alguém do gênero oposto, os dois conversam, se beijam e vão para a cama de baixo livre mais à esquerda. A cortina se fecha, saem corações por 5 segundos, e ela sai grávida. Grávida, ela não corre mais: anda devagar, com a mão nas costas.
+- **Cozinha:** quem você manda para lá repete o ciclo sem parar: pega comida na geladeira, cozinha e põe no buffet. São dois por módulo, sempre em ações opostas, para um não esperar o outro. Só se vai ao módulo seguinte quando o anterior já tem dois. Quem vem comer se serve pelo lado do buffet, sem atrapalhar.
+
+## O jeito de cada Red
+
+Como o Red anda, corre e espera, e a cara que ele faz, dependem de como ele está:
+
+- **Saudável:** com mais de 75% de energia
+- **Cansado:** entre 25% e 75%
+- **Exausto:** com menos de 25%; anda e corre 20% mais devagar, se arrastando, e para com as mãos nos joelhos, para tomar fôlego
+- **Insatisfeito:** enquanto trabalha em algo que não combina com a maior habilidade dele. Vigor combina com gerar energia; Agilidade, com cozinhar; Observação, com tratar a água. No empate, valem todas as maiores. O exausto não fica insatisfeito
+
+Os corpos robustos somam um jeito próprio a qualquer um deles. A energia ainda não sobe nem desce. Dos Reds que já estão no aquário, um quarto começa exausto, um quarto bem disposto e metade no meio; os que você cria chegam com ela cheia.
 
 ## Decisões técnicas
 
@@ -47,8 +66,8 @@ Cada Red tem sete habilidades, inspiradas no S.P.E.C.I.A.L. do Fallout: **V**igo
 
 Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `CM`, em `src/sim/aquarium/map.ts`: quantas unidades do mundo valem 1 cm. Para criar um objeto, meça o de verdade e multiplique.
 
-- **Beliche:** caixa de smartphone, de 16 x 8,7 x 2,6 cm; o fundo é a cama de baixo e a tampa, a de cima
-- **Armário do quarto, um por módulo, entre dois beliches:** caixas de creme dental achatadas, de 8,7 x 16 x 5 cm no total e uns 3 mm de grossura, com um palito de dente como cabideiro, cabides de clipe de papel e cabeças de alfinete como puxadores
+- **Beliche:** caixa de smartphone, de 16 x 8,7 x 2,6 cm; o fundo é a cama de baixo e a tampa, a de cima; a cortina da de baixo é um retalho de pano de prato
+- **Armário do quarto, um por módulo, entre dois beliches, sempre entreaberto:** caixas de creme dental achatadas, de 8,7 x 16 x 5 cm no total e uns 3 mm de grossura, com um palito de dente como cabideiro, cabides de clipe de papel e cabeças de alfinete como puxadores
 - **Elevador:** cano de PVC de 100 mm
 - **Roda de hamster:** 16 cm por dentro e 7 cm de largura, com engrenagens de 4 e 1 cm no meio, que giram um motorzinho de brinquedo
 - **Carregador de pilhas:** 7 x 11,5 x 2,8 cm, com 4 pilhas AA de 5 cm; é mais alto que um Red

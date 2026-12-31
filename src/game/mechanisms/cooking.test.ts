@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Layout } from '../../sim/aquarium/layout.ts';
 import { readPlan } from '../../sim/aquarium/readPlan.ts';
-import { KITCHEN, KITCHEN_POSTS } from '../../sim/furniture/index.ts';
+import { BUFFET_SIDE, KITCHEN, KITCHEN_POSTS } from '../../sim/furniture/index.ts';
 import { FOOD_IDS, FOOD_SIZE } from '../../sim/residents/food.ts';
 import { CHARACTER_SCALE } from '../residents/characters.ts';
-import { FIGURE_IDS, PAN_AT, PAN_GRIP, servedAt, solve, SPATULA, WORK_YAW } from '../residents/poses/index.ts';
-import { foodColor, PAN_SECONDS, stovesOf } from './cooking.ts';
+import { FIGURE_IDS, PAN_AT, PAN_GRIP, servedAt, solve, SPATULA, takenAt, WORK_YAW } from '../residents/poses/index.ts';
+import { PAN_SECONDS } from '../../sim/world/settings.ts';
+import { foodColor, stovesOf } from './cooking.ts';
 
 const layout = new Layout(readPlan(['i|c']));
 const { stove, pan } = KITCHEN;
@@ -36,7 +37,7 @@ describe('frigideira', () => {
     for (const figure of FIGURE_IDS) {
       for (const [clip, from] of [['pan', 0.5], ['cook', 0]] as const) {
         for (let t = from; t <= 1; t += 0.04) {
-          const { joints } = solve(clip, t, 'social', figure, 0);
+          const { joints } = solve(clip, t, 'healthy', figure, 0);
           expect(
             Math.hypot(...PAN_AT.map((v, i) => v + PAN_GRIP[i]! - joints[8]![i]!)),
             `${figure} ${clip} ${t.toFixed(2)}`,
@@ -47,7 +48,7 @@ describe('frigideira', () => {
   });
 
   it('a espátula chega ao fundo dela', () => {
-    const { tool } = solve('cook', 0.1, 'social', 'male-slim', 0);
+    const { tool } = solve('cook', 0.1, 'healthy', 'male-slim', 0);
     const tip = inModule(tool!.at.map((v, i) => v + tool!.way[i]! * SPATULA) as Point);
     const bottom = inModule(PAN_AT);
     expect(Math.hypot(tip.x - bottom.x, tip.depth - bottom.depth)).toBeLessThan(pan.radius);
@@ -64,13 +65,28 @@ describe('frigideira', () => {
 describe('comidas', () => {
   it('sai das mãos na travessa do buffet, ao alcance de todo corpo, e fica lá', () => {
     for (const figure of FIGURE_IDS) {
-      const { joints, foodAt } = solve('serve', 0.5, 'social', figure, 0);
+      const { joints, foodAt } = solve('serve', 0.5, 'healthy', figure, 0);
       const dish = servedAt();
       for (const wrist of [joints[5]!, joints[8]!]) {
         expect(Math.hypot(wrist[0] - dish[0], wrist[1] - dish[1], wrist[2] - dish[2]), figure).toBeLessThan(8.5);
       }
       expect(foodAt).toEqual(dish);
-      expect(solve('serve', 1, 'social', figure, 0).foodAt).toEqual(dish);
+      expect(solve('serve', 1, 'healthy', figure, 0).foodAt).toEqual(dish);
+    }
+  });
+
+  it('quem pega no buffet alcança a comida pelo lado, e só a tem nas mãos depois disso', () => {
+    // A animação supõe a comida bem à frente dele: o giro precisa apontar para ela
+    const { x, depth, reach } = BUFFET_SIDE;
+    expect(Math.atan2(x - reach.x, -(reach.depth - depth))).toBeCloseTo(WORK_YAW.take, 1);
+    for (const figure of FIGURE_IDS) {
+      const { joints } = solve('take', 0.3, 'healthy', figure, 0);
+      const food = takenAt();
+      for (const wrist of [joints[5]!, joints[8]!]) {
+        expect(Math.hypot(wrist[0] - food[0], wrist[1] - food[1], wrist[2] - food[2]), figure).toBeLessThan(8.5);
+      }
+      expect(solve('take', 0, 'healthy', figure, 0).foodAt).toEqual(food);
+      expect(solve('take', 1, 'healthy', figure, 0).foodAt![2]).toBeLessThan(food[2] / 2 + 2);
     }
   });
 
@@ -86,7 +102,7 @@ describe('comidas', () => {
   });
 
   it('só aparecem com quem pegou, leva, cozinha ou serve', () => {
-    const held = (clip: Parameters<typeof solve>[0], t: number) => solve(clip, t, 'social', 'male-slim', 0).food;
+    const held = (clip: Parameters<typeof solve>[0], t: number) => solve(clip, t, 'healthy', 'male-slim', 0).food;
     expect([
       held('fetch', 0.2),
       held('fetch', 0.9),

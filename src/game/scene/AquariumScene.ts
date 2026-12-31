@@ -3,7 +3,6 @@ import { session, world } from '../../session.ts';
 import { lerp } from '../../sim/math.ts';
 import { STEP_SECONDS } from '../../sim/world/settings.ts';
 import { ResidentSprites } from '../images/ResidentSprites.ts';
-import { ClosetDoors } from '../mechanisms/ClosetDoors.ts';
 import { Doors } from '../mechanisms/Doors.ts';
 import { Machinery } from '../mechanisms/Machinery.ts';
 import { Actor } from '../residents/Actor.ts';
@@ -28,7 +27,6 @@ export class AquariumScene extends Phaser.Scene {
   /** Só sem placa de vídeo. */
   private sprites: ResidentSprites | null = null;
   private readonly doors = new Doors(world.layout);
-  private readonly closets = new ClosetDoors(world.layout);
   private readonly machinery = new Machinery(world.layout);
   private map!: AquariumMap;
   private control!: CameraControl;
@@ -45,7 +43,7 @@ export class AquariumScene extends Phaser.Scene {
   /** Monta tudo, uma vez, quando o Phaser termina de abrir. */
   create(): void {
     const canvasMode = this.game.renderer.type === Phaser.CANVAS;
-    this.map = new AquariumMap(this, canvasMode, world.layout, this.doors, this.closets, this.machinery);
+    this.map = new AquariumMap(this, canvasMode, world.layout, this.doors, this.machinery);
     this.control = new CameraControl(this);
     if (canvasMode) this.sprites = new ResidentSprites(this, world.layout, this.doors, this.machinery.toilets, this.project);
     // No 3D, este canvas só recebe o mouse. Transparente, o navegador nem precisa compô-lo.
@@ -84,7 +82,6 @@ export class AquariumScene extends Phaser.Scene {
       motion.update(progress, delta, this.time.now, visible, this.project);
     }
     this.doors.update(delta, this.motions.values());
-    this.closets.update(delta, progress, world.residents);
     this.machinery.update(delta, world.residents, this.time.now);
     this.map.drawMoving(visible);
     if (this.sprites) {

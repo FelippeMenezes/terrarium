@@ -1,5 +1,6 @@
 // Os VALORES: as sete habilidades de um Red, inspiradas no S.P.E.C.I.A.L. do Fallout. As iniciais em português formam a
-// palavra. Por enquanto elas só existem e aparecem no painel: nenhuma muda ainda o que o Red faz.
+// palavra. Por enquanto, dizem de que trabalho o Red gosta (mood.ts) e quem dá a vez nas salas
+// de energia e de água (world/workPosts.ts).
 
 /** Na ordem das letras de VALORES. Entre parênteses, a equivalente do Fallout. */
 export const ATTRIBUTE_IDS = [
@@ -13,7 +14,7 @@ export const ATTRIBUTE_IDS = [
   'observation',
   /** Raciocínio (inteligência). */
   'reasoning',
-  /** Estamina (resistência). Não confundir com `Needs.energy`, o descanso, que sobe e desce o tempo todo. */
+  /** Estamina (resistência). Não confundir com `Resident.energy`, a disposição do momento. */
   'stamina',
   /** Sorte (sorte). */
   'luck',
@@ -39,9 +40,11 @@ export const MAX_FAVORITES = 2;
 /** Nenhum ponto em nada: é daqui que o jogador começa a repartir. */
 export const NO_ATTRIBUTES: Attributes = { vigor: 0, agility: 0, charm: 0, observation: 0, reasoning: 0, stamina: 0, luck: 0 };
 
+/** A soma dos pontos de todas as habilidades. */
+export const pointsOf = (attributes: Attributes): number => ATTRIBUTE_IDS.reduce((sum, id) => sum + attributes[id], 0);
+
 /** Quantos pontos ainda faltam repartir. */
-export const pointsLeft = (attributes: Attributes): number =>
-  ATTRIBUTE_IDS.reduce((left, id) => left - attributes[id], STARTING_POINTS);
+export const pointsLeft = (attributes: Attributes): number => STARTING_POINTS - pointsOf(attributes);
 
 /** Quantas habilidades já receberam o máximo da criação. */
 const favorites = (attributes: Attributes): number => ATTRIBUTE_IDS.filter((id) => attributes[id] === MAX_STARTING).length;

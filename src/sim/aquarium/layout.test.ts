@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DOOR_HALF } from '../../game/scenery/rooms.ts';
-import { spotsOf, BUNK, CLOSET, type Modules, WHEEL, WHEEL_DEPTH, wheelsOf } from '../furniture/index.ts';
+import { BUNK, bunksOf, type Modules, WHEEL, WHEEL_DEPTH, wheelsOf } from '../furniture/index.ts';
 import { Layout } from './layout.ts';
 import { CELL_WIDTH, DOOR_DEPTH, MODULE_WIDTH, WALL_WIDTH } from './map.ts';
 import { readPlan } from './readPlan.ts';
@@ -10,7 +10,7 @@ const sizes = (layout: Layout) => layout.rooms.map(({ activity, modules }) => `$
 
 describe('Layout: salas', () => {
   it('funde módulos iguais e vizinhos', () => {
-    expect(sizes(layoutOf('sspeee'))).toEqual(['sleep 2', 'party 1', 'eat 3']);
+    expect(sizes(layoutOf('ssieee'))).toEqual(['bedroom 2', 'idle 1', 'eat 3']);
   });
 
   it('uma sala tem no máximo três módulos', () => {
@@ -22,11 +22,11 @@ describe('Layout: salas', () => {
   });
 
   it('elevador, espaço vazio e andar diferente separam as salas', () => {
-    expect(sizes(layoutOf('s|s.s', 's'))).toEqual(['sleep 1', 'sleep 1', 'sleep 1', 'sleep 1']);
+    expect(sizes(layoutOf('s|s.s', 's'))).toEqual(['bedroom 1', 'bedroom 1', 'bedroom 1', 'bedroom 1']);
   });
 
   it('a ordem em que as peças foram construídas não importa', () => {
-    const plan = readPlan(['ssp|ee']);
+    const plan = readPlan(['ssi|ee']);
     expect(new Layout([...plan].reverse())).toEqual(new Layout(plan));
   });
 
@@ -49,7 +49,7 @@ describe('Layout: módulos separados', () => {
 
 describe('Layout: portas', () => {
   it('cada sala tem uma porta de cada lado, trancada quando não há vizinho', () => {
-    const { doors } = layoutOf('ss|pe');
+    const { doors } = layoutOf('ss|ie');
     expect(doors.map(({ leadsTo }) => leadsTo)).toEqual([null, 'elevator', 'elevator', 'room', 'room', null]);
   });
 
@@ -59,9 +59,9 @@ describe('Layout: portas', () => {
   });
 
   it('o elevador sabe quais são as suas portas', () => {
-    const { doors, elevators: [elevator] } = layoutOf('s|p');
+    const { doors, elevators: [elevator] } = layoutOf('s|i');
     const [left, right] = elevator!.doors.map((index) => doors[index!]!);
-    expect([left!.room.activity, right!.room.activity]).toEqual(['sleep', 'party']);
+    expect([left!.room.activity, right!.room.activity]).toEqual(['bedroom', 'idle']);
     expect(left!.x).toBeLessThan(elevator!.x);
     expect(right!.x).toBeGreaterThan(elevator!.x);
   });
@@ -72,11 +72,11 @@ describe('Layout: caminhos', () => {
   const shaftAt = (modules: number, before = 0) => modules * MODULE_WIDTH + (before + 0.5) * CELL_WIDTH;
 
   it('salas vizinhas se ligam sem elevador', () => {
-    expect(layoutOf('sp').route({ x: MIDDLE, floor: 0 }, { x: MODULE_WIDTH + MIDDLE, floor: 0 })).toEqual([]);
+    expect(layoutOf('si').route({ x: MIDDLE, floor: 0 }, { x: MODULE_WIDTH + MIDDLE, floor: 0 })).toEqual([]);
   });
 
   it('escolhe o elevador que dá o menor caminho', () => {
-    const layout = layoutOf('s|p|e', 's|p|e');
+    const layout = layoutOf('s|i|e', 's|i|e');
     const last = 2 * MODULE_WIDTH + 2 * CELL_WIDTH + MIDDLE;
     expect(layout.route({ x: MIDDLE, floor: 0 }, { x: MIDDLE, floor: 1 })).toEqual([{ x: shaftAt(1), floor: 1 }]);
     expect(layout.route({ x: last, floor: 0 }, { x: last, floor: 1 })).toEqual([{ x: shaftAt(2, 1), floor: 1 }]);
@@ -88,7 +88,7 @@ describe('Layout: caminhos', () => {
   });
 
   it('faz baldeação quando os elevadores não chegam a todos os andares', () => {
-    const layout = layoutOf('s|', 's|p|', '....p|');
+    const layout = layoutOf('s|', 's|i|', '....i|');
     expect(layout.route({ x: MIDDLE, floor: 0 }, { x: shaftAt(1, 1), floor: 2 })).toEqual([
       { x: shaftAt(1), floor: 1 }, { x: shaftAt(2, 1), floor: 2 },
     ]);
@@ -96,17 +96,17 @@ describe('Layout: caminhos', () => {
 
   it('uma sala trancada não é destino nem passagem', () => {
     const at = (modules: number, floor = 0) => ({ x: modules * MODULE_WIDTH + MIDDLE, floor });
-    const layout = layoutOf('sxp');
+    const layout = layoutOf('sxi');
     expect(layout.route(at(0), at(1))).toBeNull();
     expect(layout.route(at(0), at(2))).toBeNull();
     // Com um elevador de cada lado, a volta é pelo outro andar
-    const around = layoutOf('s|x|p', 's|i|p');
+    const around = layoutOf('s|x|i', 's|i|i');
     const end = { x: 2 * MODULE_WIDTH + 2 * CELL_WIDTH + MIDDLE, floor: 0 };
     expect(around.route(at(0), end)).toEqual([{ x: shaftAt(1), floor: 1 }, { x: shaftAt(2, 1), floor: 0 }]);
   });
 
   it('não há caminho até uma sala sem ligação', () => {
-    const layout = layoutOf('s.p', 's');
+    const layout = layoutOf('s.i', 's');
     expect(layout.route({ x: MIDDLE, floor: 0 }, { x: MIDDLE, floor: 1 })).toBeNull();
     expect(layout.reachable({ x: MIDDLE, floor: 0 }, { x: MODULE_WIDTH + CELL_WIDTH + 9, floor: 0 })).toBe(false);
   });
@@ -114,7 +114,7 @@ describe('Layout: caminhos', () => {
 
 describe('Layout: por onde se anda', () => {
   it.each([1, 2, 3] as Modules[])('em salas de %i módulo(s), sempre há passagem de porta a porta', (modules) => {
-    for (const letter of 'speg') {
+    for (const letter of 'sieg') {
       const layout = layoutOf(letter.repeat(modules));
       const { width } = layout.rooms[0]!;
       for (let x = 0; x < width; x++) {
@@ -139,12 +139,11 @@ describe('Layout: por onde se anda', () => {
     }
   });
 
-  it('há caminho até toda cama e até o armário', () => {
+  it('há caminho até diante de todo beliche', () => {
     for (const modules of [1, 2, 3] as const) {
       const layout = layoutOf('s'.repeat(modules));
-      for (const { kind, x } of spotsOf(modules)) {
-        const deepest = kind === 'closet' ? CLOSET.reach : BUNK.standing;
-        expect(layout.depthRange((modules * MODULE_WIDTH) / 2 + x, 0)[1]).toBe(deepest);
+      for (const x of bunksOf(modules)) {
+        expect(layout.depthRange((modules * MODULE_WIDTH) / 2 + x, 0)[1]).toBe(BUNK.standing);
       }
     }
   });

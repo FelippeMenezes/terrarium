@@ -1,7 +1,6 @@
 import type Phaser from 'phaser';
 import type { Elevator, Layout, Room } from '../../sim/aquarium/layout.ts';
 import { DINER, hasDiner } from '../../sim/furniture/index.ts';
-import type { ClosetDoors } from '../mechanisms/ClosetDoors.ts';
 import type { Doors } from '../mechanisms/Doors.ts';
 import type { Machinery } from '../mechanisms/Machinery.ts';
 import type { Project } from '../residents/ResidentMotion.ts';
@@ -11,7 +10,7 @@ import {
   SHAFT_WIDTH, SIDE_MARGIN, STRIP_HALF, TOP_MARGIN,
 } from '../scenery/rooms.ts';
 import { addFrame } from './aquariumFrame.ts';
-import type { ClosetDrawings } from './ClosetDrawings.ts';
+import { CurtainDrawings } from './CurtainDrawings.ts';
 import { cutTables } from './dinerTables.ts';
 import { GAP, gapNear, gapWidth } from './flatView.ts';
 import { addGlass } from './glassPhotos.ts';
@@ -53,13 +52,12 @@ export class SceneryImages {
   private readonly gaps: Gap[] = [];
   private readonly pipeDoors: PipeDoor[] = [];
   /** Quem desenha cada coisa que se mexe. Vazia até as fotos chegarem. */
-  private drawings: (ClosetDrawings | MachineryDrawings | ToiletDrawings)[] = [];
+  private drawings: (MachineryDrawings | ToiletDrawings | CurtainDrawings)[] = [];
 
   constructor(
     private readonly scene: Phaser.Scene,
     private readonly layout: Layout,
     private readonly doors: Doors,
-    private readonly closetDoors: ClosetDoors,
     private readonly machinery: Machinery,
     private readonly project: Project,
   ) {
@@ -75,7 +73,7 @@ export class SceneryImages {
     for (const piece of this.pieces) piece.image.setVisible(isVisible(piece, visible));
   }
 
-  /** Portas, armários, máquinas e banheiros, depois de se saber quanto cada um se mexeu. */
+  /** Portas, máquinas, banheiros e cortinas, depois de se saber quanto cada um se mexeu. */
   drawMoving(visible: Phaser.Geom.Rectangle): void {
     this.drawDoors(visible);
     for (const drawing of this.drawings) drawing.draw(visible);
@@ -84,7 +82,7 @@ export class SceneryImages {
   /** Espera as fotos e monta o cenário inteiro, uma vez só. */
   private async load(): Promise<void> {
     const { scene, layout, machinery, project } = this;
-    const closets = await loadRoomPhotos(scene, layout, this.closetDoors);
+    await loadRoomPhotos(scene, layout);
     addShaftPhotos(scene, layout);
     addGapPhoto(scene, 'gap-left', true);
     addGapPhoto(scene, 'gap-right', false);
@@ -97,9 +95,9 @@ export class SceneryImages {
     }
     this.addGravel();
     this.drawings = [
-      closets,
       new MachineryDrawings(scene, machinery, project),
       new ToiletDrawings(scene, machinery.toilets, project, photoName),
+      new CurtainDrawings(scene, machinery.curtains, project, photoName),
     ];
   }
 

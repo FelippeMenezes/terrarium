@@ -1,101 +1,73 @@
-// A rotina da cozinha, para os dois tipos de visita (fluxos pedidos pelo dono):
-//   - quem cozinha: geladeira, chapa e buffet;
-//   - quem come: buffet, cadeira e, depois da refeição, o caminho de volta contornando a mesa.
+// A rotina de quem cozinha (regras do dono): geladeira, chapa, buffet e geladeira de novo, sem parar, sempre no mesmo módulo.
+// Cada módulo recebe dois Reds, que ficam em lados opostos do ciclo: enquanto um cozinha, o outro serve e busca mais comida.
+//
+// O segredo para nenhum esperar o outro é o tempo na chapa ser elástico. Cada Red anda em uma velocidade: com tempos fixos, o
+// mais rápido alcançaria o mais lento. Por isso, quem cozinha só tira a comida quando o parceiro está acabando na geladeira.
 
 import type { Room } from '../aquarium/layout.ts';
-import { isStool, pathLength, pointAlong, type SpotKind, STOOL_PATHS, type StoolKind } from '../furniture/index.ts';
-import { approach } from '../math.ts';
+import { KITCHEN_POSTS } from '../furniture/index.ts';
 import type { Resident } from '../types.ts';
-import { standIn, travel } from './journey.ts';
-import { nearestFree } from './occupancy.ts';
-import { EAT_SECONDS, SIT_SECONDS, STEP_SECONDS, WALK_SPEED } from './settings.ts';
-import { lasting, type WorldState } from './WorldState.ts';
+import { isIn, travel } from './journey.ts';
+import { isTaken } from './occupancy.ts';
+import { COOKS_PER_MODULE, LANES, PAN_SECONDS, STEP_SECONDS } from './settings.ts';
+import { between, middleOf, type WorldState } from './WorldState.ts';
 
-/** O x do meio do módulo da mesa, a partir do ponto (`x`) em que se deixa o corredor da sala para ir a uma cadeira dela. */
-const tableNear = (stool: StoolKind, x: number): number => x - STOOL_PATHS[stool][0]!.x;
+type Station = keyof typeof KITCHEN_POSTS;
+
+/** Onde se espera a geladeira, perto dela e fora do caminho: `x` a partir do lugar de quem a usa. */
+const QUEUE = { x: { from: -5, to: 25 }, depth: { from: 40, to: 60 } };
+
+/** Os Reds que cozinham neste módulo, ou estão a caminho dele. `at`: o meio do módulo, no mapa. */
+const cooksAt = ({ residents }: WorldState, { floor }: Room, at: number): Resident[] =>
+  residents.filter(({ activity, kitchenAt, targetFloor }) => activity === 'cook' && kitchenAt === at && targetFloor === floor);
+
+/** O primeiro módulo que ainda não tem dois cozinheiros, da esquerda para a direita. undefined: a cozinha está cheia. */
+export const firstFreeModule = (world: WorldState, room: Room, resident: Resident): number | undefined =>
+  world.layout.modulesOf(room).find(
+    (at) => cooksAt(world, room, at).filter((cook) => cook !== resident).length < COOKS_PER_MODULE,
+  );
 
 /**
- * O próximo passo de quem cozinha: geladeira, chapa e buffet, nesta ordem. Com o lugar ocupado, espera: de mãos
- * vazias, por perto; com a comida, onde está, e tenta de novo no próximo passo. Não trava, porque o buffet sempre desocupa.
+ * O próximo passo do ciclo. Só reserva o lugar quem já está na sala: senão, quem viesse de longe travaria a geladeira para o
+ * parceiro. Com o lugar ocupado, espera e pergunta de novo a cada passo. Não trava, porque o buffet sempre desocupa.
  */
 export function goToKitchen(world: WorldState, resident: Resident, room: Room): void {
-  const { meal, cooked } = resident;
-  const next: SpotKind = !meal ? 'fridge' : cooked ? 'buffet' : 'stove';
-  const free = nearestFree(world, room, resident, ({ kind }) => kind === next);
-  if (free) travel(world, resident, room, { ...free, spot: next });
-  else if (meal) resident.remaining = 0;
-  else standIn(world, resident, room);
-}
-
-/** Quem veio comer: primeiro, o buffet. Com todos ocupados, espera por perto. */
-export function goToBuffet(world: WorldState, resident: Resident, room: Room): void {
-  const free = nearestFree(world, room, resident, ({ kind }) => kind === 'buffet');
-  if (free) travel(world, resident, room, { ...free, spot: free.kind });
-  else standIn(world, resident, room);
-}
-
-/** Com a comida na mão, uma cadeira. Se quem comia ali ainda está saindo, espera um passo, diante do buffet. */
-export function goToTable(world: WorldState, resident: Resident, room: Room): void {
-  const free = nearestFree(
-    world,
-    room,
-    resident,
-    ({ kind, x }) =>
-      isStool(kind) &&
-      !world.residents.some(
-        (other) =>
-          other !== resident &&
-          other.stool === kind &&
-          other.floor === room.floor &&
-          Math.abs(other.tableAt - tableNear(kind, x)) < 1,
-      ),
-  );
-  if (free) travel(world, resident, room, { ...free, spot: free.kind });
-  else resident.remaining = 0;
-}
-
-/** Chegou ao ponto em que se deixa o corredor da sala: daqui em diante, segue o caminho da cadeira (STOOL_PATHS). */
-export function reachTable(resident: Resident, stool: StoolKind): void {
-  resident.stool = stool;
-  resident.tableAt = tableNear(stool, resident.targetX);
-}
-
-/** Um passo de quem já está junto da mesa: vai para a cadeira que reservou ou, se já é outro o destino, sai dela. */
-export function moveAtTable(world: WorldState, resident: Resident, stool: StoolKind): void {
-  if (stool === resident.spot) takeSeat(world, resident, stool);
-  else leaveTable(resident, stool);
-}
-
-/** Contorna a mesa, até ficar entre ela e a cadeira, e se senta. */
-function takeSeat(world: WorldState, resident: Resident, stool: StoolKind): void {
-  const length = pathLength(STOOL_PATHS[stool]);
-  if (resident.tucked < length) {
-    followPath(resident, stool, length);
-    return;
+  const { meal, cooked, kitchenAt } = resident;
+  const next: Station = !meal ? 'fridge' : cooked ? 'buffet' : 'stove';
+  const here = isIn(world, resident, room);
+  const post = world.layout.workSpots(room)
+    .map((spot) => ({ ...spot, x: middleOf(room) + spot.x }))
+    .find(({ kind, x }) => kind === next && Math.abs(x - kitchenAt - KITCHEN_POSTS[next].x) < 1)!;
+  const atFridge = kitchenAt + KITCHEN_POSTS.fridge.x;
+  if (here && !isTaken(world, room, resident, post.x)) {
+    travel(world, resident, room, { x: post.x, depth: post.depth, spot: next, lane: LANES.to });
+  } else if (meal || (here && resident.state === 'doing' && !resident.spot && Math.abs(resident.x - atFridge) < QUEUE.x.to + 1)) {
+    resident.remaining = 0;
+  } else {
+    travel(world, resident, room, {
+      x: atFridge + between(world, QUEUE.x.from, QUEUE.x.to), depth: between(world, QUEUE.depth.from, QUEUE.depth.to),
+    });
   }
-  resident.seated = approach(resident.seated, 1, STEP_SECONDS / SIT_SECONDS);
-  if (resident.seated < 1) return;
-  resident.state = 'doing';
-  resident.remaining = lasting(world, EAT_SECONDS);
-  resident.elapsed = 0;
 }
 
-/** Levanta e refaz o caminho de volta, para não atravessar a mesa. Só depois segue viagem. */
-function leaveTable(resident: Resident, stool: StoolKind): void {
-  if (resident.seated > 0) {
-    resident.seated = approach(resident.seated, 0, STEP_SECONDS / SIT_SECONDS);
-    return;
+/** O outro cozinheiro do módulo, se já chegou à sala. */
+const partnerOf = (world: WorldState, resident: Resident, room: Room): Resident | undefined =>
+  cooksAt(world, room, resident.kitchenAt).find((other) => other !== resident && isIn(world, other, room));
+
+/** Um passo na chapa. Sozinho, cozinha pelo tempo sorteado; com parceiro, até ele estar acabando na geladeira. */
+export function tendStove(world: WorldState, resident: Resident): void {
+  const room = world.layout.roomAt(resident.x, resident.floor)!;
+  const partner = partnerOf(world, resident, room);
+  // Já começou a tirar a comida da frigideira? `remaining` acabou de perder um passo.
+  const takingOut = resident.remaining + STEP_SECONDS < PAN_SECONDS - STEP_SECONDS / 2;
+  if (partner && !takingOut) {
+    // Dois passos de folga: a chapa precisa estar livre quando ele sair da geladeira
+    const almostDone = partner.spot === 'fridge' && partner.state === 'doing'
+      && partner.remaining <= PAN_SECONDS + STEP_SECONDS * 2;
+    // Antes disso, ele ainda está pondo a comida na frigideira
+    const canStop = resident.elapsed >= PAN_SECONDS;
+    resident.remaining = almostDone && canStop ? Math.min(resident.remaining, PAN_SECONDS) : Math.max(resident.remaining, PAN_SECONDS);
   }
-  followPath(resident, stool, 0);
-  if (resident.tucked === 0) resident.stool = null;
-}
-
-/** Anda um passo pelo caminho da cadeira, até a distância `to` do começo dele. */
-function followPath(resident: Resident, stool: StoolKind, to: number): void {
-  const { x, depth } = resident;
-  resident.tucked = approach(resident.tucked, to, WALK_SPEED * STEP_SECONDS);
-  const point = pointAlong(STOOL_PATHS[stool], resident.tucked);
-  resident.x = resident.tableAt + point.x;
-  resident.depth = point.depth;
-  resident.walked += Math.hypot(resident.x - x, resident.depth - depth);
+  // Na metade do tempo, a comida fica pronta.
+  if (resident.elapsed >= resident.remaining) resident.cooked = true;
 }

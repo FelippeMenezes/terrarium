@@ -1,20 +1,30 @@
 import { smooth } from '../../../sim/math.ts';
-import type { Personality } from '../../../sim/types.ts';
+import type { Mood } from '../../../sim/residents/mood.ts';
 import { RUN_REACH, RUN_STANCE } from '../characters.ts';
-import { thighOf } from './body.ts';
+import { isHeavy, thighOf } from './body.ts';
 import { curve, loop, sweep, TAU, wave } from './curves.ts';
-import { type Act, type Arm, type Foot, roomy } from './pose.ts';
+import { type Act, type Arm, type Body, type Foot, roomy } from './pose.ts';
 import { rolling, toesOf, type Tread } from './walking.ts';
 
 // A corrida: entre um pé e outro, o corpo está no ar.
 
 /** Como em GAIT, mas correndo: `pump` é a força dos braços, e `lift`, o quanto o calcanhar sobe. */
-const RUN: Record<Personality, { pump: number; lean: number; chin: number; lift: number; bounce: number }> = {
-  social: { pump: 1.1, lean: 0.17, chin: -0.06, lift: 1.05, bounce: 1.15 },
-  glutton: { pump: 0.85, lean: 0.1, chin: 0, lift: 0.85, bounce: 1.1 },
-  lazy: { pump: 0.6, lean: 0.24, chin: 0.05, lift: 0.75, bounce: 0.8 },
-  grumpy: { pump: 1.15, lean: 0.27, chin: 0.02, lift: 1, bounce: 0.85 },
+const RUN: Record<Mood, { pump: number; lean: number; chin: number; lift: number; bounce: number }> = {
+  healthy: { pump: 1.1, lean: 0.17, chin: -0.06, lift: 1.05, bounce: 1.15 },
+  tired: { pump: 0.6, lean: 0.24, chin: 0.05, lift: 0.75, bounce: 0.8 },
+  exhausted: { pump: 0.35, lean: 0.34, chin: 0.22, lift: 0.6, bounce: 0.65 },
+  dissatisfied: { pump: 1.15, lean: 0.27, chin: 0.02, lift: 1, bounce: 0.85 },
 };
+/** O do corpo robusto, como em walking.ts: `pump`, `lift` e `bounce` multiplicam; os outros somam. */
+const HEAVY = { pump: 0.77, lean: -0.07, chin: 0.06, lift: 0.81, bounce: 0.96 };
+/** O jeito de correr, já com o do corpo. */
+function strideOf(name: Mood, b: Body) {
+  const { pump, lean, chin, lift, bounce } = RUN[name];
+  if (!isHeavy(b)) return RUN[name];
+  return {
+    pump: pump * HEAVY.pump, lean: lean + HEAVY.lean, chin: chin + HEAVY.chin, lift: lift * HEAVY.lift, bounce: bounce * HEAVY.bounce,
+  };
+}
 /** Ângulo do pé: pisa quase chato, sai pela ponta e fica apontado para trás enquanto a perna dobra. */
 const RUN_PITCH = [[0, 0.12], [0.05, 0], [0.17, 0], [0.35, -1], [0.5, -1.35], [0.72, -0.5], [0.9, 0.18], [1, 0.12]] as const;
 /** Velocidade do chão em relação ao corpo, por ciclo. */
@@ -52,7 +62,7 @@ function bound(phase: number, lift: number): Tread {
 
 /** Correr. */
 export const run: Act = (t, b, name) => {
-  const style = RUN[name];
+  const style = strideOf(name, b);
   const feet = [bound(t, style.lift), bound(t + 0.5, style.lift)] as const;
   const line = thighOf(b)[0] * 0.45 + 0.4;
   // Mais alto no meio do salto; mais baixo quando a perna de apoio cede, com o corpo em cima dela.
@@ -78,6 +88,6 @@ export const run: Act = (t, b, name) => {
     head: [style.chin + 0.03 + bounce * 0.03, ahead * 0.03, 0],
     feet: feet.map(({ z, y, pitch, toes }, i) => ({ at: [(i ? -1 : 1) * line, y, z], pitch, toes, out: 0.05 })) as [Foot, Foot],
     arms: [arm(1), arm(-1)],
-    mouthOpen: name === 'grumpy' ? 0 : 0.3 + bounce * 0.12, breath: wave(t * 2) * 0.4,
+    mouthOpen: name === 'dissatisfied' ? 0 : 0.3 + bounce * 0.12, breath: wave(t * 2) * 0.4,
   };
 };

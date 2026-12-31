@@ -39,7 +39,7 @@ describe('registros de água', () => {
 
   it('gira pelo lado direito: a mão desce, e o volante vai no sentido do relógio', () => {
     expect(WATER_POSTS.valve.x).toBeGreaterThan(0);
-    expect(workYaw({ spot: 'valve', state: 'doing', stool: null, seated: 0, elapsed: 0 })).toBeLessThan(0);
+    expect(workYaw({ spot: 'valve', state: 'doing', stool: null, romance: null, seated: 0, elapsed: 0 })).toBeLessThan(0);
     expect(valveTurn(0, 300).angle).toBeLessThan(valveTurn(0, 0).angle);
   });
 
@@ -57,7 +57,7 @@ describe('registros de água', () => {
     const height = STATION.valve.height / CHARACTER_SCALE;
     for (const figure of FIGURE_IDS) {
       const at = (t: number) => {
-        const { joints } = solve('valve', t, 'social', figure, 0);
+        const { joints } = solve('valve', t, 'healthy', figure, 0);
         const [, y, z] = joints[5]!;
         return { angle: Math.atan2(y - height, ahead - z), radius: Math.hypot(y - height, ahead - z) };
       };

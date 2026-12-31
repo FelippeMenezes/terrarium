@@ -4,9 +4,11 @@ import { readPlan } from '../../sim/aquarium/readPlan.ts';
 import { FOUNTAIN, FOUNTAIN_POST } from '../../sim/furniture/index.ts';
 import { DRINK_SECONDS } from '../../sim/world/settings.ts';
 import { CHARACTER_SCALE, DRINK_JET } from '../residents/characters.ts';
-import { add, apply, ARM, FIGURE_IDS, FIGURES, legOf, solve } from '../residents/poses/index.ts';
-import { MOUTH } from '../residents/snore.ts';
+import { add, apply, ARM, FIGURE_IDS, FIGURES, HEAD_SCALE, legOf, solve, type Vec3 } from '../residents/poses/index.ts';
 import { fountainsOf, JET_PATH, runFountains } from './fountains.ts';
+
+/** Boca, a partir do meio da cabeça: a mesma que o shader pinta (`face`, em residentShaders.ts). */
+const MOUTH: Vec3 = [0, -5.35 * HEAD_SCALE, 9.4 * HEAD_SCALE];
 
 const layout = new Layout(readPlan(['iw|i']));
 
@@ -31,7 +33,7 @@ describe('bebedouro', () => {
 
   it('enquanto há água, a boca de qualquer Red está no jato, e o jato cai dentro da bacia', () => {
     for (const figure of FIGURE_IDS) for (let t = DRINK_JET.from + 0.05; t < DRINK_JET.to; t += 0.05) {
-      const { head, headAt } = solve('drink', t, 'social', figure, 0);
+      const { head, headAt } = solve('drink', t, 'healthy', figure, 0);
       const [, y, z] = add(headAt, apply(head, MOUTH));
       const [x, height] = [FOUNTAIN_POST.x + z * CHARACTER_SCALE, y * CHARACTER_SCALE];
       const near = Math.min(...JET_PATH.map(([jx, jy]) => Math.hypot(jx - x, jy - height)));
@@ -44,9 +46,9 @@ describe('bebedouro', () => {
 
   it('curva-se sem tirar os pés do lugar nem esticar pernas e braços', () => {
     for (const figure of FIGURE_IDS) {
-      const start = solve('drink', 0, 'social', figure, 0).joints;
+      const start = solve('drink', 0, 'healthy', figure, 0).joints;
       for (let t = 0; t <= 1; t += 0.02) {
-        const { joints } = solve('drink', t, 'social', figure, 0);
+        const { joints } = solve('drink', t, 'healthy', figure, 0);
         for (const ankle of [11, 14]) {
           joints[ankle]!.forEach((v, axis) => expect(v).toBeCloseTo(start[ankle]![axis]!, 4));
           expect(Math.hypot(...joints[ankle]!.map((v, i) => v - joints[ankle - 2]![i]!))).toBeLessThan(

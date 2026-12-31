@@ -3,7 +3,7 @@ import type { Layout } from '../../sim/aquarium/layout.ts';
 import { drawPrints, PIPE_SIDES, printOnPhoto } from '../scenery/pipeBrand.ts';
 import { BOARD_THICKNESS, FLOOR_HEIGHT, ROOM_INNER, SHAFT_WIDTH } from '../scenery/rooms.ts';
 import { addGradient, addPhoto, canvasOf } from './photo.ts';
-import { closedName } from './roomPhotos.ts';
+import { finishedName } from './roomPhotos.ts';
 
 // As fotos dos elevadores: o cano com cada marca impressa, a porta dele e as pontas de cima e de baixo do vão.
 
@@ -18,7 +18,7 @@ export function addShaftPhotos(scene: Phaser.Scene, layout: Layout): void {
   // Em cima, a foto da sala ou do vidro do alto traz uma tábua, e um pedaço de cano a cobre. Embaixo, a tábua do teto da
   // sala continua.
   addStrip(scene, 'shaft-cap', ['shaft-back', 'shaft-front'], () => 0);
-  addStrip(scene, 'shaft-board', [closedName(layout.rooms[0]!)], (photo) => (photo.width - SHAFT_WIDTH) / 2);
+  addStrip(scene, 'shaft-board', [finishedName(layout.rooms[0]!)], (photo) => (photo.width - SHAFT_WIDTH) / 2);
 }
 
 /** Uma cópia da foto do cano para cada lado impresso. */

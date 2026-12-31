@@ -3,9 +3,10 @@ import { Layout } from '../aquarium/layout.ts';
 import { FLOORS, WORLD_WIDTH } from '../aquarium/map.ts';
 import { readPlan } from '../aquarium/readPlan.ts';
 import { TOILET } from '../furniture/index.ts';
+import { FULL_ENERGY } from '../residents/mood.ts';
 import { VISIT } from '../residents/toiletVisit.ts';
-import { MAX_RESIDENTS, NEED_OF } from './settings.ts';
-import { crowded, run, someone } from './testHelpers.ts';
+import { MAX_RESIDENTS } from './settings.ts';
+import { crowded, run, sendToWork, someone } from './testHelpers.ts';
 import { World } from './World.ts';
 
 describe('World', () => {
@@ -23,30 +24,33 @@ describe('World', () => {
     expect(a.residents).toEqual(b.residents);
   });
 
-  it('mantém necessidades e posições dentro dos limites', () => {
+  it('mantém a posição dentro dos limites, e a energia, que ainda não muda, cheia', () => {
     const world = crowded(1);
     for (let i = 0; i < 20; i++) world.add(someone);
     for (let i = 0; i < 5000; i++) {
       world.step();
-      for (const { needs, x, floor } of world.residents) {
-        for (const value of Object.values(needs)) {
-          expect(value >= 0 && value <= 100).toBe(true);
-        }
+      for (const { energy, x, floor } of world.residents) {
+        expect(energy).toBe(FULL_ENERGY);
         expect(x >= 0 && x <= WORLD_WIDTH && floor >= 0 && floor <= FLOORS - 1).toBe(true);
       }
     }
   });
 
-  it('só executa a atividade dentro da sala certa, e recupera a necessidade', () => {
-    const world = crowded(3);
-    const resident = world.add(someone)!;
-    while (resident.state !== 'doing' || resident.changing) world.step();
-
-    expect(world.layout.roomAt(resident.x, resident.floor)?.activity).toBe(resident.activity);
-    const need = NEED_OF[resident.activity]!;
-    resident.needs[need] = 20;
-    run(world, 10);
-    expect(resident.needs[need]).toBeGreaterThan(20);
+  it('só executa a atividade dentro da sala certa', () => {
+    const world = new World(3, new Layout(readPlan(['s|cc|ww', 'i|gg|v'])));
+    for (let i = 0; i < 12; i++) world.add(someone);
+    const places = new Set<string>();
+    for (let i = 0; i < 6000; i++) {
+      sendToWork(world, i, 'cook', 'water', 'generate');
+      world.step();
+      for (const { state, activity, x, floor } of world.residents) {
+        if (state === 'doing') places.add(`${activity}: ${world.layout.roomAt(x, floor)?.activity}`);
+      }
+    }
+    expect([...places].sort()).toEqual([
+      'cook: cook', 'drink: water', 'eat: cook', 'generate: generate', 'idle: bedroom', 'idle: glass', 'idle: idle', 'toilet: water',
+      'water: water',
+    ]);
   });
 
   it.each([

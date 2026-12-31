@@ -1,10 +1,11 @@
 import { WATER_POSTS } from '../../sim/furniture/index.ts';
 import type { Resident } from '../../sim/types.ts';
+import { ROMANCE } from '../../sim/residents/romance.ts';
 import { toiletYaw } from '../mechanisms/toilets.ts';
 import { WORK_YAW } from './poses/index.ts';
 
 /**
- * Para onde se vira quem está em um lugar da sala de água, da cozinha ou da mesa, ou no banheiro: positivo = direita.
+ * Para onde se vira quem está em um lugar da sala de água, da cozinha, da mesa ou do quarto, ou no banheiro: positivo = direita.
  * null: em nenhum deles.
  */
 export function workYaw({
@@ -13,7 +14,8 @@ export function workYaw({
   stool,
   seated,
   elapsed,
-}: Pick<Resident, 'spot' | 'state' | 'stool' | 'seated' | 'elapsed'>): number | null {
+  romance,
+}: Pick<Resident, 'spot' | 'state' | 'stool' | 'seated' | 'elapsed' | 'romance'>): number | null {
   // Também ao se sentar e ao se levantar, quando `spot` já pode ser o próximo lugar
   if (stool && seated > 0) return stool === 'stoolBack' ? WORK_YAW.eat : WORK_YAW.eatAway;
   if (state !== 'doing') return null;
@@ -28,6 +30,14 @@ export function workYaw({
       return -WORK_YAW.fetch;
     case 'buffet':
       return WORK_YAW.serve;
+    // Do lado direito do buffet, virado para a esquerda
+    case 'buffetSide':
+      return -WORK_YAW.take;
+    // De frente para o par; e, para subir na cama, de costas para ela
+    case 'bedside': {
+      if (elapsed >= ROMANCE.kiss.to) return WORK_YAW.climb;
+      return -(romance?.side ?? 1) * (elapsed < ROMANCE.kiss.from ? WORK_YAW.chat : WORK_YAW.kiss);
+    }
     case 'fountain':
       return WORK_YAW.drink;
     case 'toilet':

@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { DOOR_HEIGHT, ROOM_INNER } from '../../game/scenery/rooms.ts';
 import { CM } from '../aquarium/map.ts';
 import {
-  AIR, AIR_OUTLET, BUNK, bunksOf, CLOSET, ladderSide, ledsOf, POWER, SPRINKLERS, WATER, WHEEL_AXLE, WHEEL_REACH,
+  AIR, AIR_OUTLET, BUNK, bunksOf, CLOSET, ledsOf, POWER, SPRINKLERS, WATER, WHEEL_AXLE, WHEEL_REACH,
 } from './index.ts';
-import { RED_WIDTH } from './testMeasures.ts';
+import { ladderSide, RED_WIDTH } from './testMeasures.ts';
 
 describe('Encanamento contra incêndio', () => {
   it('na sala menor, a LED fica no centro, com a saída de ar de um lado e o sprinkler do outro', () => {

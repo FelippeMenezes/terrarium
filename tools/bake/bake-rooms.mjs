@@ -1,7 +1,7 @@
 // Gera o cenário em public/rooms: a malha 3D e a textura de cada sala, uma foto de cada
 // sala para PCs sem placa de vídeo, e as peças avulsas (cano e cascalho, só para PCs sem placa de vídeo).
 // Uso: npm run bake:rooms           (tudo)
-//      npm run bake:rooms -- sleep    (só os nomes que começam assim: sleep-1, sleep-1-flat, sleep-2...)
+//      npm run bake:rooms -- bedroom  (só os nomes que começam assim: bedroom-1, bedroom-1-flat, bedroom-2...)
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/scenery/closetBrand.ts';
 import * as layout from '../../src/game/scenery/rooms.ts';
@@ -242,7 +242,7 @@ try {
     gl.uniform1f(at('uRungs'), l.bunk.rungs);
     gl.uniform2f(at('uMarks'), l.marks.y, l.marks.z);
     gl.uniform4f(at('uCloset'), l.closet.halfWidth, l.closet.height, l.closet.deep, l.closet.thick);
-    gl.uniform2f(at('uSleeper'), l.bunk.hip, l.bunk.ladder);
+    gl.uniform2f(at('uBunk'), l.bunk.pillow, l.bunk.ladder);
     gl.uniform1fv(at('uAir'), l.air);
     gl.uniform1fv(at('uPower'), l.power);
     gl.uniform1fv(at('uWater'), l.water);
@@ -490,7 +490,7 @@ function furnitureOf(activity, modules) {
   const list = (items, size) => Array.from({ length: size }, (_, i) => items[i] ?? AWAY);
   const places = () => {
     // Os beliches do quarto; nas outras, só os furos do canudo de ar, nos mesmos lugares. O resto fica em volta de cada LED.
-    if (['sleep', 'idle', 'generate', 'water', 'cook'].includes(activity)) return airHolesOf(modules);
+    if (['bedroom', 'idle', 'generate', 'water', 'cook'].includes(activity)) return airHolesOf(modules);
     // Só o vidro
     if (activity === 'glass') return [];
     throw new Error(`Faltam os móveis do ambiente ${activity}`);
@@ -609,7 +609,7 @@ async function buildMesh(page, scene) {
     ]),
   ];
 
-  if (scene.activity === 'sleep') shell.push(...boxMarks(scene.modules, edge, quad));
+  if (scene.activity === 'bedroom') shell.push(...boxMarks(scene.modules, edge, quad));
 
   const cell = 1.25;
   const origin = [-W - 5, -5, back - 5];
@@ -677,7 +677,7 @@ async function buildMesh(page, scene) {
     }
     // Os armários, com as roupas: as estampas são miúdas
     const closet = closetsOf(scene.modules).findIndex((at) => Math.abs(x - at) < CLOSET.halfWidth + 1);
-    if (scene.activity === 'sleep' && closet >= 0 && y < CLOSET.height + 1 && z < back + CLOSET.deep + 1) piece = `closet${closet}`;
+    if (scene.activity === 'bedroom' && closet >= 0 && y < CLOSET.height + 1 && z < back + CLOSET.deep + 1) piece = `closet${closet}`;
     if (!pieces.has(piece)) pieces.set(piece, []);
     pieces.get(piece).push(t);
   }

@@ -1,6 +1,6 @@
 // O tamanho e o lugar de cada móvel, em cada tamanho de sala: a fonte única das medidas do jogo.
 //
-// A simulação (camas, lugares de trabalho e obstáculos), a luz dos Reds e a ferramenta que gera a arte (tools/bake)
+// A simulação (lugares de trabalho, cadeiras e obstáculos), a luz dos Reds e a ferramenta que gera a arte (tools/bake)
 // leem estes mesmos números. Todo `x` é a partir do meio da sala, ou do módulo, quando o comentário diz; toda
 // profundidade (`depth`), a partir do vidro. Mudou algo? Rode "npm run bake:rooms".
 //

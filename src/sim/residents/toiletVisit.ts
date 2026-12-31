@@ -1,6 +1,6 @@
 import { TOILET } from '../furniture/index.ts';
 
-// A ida ao banheiro. Tem tempo fixo, como a troca de roupa: a porta, o caminho e a pose seguem este mesmo relógio
+// A ida ao banheiro. Tem tempo fixo: a porta, o caminho e a pose seguem este mesmo relógio
 // (toilets.ts, em src/game). Tudo em segundos, a partir da chegada diante da porta.
 export const VISIT = {
   /** Corre a porta, entra e a fecha atrás de si. */

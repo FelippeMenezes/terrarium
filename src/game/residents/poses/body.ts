@@ -1,5 +1,6 @@
 import type { Build, Gender } from '../../../sim/residents/wardrobe.ts';
-import type { HairStyle, Personality } from '../../../sim/types.ts';
+import type { Mood } from '../../../sim/residents/mood.ts';
+import type { HairStyle } from '../../../sim/types.ts';
 import type { Vec3 } from './vectors.ts';
 
 // As medidas do corpo e do rosto dos Reds, em unidades do Red (ver CHARACTER_SCALE, em characters.ts). Valem tanto na pose
@@ -9,12 +10,14 @@ import type { Vec3 } from './vectors.ts';
 export interface Figure {
   hipY: number; chest: number; waist: number; hip: number;
   belly: number; bust: number; arm: number; leg: number; neck: number;
+  /** Quanto o queixo e as bochechas são cheios. */
+  jaw: number;
   /** Quanto os músculos aparecem no relevo, de 0 a 1. */
   tone: number;
 }
-/** O que a personalidade muda no rosto. */
+/** O que o jeito (`Mood`) muda no rosto. */
 export interface Face {
-  jaw: number; browY: number; browTilt: number; smile: number; eye: number;
+  browY: number; browTilt: number; smile: number; eye: number;
 }
 
 /** Um dos 6 corpos, como "female-slim". */
@@ -37,6 +40,7 @@ export const FIGURES: Record<FigureId, Figure> = {
     arm: 1.85,
     leg: 2.65,
     neck: 2,
+    jaw: 0.3,
     tone: 1,
   },
   'male-slim': {
@@ -49,6 +53,7 @@ export const FIGURES: Record<FigureId, Figure> = {
     arm: 1.45,
     leg: 2.2,
     neck: 1.65,
+    jaw: -0.3,
     tone: 0.55,
   },
   'male-heavy': {
@@ -61,6 +66,7 @@ export const FIGURES: Record<FigureId, Figure> = {
     arm: 2.2,
     leg: 3.2,
     neck: 2.2,
+    jaw: 0.9,
     tone: 0.25,
   },
   'female-athletic': {
@@ -73,6 +79,7 @@ export const FIGURES: Record<FigureId, Figure> = {
     arm: 1.5,
     leg: 2.55,
     neck: 1.55,
+    jaw: 0.3,
     tone: 0.75,
   },
   'female-slim': {
@@ -85,6 +92,7 @@ export const FIGURES: Record<FigureId, Figure> = {
     arm: 1.25,
     leg: 2.1,
     neck: 1.45,
+    jaw: -0.3,
     tone: 0.4,
   },
   'female-heavy': {
@@ -97,18 +105,21 @@ export const FIGURES: Record<FigureId, Figure> = {
     arm: 2,
     leg: 3.2,
     neck: 1.9,
+    jaw: 0.9,
     tone: 0.2,
   },
 };
+/** É um dos corpos robustos? Eles somam um jeito próprio ao da energia: ver HEAVY, em walking.ts e running.ts. */
+export const isHeavy = ({ belly }: Pick<Figure, 'belly'>): boolean => belly > 0;
 /** Os nomes dos 6 corpos. */
 export const FIGURE_IDS = Object.keys(FIGURES) as FigureId[];
 
-/** O rosto e a postura dizem a personalidade; o corpo, não. */
-export const FACES: Record<Personality, Face> = {
-  glutton: { jaw: 0.9, browY: 4, browTilt: -0.25, smile: 1, eye: 1 },
-  lazy: { jaw: 0, browY: 3.6, browTilt: -0.8, smile: 0.25, eye: 0.6 },
-  social: { jaw: -0.3, browY: 4.2, browTilt: -0.15, smile: 1.2, eye: 1 },
-  grumpy: { jaw: 0.7, browY: 3.1, browTilt: 1, smile: -0.9, eye: 0.85 },
+/** O rosto de cada jeito. O formato da cabeça é do corpo, e não muda com o humor. */
+export const FACES: Record<Mood, Face> = {
+  healthy: { browY: 4.2, browTilt: -0.15, smile: 1.2, eye: 1 },
+  tired: { browY: 3.6, browTilt: -0.8, smile: 0.25, eye: 0.6 },
+  exhausted: { browY: 3.5, browTilt: -1.25, smile: -0.45, eye: 0.42 },
+  dissatisfied: { browY: 3.1, browTilt: 1, smile: -0.9, eye: 0.85 },
 };
 
 /** Número de cada corte de cabelo, para a ferramenta que os modela. */
@@ -120,11 +131,6 @@ export const NECK = 5.6;
 export const HEAD = 6.1;
 /** O rosto é modelado em uma régua própria, com uns 10 de raio. */
 export const HEAD_SCALE = 0.54;
-/**
- * Beirada da touca, na régua do rosto: um plano mais alto na testa que na nuca (altura no meio da
- * cabeça e inclinação). O modelo e o shader, que amassa o cabelo embaixo dela, leem o mesmo.
- */
-export const CAP_LINE = { height: 4.5, slope: 0.26 };
 /** Braço e antebraço têm este comprimento, cada um. */
 export const ARM = 8;
 /** Altura do tornozelo, com o pé no chão. */

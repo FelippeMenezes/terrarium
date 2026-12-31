@@ -1,39 +1,34 @@
 import type Phaser from 'phaser';
 import type { Elevator, Layout } from '../../sim/aquarium/layout.ts';
 import { TOILET } from '../../sim/furniture/index.ts';
-import { type Outfit, PAJAMAS } from '../../sim/residents/wardrobe.ts';
+import { dislikes, energyMood } from '../../sim/residents/mood.ts';
+import { pregnant } from '../../sim/residents/romance.ts';
 import type { Look, Resident } from '../../sim/types.ts';
 import type { Doors } from '../mechanisms/Doors.ts';
 import { hiddenStrip, isInToilet, type Toilet } from '../mechanisms/toilets.ts';
 import { CHARACTER_SCALE, CLIPS, FRAME_WIDTH, ORIGIN_Y } from '../residents/characters.ts';
 import type { Place, Project, ResidentMotion } from '../residents/ResidentMotion.ts';
-import { isAsleep } from '../residents/snore.ts';
 import type { Carry } from '../scene/Carry.ts';
 import { WALL_WIDTH } from '../scenery/rooms.ts';
 import { CarriedPhoto } from './CarriedPhoto.ts';
 import { cropToPipe, cropToPlace } from './crop.ts';
 import { FoodDrawings } from './FoodDrawings.ts';
 import { ImagePool } from './ImagePool.ts';
-import { affordable, loadResidentSheet, shadowKey } from './residentSheet.ts';
-import { ResidentSprite } from './ResidentSprite.ts';
+import { loadResidentSheet, shadowKey } from './residentSheet.ts';
+import { ResidentSprite, type Sheets } from './ResidentSprite.ts';
 import { SelectionOutline } from './SelectionOutline.ts';
-import { SnoreDrawings } from './SnoreDrawings.ts';
 import { TOILET_LAYER } from './ToiletDrawings.ts';
-
-/** O que alguém que vai trocar de roupa vestirá. */
-const nextOutfit = ({ changing, dayOutfit }: Resident): Outfit => (changing === 'nightwear' ? PAJAMAS : dayOutfit);
 
 /** Reds desenhados com imagens prontas, para PCs sem placa de vídeo. */
 export class ResidentSprites {
   /** null = a imagem do Red ainda está carregando. */
   private readonly sprites = new Map<number, ResidentSprite | null>();
-  /** O último visual da simulação que já foi pedido, e a última roupa do dia mostrada. */
-  private readonly asked = new Map<number, { look: Look; day: Outfit | null }>();
-  /** A roupa que cada um vai vestir no salto, já pedida. */
-  private readonly expected = new Map<number, Outfit>();
+  /** Reds que esperam a folha de um jeito novo. */
+  private readonly asking = new Set<number>();
+  /** De quem já se pediram as fotos de grávida: antes da hora (true) ou para valer (false). */
+  private readonly expecting = new Map<number, boolean>();
   private readonly outline: SelectionOutline;
   private readonly carried: CarriedPhoto;
-  private readonly snores: SnoreDrawings;
   private readonly foods: FoodDrawings;
   /** Sombras de quem está nos canos ou no banheiro. */
   private readonly shadows: ImagePool;
@@ -46,10 +41,9 @@ export class ResidentSprites {
   ) {
     this.outline = new SelectionOutline(scene, doors);
     this.carried = new CarriedPhoto(scene);
-    this.snores = new SnoreDrawings(scene);
     this.foods = new FoodDrawings(scene, layout, project);
     this.shadows = new ImagePool(scene);
-    this.pools = [this.shadows, this.snores.images, this.foods.images];
+    this.pools = [this.shadows, this.foods.images];
   }
 
   /** Desenha todos os que estão na tela. */
@@ -66,14 +60,14 @@ export class ResidentSprites {
     this.carried.draw(carry, (carry && this.sprites.get(carry.resident.id)) ?? null);
   }
 
-  /** Um Red, com a sombra, o contorno, a comida e o "z z z" que tiver. */
+  /** Um Red, com a sombra, o contorno, e a comida que tiver. */
   private drawOne(motion: ResidentMotion, selected: boolean): void {
     const { resident, clip } = motion;
     const sprite = this.sprites.get(resident.id);
     if (sprite === undefined) void this.create(motion);
-    else if (sprite && this.asked.get(resident.id)!.look !== resident.look) void this.change(resident, sprite);
-    if (resident.changing && this.expected.get(resident.id) !== nextOutfit(resident)) this.expect(resident);
     if (!sprite?.update(selected)) return;
+    this.keepLook(resident, sprite);
+    this.keepMood(resident, sprite);
 
     const { image } = sprite;
     const toilet = isInToilet(resident, motion.depth)
@@ -86,20 +80,19 @@ export class ResidentSprites {
     if (shaft) {
       // Quem só atravessa o cano usa a silhueta parada.
       const pose = clip === 'ride' ? image.frame.name : String(CLIPS.ride.start);
-      this.drawShadow(resident, sprite.look, pose, motion.screen, shaft);
+      this.drawShadow(sprite, pose, motion.screen, shaft);
     }
-    if (selected) this.outline.draw(resident, sprite, motion.screen, shaft);
+    if (selected) this.outline.draw(sprite, motion.screen, shaft);
     if (resident.meal) this.foods.drawMeal(resident.meal, motion, sprite);
-    if (isAsleep(clip)) this.snores.draw(motion, image.depth);
   }
 
   /**
    * Sombra na parte fechada do cano. Pelas portas abertas se vê o próprio Red,
    * então a sombra é recortada para não cair sobre elas.
    */
-  private drawShadow({ personality }: Resident, look: Look, frame: string, place: Place, shaft: Elevator): void {
+  private drawShadow({ look, sheets }: ResidentSprite, frame: string, place: Place, shaft: Elevator): void {
     // Na frente do cano (20) e atrás da moldura do aquário (30).
-    const shadow = this.takeShadow(shadowKey(look, personality), frame, place).setDepth(21).setAlpha(0.5).setFlipX(false);
+    const shadow = this.takeShadow(shadowKey(look, sheets.energy.mood), frame, place).setDepth(21).setAlpha(0.5).setFlipX(false);
     cropToPipe(shadow, shaft, this.doors);
   }
 
@@ -110,18 +103,21 @@ export class ResidentSprites {
   }
 
   /** Quem está no banheiro: a sombra, e o contorno vermelho sob ela, só onde a garrafa e a porta o escondem. */
-  private drawInToilet({ resident, screen }: ResidentMotion, sprite: ResidentSprite, toilet: Toilet, selected: boolean): void {
-    const { image, look } = sprite;
+  private drawInToilet({ screen }: ResidentMotion, sprite: ResidentSprite, toilet: Toilet, selected: boolean): void {
+    const { image, look, part, sheets } = sprite;
     const strip = hiddenStrip(toilet.open);
     const [from, to] = [strip.from, strip.to].map(
       (x) => this.project(toilet.x + x, toilet.floor, TOILET.depth, 0).x,
     ) as [number, number];
     if (selected) {
-      this.outline.draw(resident, sprite, { ...screen, from, to }, null)?.setDepth(TOILET_LAYER + 0.002).setAlpha(0.8);
+      this.outline.draw(sprite, { ...screen, from, to }, null)?.setDepth(TOILET_LAYER + 0.002).setAlpha(0.8);
     }
-    const key = shadowKey(look, resident.personality);
-    const frame = this.scene.textures.get(key).has(image.frame.name) ? image.frame.name : String(CLIPS.ride.start);
-    const shadow = this.takeShadow(key, frame, screen).setDepth(TOILET_LAYER + 0.003).setAlpha(0.68).setFlipX(image.flipX);
+    const { textures } = this.scene;
+    const own = shadowKey(look, part);
+    // Nem toda foto tem silhueta: nas outras, serve a de quem está parado
+    const shadow = (textures.exists(own) && textures.get(own).has(image.frame.name)
+      ? this.takeShadow(own, image.frame.name, screen)
+      : this.takeShadow(shadowKey(look, sheets.energy.mood), String(CLIPS.ride.start), screen)).setDepth(TOILET_LAYER + 0.003).setAlpha(0.68).setFlipX(image.flipX);
     cropToPlace(shadow, { ...screen, from, to }, null);
   }
 
@@ -130,42 +126,61 @@ export class ResidentSprites {
     const { resident } = motion;
     this.sprites.set(resident.id, null);
     try {
-      const look = this.ask(resident);
-      const sheet = await loadResidentSheet(this.scene, look, resident.personality);
-      this.sprites.set(resident.id, new ResidentSprite(this.scene, motion, look, sheet));
+      const { look } = resident;
+      const sheets = await this.loadSheets(resident, look);
+      this.sprites.set(resident.id, new ResidentSprite(this.scene, motion, look, sheets));
     } catch (error) {
       console.error(`Não foi possível carregar a imagem de ${resident.name}`, error);
     }
   }
 
-  /** Trocou de roupa. Até as fotos novas ficarem prontas, segue com as antigas. */
-  private async change(resident: Resident, sprite: ResidentSprite): Promise<void> {
-    const wanted = resident.look;
-    try {
-      const look = this.ask(resident);
-      const sheet = await loadResidentSheet(this.scene, look, resident.personality);
-      // Em um PC lento, ele pode já ter trocado outra vez.
-      if (this.asked.get(resident.id)!.look === wanted) sprite.wear(look, sheet);
-    } catch (error) {
-      console.error(`Não foi possível trocar a roupa de ${resident.name}`, error);
-    }
+  /** As folhas de que todo Red precisa: a comum e a do jeito dele. */
+  private async loadSheets(resident: Resident, look: Look): Promise<Sheets> {
+    const mood = energyMood(resident);
+    const [common, key] = await Promise.all([
+      loadResidentSheet(this.scene, look, 'common'), loadResidentSheet(this.scene, look, mood),
+    ]);
+    return { common, energy: { mood, key }, dissatisfied: null, romance: null };
   }
 
-  /** Fotografa a próxima roupa antes da troca, para ela aparecer no meio do salto, e não depois. */
-  private expect(resident: Resident): void {
-    const { id, look, personality } = resident;
-    const outfit = nextOutfit(resident);
-    this.expected.set(id, outfit);
-    const shown = affordable({ ...look, outfit }, personality, this.asked.get(id)?.day ?? null);
-    loadResidentSheet(this.scene, shown, personality)
-      .catch((error: unknown) => console.error(`Não foi possível preparar a roupa de ${resident.name}`, error));
+  /**
+   * A roupa não muda durante o jogo, mas a barriga, sim. As fotos com ela são pedidas assim que o casal se forma: quando a
+   * cortina se abrir, já estarão prontas.
+   */
+  private keepLook(resident: Resident, sprite: ResidentSprite): void {
+    const { look, romance } = resident;
+    const expecting = romance && look.gender === 'female' && !look.pregnant;
+    if (look === sprite.look && !expecting) return;
+    const wanted = expecting ? pregnant(look) : look;
+    if (this.expecting.get(resident.id) === !!expecting) return;
+    this.expecting.set(resident.id, !!expecting);
+    // A do casal também: ela desce da cama já com a barriga
+    const romantic = romance ? loadResidentSheet(this.scene, wanted, 'romance') : null;
+    Promise.all([this.loadSheets(resident, wanted), romantic]).then(([sheets, key]) => {
+      // As primeiras só ficam guardadas: quem as mostra é o pedido seguinte, já com o visual novo
+      if (expecting) return;
+      sprite.look = wanted;
+      sprite.sheets = { ...sheets, romance: key };
+    }).catch((error: unknown) => console.error(`Não foi possível mudar o visual de ${resident.name}`, error));
   }
 
-  /** Anota o visual pedido e devolve o que será mostrado: ver `affordable`. */
-  private ask({ id, look, personality }: Resident): Look {
-    const day = this.asked.get(id)?.day ?? null;
-    const shown = affordable(look, personality, day);
-    this.asked.set(id, { look, day: shown.outfit.cap ? day : shown.outfit });
-    return shown;
+  /**
+   * Pede a folha que falta quando a energia muda o jeito dele, ou quando ele vai a um trabalho de que não gosta ou forma um casal. Só para
+   * quem está na tela: fotografar custa caro. Até ela chegar, segue com as que tem.
+   */
+  private keepMood(resident: Resident, sprite: ResidentSprite): void {
+    const { sheets } = sprite;
+    const mood = energyMood(resident);
+    const willComplain = mood !== 'exhausted' && dislikes(resident);
+    const part = mood !== sheets.energy.mood ? mood : willComplain && !sheets.dissatisfied ? 'dissatisfied'
+      : resident.romance && !sheets.romance ? 'romance' : null;
+    if (!part || this.asking.has(resident.id)) return;
+    this.asking.add(resident.id);
+    loadResidentSheet(this.scene, resident.look, part).then((key) => {
+      this.asking.delete(resident.id);
+      if (part === 'dissatisfied' || part === 'romance') sprite.sheets = { ...sprite.sheets, [part]: key };
+      else sprite.sheets = { ...sprite.sheets, energy: { mood: part, key } };
+      // Se falhar, o número dele continua em `asking`, para não tentar de novo a cada quadro.
+    }).catch((error: unknown) => console.error(`Não foi possível mudar o jeito de ${resident.name}`, error));
   }
 }

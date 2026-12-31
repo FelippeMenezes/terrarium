@@ -3,17 +3,18 @@ import { Layout } from '../aquarium/layout.ts';
 import { readPlan } from '../aquarium/readPlan.ts';
 import { drinkSpotsOf, TOILET } from '../furniture/index.ts';
 import { VISIT } from '../residents/toiletVisit.ts';
-import { someone } from './testHelpers.ts';
+import { sendToWork, someone } from './testHelpers.ts';
 import { World } from './World.ts';
 
 describe('bebedouro e banheiro', () => {
   it('em cada bebedouro, bebe um Red por vez, e nunca quem acabou de tratar a água ou de beber', () => {
-    const world = new World(61, new Layout(readPlan(['iw|ww', 'i|i'])));
+    const world = new World(61, new Layout(readPlan(['iw|ww', 'ii|i'])));
     for (let i = 0; i < 25; i++) world.add(someone);
     const drinkers = new Set<number>();
     let [finished, workers] = [0, 0];
     for (let i = 0; i < 20000; i++) {
       const before = world.residents.map(({ activity, state }) => ({ activity, state }));
+      sendToWork(world, i, 'water');
       world.step();
       const here = world.residents.filter(({ activity }) => activity === 'drink');
       expect(new Set(here.map(({ targetX, targetFloor }) => `${targetFloor} ${targetX}`)).size).toBe(here.length);
@@ -60,7 +61,7 @@ describe('bebedouro e banheiro', () => {
     const used = new Set<number>();
     let [visits, seated, baths] = [0, 0, 0];
     for (let i = 0; i < 20000; i++) {
-      const before = world.residents.map(({ activity, depth }) => ({ activity, depth }));
+      const before = world.residents.map(({ activity, depth, state }) => ({ activity, depth, state }));
       world.step();
       const taken = world.residents.filter(({ spot }) => spot === 'toilet').map(({ targetX }) => targetX);
       expect(new Set(taken).size).toBe(taken.length);
@@ -76,8 +77,8 @@ describe('bebedouro e banheiro', () => {
         if (was.activity !== 'toilet') cameFrom.add(was.activity);
         if (state !== 'doing') return;
         expect(x).toBe(targetX);
-        // Ninguém é puxado: anda na velocidade de uma caminhada
-        expect(Math.abs(depth - was.depth)).toBeLessThan(6.1);
+        // Ninguém é puxado: lá dentro, anda na velocidade de uma caminhada. Até a porta, pode ter vindo correndo
+        if (was.state === 'doing') expect(Math.abs(depth - was.depth)).toBeLessThan(6.1);
         if (elapsed > VISIT.sit.to && elapsed < VISIT.rise.from) { seated++; expect(depth).toBe(TOILET.depth); }
         if (elapsed > VISIT.shower.from && elapsed < VISIT.shower.to) { baths++; expect(depth).toBe(TOILET.depth); }
       });

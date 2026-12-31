@@ -1,32 +1,26 @@
-import type { Activity, Resident } from '../types.ts';
+import type { Activity } from '../types.ts';
 
-/** O que se sabe na hora de decidir. */
-interface DecisionContext {
-  /** Quantos OUTROS Reds estão fazendo, ou indo fazer, cada atividade. */
-  crowd: Record<Activity, number>;
-  /** Sorteio de 0 a 1. Use este, e não Math.random(), para os testes serem repetíveis. */
-  random: () => number;
-}
+/** O que um Red faz por conta própria, quando ninguém o mandou trabalhar (regra do dono). */
+export const PASTIMES = ['toilet', 'drink', 'eat'] as const satisfies readonly Activity[];
+export type Pastime = (typeof PASTIMES)[number];
 
-const ACTIVITIES: Activity[] = ['eat', 'sleep', 'party'];
+/** O que ninguém faz logo depois de cada atividade (regras do dono): repetir a mesma, beber após a água, comer após cozinhar. */
+const NOT_AFTER: Partial<Record<Activity, Pastime>> = {
+  toilet: 'toilet',
+  drink: 'drink',
+  water: 'drink',
+  eat: 'eat',
+  cook: 'eat',
+};
 
 /**
- * TODO(Felippe): esta é a parte central do jogo, e é sua.
+ * O que o Red à toa faz agora: ir ao banheiro, beber ou comer, com a mesma chance. Trabalhar não entra no sorteio: isso
+ * quem decide é o jogador. Devolve null, e ele só fica parado, se não puder fazer nada disso.
  *
- * Decide o que o Red faz quando termina a atividade atual.
- * Hoje é só um sorteio, que ignora necessidades e personalidade.
- *
- * Você tem em mãos:
- *   resident.needs        food, energy e fun, de 0 (crítico) a 100 (ótimo)
- *   resident.personality  'glutton' | 'lazy' | 'social' | 'grumpy'
- *   context.crowd         quanta gente há em cada atividade
- *
- * Perguntas para decidir antes de codar:
- *   - Um preguiçoso morrendo de fome dorme ou come?
- *   - O ranzinza foge de multidão até quando?
- *   - O que acontece em caso de empate?
+ * `before`: o que acabou de fazer. `available`: o que tem lugar livre agora. `random`: sorteio de 0 a 1; use este, e não
+ * Math.random(), para os testes serem repetíveis.
  */
-export function chooseActivity(_resident: Resident, context: DecisionContext): Activity {
-  const index = Math.floor(context.random() * ACTIVITIES.length);
-  return ACTIVITIES[index] ?? 'party';
+export function chooseActivity(before: Activity, available: readonly Pastime[], random: () => number): Pastime | null {
+  const options = available.filter((pastime) => pastime !== NOT_AFTER[before]);
+  return options[Math.floor(random() * options.length)] ?? null;
 }

@@ -2,6 +2,7 @@ import type { Layout } from '../../sim/aquarium/layout.ts';
 import type { SpotKind } from '../../sim/furniture/index.ts';
 import type { Resident } from '../../sim/types.ts';
 import { FRIDGE_SECONDS } from '../../sim/world/settings.ts';
+import { type Curtain, curtainsOf, drawCurtains } from './curtains.ts';
 import { type Fountain, fountainsOf, runFountains } from './fountains.ts';
 import { type FridgeDoor, fridgesOf, swingFridges } from './fridgeDoor.ts';
 import { slideToilets, type Toilet, toiletsOf } from './toilets.ts';
@@ -9,15 +10,15 @@ import { turnValves, type Valve, valvesOf } from './valves.ts';
 import { spinWheels, type Wheel, wheelsIn } from './wheels.ts';
 
 /** O que estas máquinas precisam saber de cada Red. */
-export type Operator = Pick<Resident, 'id' | 'spot' | 'state' | 'targetX' | 'targetFloor' | 'remaining' | 'elapsed'>;
+export type Operator = Pick<Resident, 'id' | 'spot' | 'state' | 'targetX' | 'targetFloor' | 'remaining' | 'elapsed' | 'energy' | 'romance' | 'look'>;
 
 /** Lugares em que há uma peça que se mexe. */
-const MOVED_BY: ReadonlySet<SpotKind> = new Set<SpotKind>(['wheel', 'valve', 'fridge', 'fountain', 'toilet']);
+const MOVED_BY: ReadonlySet<SpotKind> = new Set<SpotKind>(['wheel', 'valve', 'fridge', 'fountain', 'toilet', 'bedside']);
 /** Depois de uma travada longa, em milissegundos, não tenta recuperar tudo. */
 const LONGEST_FRAME = 250;
 
 /**
- * Tudo o que se mexe nas salas de trabalho: rodas, volantes, geladeiras, bebedouros e banheiros. É só visual, como as
+ * Tudo o que se mexe nas salas de trabalho: rodas, volantes, geladeiras, bebedouros e banheiros, e as cortinas do quarto. É só visual, como as
  * portas: a simulação decide quem usa o quê, e aqui se calcula o que o jogador vê. Os dois modos de desenho leem daqui.
  */
 export class Machinery {
@@ -26,6 +27,7 @@ export class Machinery {
   readonly fridges: FridgeDoor[];
   readonly fountains: Fountain[];
   readonly toilets: Toilet[];
+  readonly curtains: Curtain[];
   /** Algo se mexeu neste quadro. Se nada se mexe em lugar nenhum, o desenho nem é refeito. */
   moving = false;
   /** Quem está usando alguma máquina agora. A lista é reaproveitada, para não criar outra a cada quadro. */
@@ -37,6 +39,7 @@ export class Machinery {
     this.fridges = fridgesOf(layout);
     this.fountains = fountainsOf(layout);
     this.toilets = toiletsOf(layout);
+    this.curtains = curtainsOf(layout);
   }
 
   /** `delta`: milissegundos desde o quadro anterior. `now`: relógio do jogo, também em milissegundos. */
@@ -55,6 +58,7 @@ export class Machinery {
       swingFridges(this.fridges, operators, time, FRIDGE_SECONDS),
       runFountains(this.fountains, operators),
       slideToilets(this.toilets, operators, time),
+      drawCurtains(this.curtains, operators, time),
     ];
     this.moving = changes.includes(true);
   }

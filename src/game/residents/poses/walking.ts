@@ -1,20 +1,33 @@
 import { lerp, smooth } from '../../../sim/math.ts';
-import type { Personality } from '../../../sim/types.ts';
+import type { Mood } from '../../../sim/residents/mood.ts';
 import { STANCE, STEP_REACH } from '../characters.ts';
-import { ANKLE, legOf, thighOf } from './body.ts';
+import { ANKLE, isHeavy, legOf, thighOf } from './body.ts';
 import { curve, loop, TAU } from './curves.ts';
-import { type Act, type Arm, type Foot, roomy } from './pose.ts';
+import { type Act, type Arm, type Body, type Foot, roomy } from './pose.ts';
 
 // A caminhada: o pé toca com o calcanhar, assenta e sai pela ponta. No chão, ele recua na velocidade do corpo, e por isso
 // não patina (há um teste).
 
 /** O jeito de cada um: braços, cadência do tronco, postura e queixo. */
-const GAIT: Record<Personality, { arms: number; sway: number; stoop: number; chin: number; lift: number }> = {
-  social: { arms: 1.15, sway: 1.1, stoop: 0, chin: -0.05, lift: 1.1 },
-  glutton: { arms: 0.8, sway: 1.35, stoop: -0.05, chin: 0, lift: 0.9 },
-  lazy: { arms: 0.55, sway: 0.9, stoop: 0.16, chin: 0.14, lift: 0.65 },
-  grumpy: { arms: 0.9, sway: 0.7, stoop: 0.09, chin: 0.1, lift: 1 },
+const GAIT: Record<Mood, { arms: number; sway: number; stoop: number; chin: number; lift: number }> = {
+  healthy: { arms: 1.15, sway: 1.1, stoop: 0, chin: -0.05, lift: 1.1 },
+  tired: { arms: 0.55, sway: 0.9, stoop: 0.16, chin: 0.14, lift: 0.65 },
+  exhausted: { arms: 0.35, sway: 1.75, stoop: 0.34, chin: 0.3, lift: 0.4 },
+  dissatisfied: { arms: 0.9, sway: 0.7, stoop: 0.09, chin: 0.1, lift: 1 },
 };
+/**
+ * O que o corpo robusto muda em qualquer jeito: balança mais, joga o tronco para trás, para equilibrar a barriga, e ergue
+ * menos os pés. `arms`, `sway` e `lift` multiplicam; os outros somam.
+ */
+const HEAVY = { arms: 0.7, sway: 1.23, stoop: -0.05, chin: 0.05, lift: 0.82 };
+/** O jeito de andar, já com o do corpo. */
+function gaitOf(name: Mood, b: Body) {
+  const { arms, sway, stoop, chin, lift } = GAIT[name];
+  if (!isHeavy(b)) return GAIT[name];
+  return {
+    arms: arms * HEAVY.arms, sway: sway * HEAVY.sway, stoop: stoop + HEAVY.stoop, chin: chin + HEAVY.chin, lift: lift * HEAVY.lift,
+  };
+}
 /** Do tornozelo ao calcanhar e à bola do pé: é sobre eles que a sola rola. */
 const HEEL = -2.6;
 const BALL = 3.8;
@@ -63,7 +76,7 @@ export function step(phase: number, lift: number): Tread {
 
 /** Andar. */
 export const walk: Act = (t, b, name) => {
-  const gait = GAIT[name];
+  const gait = gaitOf(name, b);
   const feet = [step(t, gait.lift), step(t + 0.5, gait.lift)] as const;
   const [thighX] = thighOf(b);
   // Os pés pisam quase em linha, mais perto do que a largura da bacia.
@@ -103,5 +116,7 @@ export const walk: Act = (t, b, name) => {
     head: [gait.chin + 0.02 - settle * 0.02, ahead * 0.02, -list * 0.2],
     feet: feet.map(({ z, y, pitch, toes }, i) => ({ at: [(i ? -1 : 1) * line, y, z], pitch, toes, out: 0.1 })) as [Foot, Foot],
     arms: [arm(1), arm(-1)],
+    // Exausto, anda de boca aberta, ofegante
+    ...(name === 'exhausted' ? { mouthOpen: 0.25 + 0.15 * settle, breath: settle * 0.7 } : {}),
   };
 };

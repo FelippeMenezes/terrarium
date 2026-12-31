@@ -1,29 +1,23 @@
 import type Phaser from 'phaser';
 import type { Layout } from '../../sim/aquarium/layout.ts';
-import { BUNK, TOILET } from '../../sim/furniture/index.ts';
+import { TOILET } from '../../sim/furniture/index.ts';
 import { lerp } from '../../sim/math.ts';
-import { CHANGE } from '../../sim/residents/changing.ts';
+import { type Mood, moodOf } from '../../sim/residents/mood.ts';
+import { bunkHeight, climbed, ROMANCE } from '../../sim/residents/romance.ts';
 import { VISIT } from '../../sim/residents/toiletVisit.ts';
 import type { Resident } from '../../sim/types.ts';
-import { DRINK_SECONDS, FRIDGE_SECONDS, SERVE_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
-import { jumpHeight } from '../mechanisms/closetVisit.ts';
-import { PAN_SECONDS } from '../mechanisms/cooking.ts';
+import { isRunning } from '../../sim/world/pace.ts';
+import { DRINK_SECONDS, FRIDGE_SECONDS, PAN_SECONDS, SERVE_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
 import { isDrinking } from '../mechanisms/fountains.ts';
 import { fridgeVisit } from '../mechanisms/fridgeDoor.ts';
 import { isInToilet, isVisiting } from '../mechanisms/toilets.ts';
 import { isTreatingWater, valveTurn } from '../mechanisms/valves.ts';
 import { isRunningInWheel, wheelStep } from '../mechanisms/wheels.ts';
-import { IDLE_SECONDS, isLying, lieSeat, lieSwing, RUN_CYCLE, RUNG, WALK_CYCLE, type Clip } from './characters.ts';
-import { isAsleep } from './snore.ts';
+import { IDLE_SECONDS, moodShown, RUN_CYCLE, WALK_CYCLE, type Clip } from './characters.ts';
 
 /** Arredonda as curvas do caminho. Quanto maior, mais macio e mais atrasado. */
 const SMOOTHING = 70;
 
-/** Ponto da animação `serve` em que a comida já ficou na travessa e as mãos voltaram, vazias. */
-const SERVED = 0.7;
-
-/** Onde senta: um pouco para dentro da ponta do colchão. */
-const SEAT_DEPTH = BUNK.front + 7;
 
 /**
  * Lugar e tamanho na tela. `from` e `to`: trecho em que aparece, quando uma parede esconde
@@ -41,7 +35,7 @@ export class ResidentMotion {
   x = 0;
   floor = 0;
   depth = 0;
-  /** Altura acima do piso: a da cama, para quem está nela. */
+  /** Altura acima do piso: a do degrau das rodas de hamster ou a do colchão. */
   height = 0;
   clip: Clip = 'walk';
   /** Ponto da animação: 1 = um ciclo completo. */
@@ -49,10 +43,8 @@ export class ResidentMotion {
   /** Lugar e tamanho na tela, já com a perspectiva. */
   screen: Place = { x: 0, y: 0, scale: 1 };
   visible = false;
-  /** Ponto do relógio do sono (`cycle`) em que adormeceu. -Infinity: já dormia ao aparecer na tela. */
-  asleepSince = -Infinity;
-  /** Está sobre o arame de uma roda de hamster, e não no piso. */
-  inWheel = false;
+  /** O jeito dele agora: muda a animação e o rosto. */
+  mood: Mood = 'healthy';
   /** Lugar suavizado, que segue o da simulação com um leve atraso. null: fora da tela. */
   private smooth: { x: number; depth: number } | null = null;
 
@@ -60,23 +52,14 @@ export class ResidentMotion {
 
   update(progress: number, delta: number, now: number, area: Phaser.Geom.Rectangle, project: Project): void {
     const { resident } = this;
-    const inBed = lerp(resident.previousInBed, resident.inBed, progress);
     this.floor = lerp(resident.previousFloor, resident.floor, progress);
     this.follow(
       lerp(resident.previousX, resident.x, progress),
       lerp(resident.previousDepth, resident.depth, progress), delta,
     );
-    const seat = lieSeat(inBed);
-    const climbed = lerp(resident.previousClimbed, resident.climbed, progress);
-    this.depth = lerp(lerp(this.depth, SEAT_DEPTH, seat), BUNK.hip, lieSwing(inBed));
-    // Em cima, sai da frente da escada e vai para o meio da cama.
-    if (climbed > 0) this.x += -resident.bedSide * BUNK.ladder * lieSwing(inBed);
-    this.height = BUNK.rise * climbed + BUNK.height * seat;
     // Na sala das rodas, só se passa da frente delas entrando em uma.
-    const step = this.layout.roomAt(this.x, Math.round(this.floor))?.activity === 'generate' ? wheelStep(this.depth) : 0;
-    this.inWheel = step > 0;
-    this.height += step;
-    if (resident.changing && resident.state === 'doing') this.height += jumpHeight(this.elapsed(progress));
+    this.height = this.layout.roomAt(this.x, Math.round(this.floor))?.activity === 'generate' ? wheelStep(this.depth) : 0;
+    if (resident.romance && resident.state === 'doing') this.height = bunkHeight(climbed(this.elapsed(progress)));
     this.screen = project(this.x, this.floor, this.depth, this.height);
     if (isInToilet(resident, this.depth)) {
       // Os braços abertos não atravessam a garrafa
@@ -85,9 +68,13 @@ export class ResidentMotion {
     }
     const { x, y } = this.screen;
     this.visible = x > area.left - 60 && x < area.right + 60 && y > area.top && y < area.bottom + 120;
-    if (this.visible) this.pose(progress, inBed, climbed, now);
-    // Quando voltar à tela, já aparece no lugar certo.
-    else this.smooth = null;
+    if (this.visible) {
+      this.pose(progress, now);
+      this.mood = moodShown(resident.look, this.clip, moodOf(resident));
+    } else {
+      // Quando voltar à tela, já aparece no lugar certo.
+      this.smooth = null;
+    }
   }
 
   /** Há quantos segundos faz o que faz, sem os degraus de 0,1 s da simulação. */
@@ -122,25 +109,19 @@ export class ResidentMotion {
     this.depth = smooth.depth;
   }
 
-  /** Escolhe a animação e o ponto dela. `inBed` e `climbed`: já suavizados. */
-  private pose(progress: number, inBed: number, climbed: number, now: number): void {
+  /** Escolhe a animação e o ponto dela. */
+  private pose(progress: number, now: number): void {
     const { resident } = this;
-    // Na fila do armário: a mesma pose de quem espera no elevador.
-    if (resident.state === 'waiting') return this.stand(now);
     if (resident.state === 'doing') return this.act(progress, now);
 
-    if (inBed > 0) return this.play(resident.onSide ? 'lieSide' : 'lie', inBed);
     const seated = lerp(resident.previousSeated, resident.seated, progress);
     if (seated > 0) return this.play(resident.stool === 'stoolBack' ? 'sit' : 'sitAway', seated);
-    if (climbed > 0) return this.play('climb', (climbed * BUNK.rise) / (RUNG * 2));
     if (resident.floor !== resident.previousFloor) return this.stand(now);
     this.travel(progress);
   }
 
-  /** Troca a animação, e anota quando ele adormece. */
+  /** Troca a animação e o ponto dela. */
   private play(clip: Clip, cycle: number): void {
-    if (!isAsleep(clip)) this.asleepSince = -Infinity;
-    else if (isLying(this.clip)) this.asleepSince = cycle;
     this.clip = clip;
     this.cycle = cycle;
   }
@@ -154,9 +135,11 @@ export class ResidentMotion {
   private act(progress: number, now: number): void {
     const { resident } = this;
     const { spot, activity } = resident;
-    if (resident.changing) return this.play('change', this.elapsed(progress) / CHANGE.seconds);
     if (activity === 'idle') return this.stand(now);
-    if (isRunningInWheel(resident)) return this.play('run', this.offset + this.walked(progress) / RUN_CYCLE);
+    if (isRunningInWheel(resident)) {
+      const [clip, length] = resident.look.pregnant ? ['walk', WALK_CYCLE] as const : ['run', RUN_CYCLE] as const;
+      return this.play(clip, this.offset + this.walked(progress) / length);
+    }
     /** Para o que se repete sem começo nem fim marcados. */
     const seconds = now / 1000 + this.offset;
     if (isTreatingWater(resident)) {
@@ -164,22 +147,19 @@ export class ResidentMotion {
     }
     if (isDrinking(resident)) return this.play('drink', this.elapsed(progress) / DRINK_SECONDS);
     if (isVisiting(resident)) return this.visitToilet(progress, now);
+    if (spot === 'bedside') return this.date(progress, now);
     if (spot === 'fridge') return this.play('fetch', fridgeVisit({ remaining: this.remaining(progress) }, FRIDGE_SECONDS));
     if (spot === 'stove') {
       // Ao chegar, segura o cabo e põe a comida; no fim, tira e solta: o mesmo movimento, de trás para a frente
       const place = Math.min(this.elapsed(progress), this.remaining(progress)) / PAN_SECONDS;
       return place < 1 ? this.play('pan', Math.max(0, place)) : this.play('cook', seconds / 3.4);
     }
-    if (spot === 'buffet') {
-      const done = this.elapsed(progress) / SERVE_SECONDS;
-      // Quem veio comer faz o contrário, a partir do ponto em que as mãos ainda estão vazias: debruça, pega e se endireita
-      return this.play('serve', activity === 'eat' ? Math.max(0, SERVED * (1 - done)) : done);
-    }
+    if (spot === 'buffet') return this.play('serve', this.elapsed(progress) / SERVE_SECONDS);
+    if (spot === 'buffetSide') return this.play('take', this.elapsed(progress) / SERVE_SECONDS);
     if (resident.stool) return this.play(resident.stool === 'stoolBack' ? 'eat' : 'eatAway', this.elapsed(progress) / 2.6);
     // Na cozinha, à espera da geladeira ou do buffet
     if (activity === 'cook' || activity === 'eat') return this.stand(now);
-    if (activity === 'sleep') return this.play(resident.onSide ? 'sleepSide' : 'sleep', seconds / 2.8);
-    this.play('dance', seconds / 0.9);
+    this.stand(now);
   }
 
   /** Corre a porta, entra, senta-se, toma banho e sai, no relógio da simulação (VISIT). */
@@ -197,11 +177,24 @@ export class ResidentMotion {
     this.play('seated', (seconds - VISIT.sit.to) / 2.8);
   }
 
+  /** Conversa, beija, sobe na cama e desce, no relógio do casal (ROMANCE). */
+  private date(progress: number, now: number): void {
+    const { side = 1 } = this.resident.romance ?? {};
+    const seconds = this.elapsed(progress);
+    const { chat, kiss } = ROMANCE;
+    // Ainda espera o outro chegar
+    if (seconds === 0) return this.stand(now);
+    // Enquanto um fala, o outro escuta
+    if (seconds < chat.to) return this.play('chat', (seconds * 2) / chat.to + (side < 0 ? 0 : 0.5));
+    if (seconds < kiss.to) return this.play('kiss', (seconds - kiss.from) / (kiss.to - kiss.from));
+    this.play('climb', climbed(seconds));
+  }
+
   /** Andar e correr seguem a DISTÂNCIA, e não o relógio: assim o pé não patina. */
   private travel(progress: number): void {
     const { resident } = this;
     const { meal } = resident;
-    const running = resident.running && !meal;
+    const running = isRunning(resident);
     const cycle = this.offset + this.walked(progress) / (running ? RUN_CYCLE : WALK_CYCLE);
     const inward = resident.depth - resident.previousDepth;
     // De costas ou de frente quando anda mais em profundidade do que de lado.

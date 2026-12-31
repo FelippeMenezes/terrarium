@@ -14,7 +14,7 @@ describe('emendas do vidro', () => {
   });
 
   it('fica na parede entre duas salas, uma vez só', () => {
-    expect(cells('sp')).toEqual([3]);
+    expect(cells('si')).toEqual([3]);
     // O quarto módulo igual já é outra sala.
     expect(cells('ssss')).toEqual([9]);
   });
@@ -27,14 +27,14 @@ describe('emendas do vidro', () => {
 
 describe('vidro em cima do aquário', () => {
   it('repete as emendas do primeiro andar, e só dele', () => {
-    const joints = glassJoints(new Layout(readPlan(['s|sp', 'sp|s'])));
+    const joints = glassJoints(new Layout(readPlan(['s|si', 'si|s'])));
     expect(onRoof(joints).map(({ x, floor }) => [x / CELL_WIDTH, floor])).toEqual([[3.5, -1], [7, -1]]);
   });
 });
 
 describe('vidro das paredes', () => {
   it('há um em cada parede, e um só entre duas salas', () => {
-    const walls = glassWalls(new Layout(readPlan(['sp|s'])));
+    const walls = glassWalls(new Layout(readPlan(['si|s'])));
     expect(walls.map(({ x }) => x / CELL_WIDTH)).toEqual([0, 3, 6, 7, 10]);
   });
 

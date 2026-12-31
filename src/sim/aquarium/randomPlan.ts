@@ -120,7 +120,7 @@ function furnish(plan: Placement[]): Placement[] {
   };
   distribute([], CORNERS);
   const taken = new Set(best.flatMap(({ pieces }) => pieces));
-  return plan.map((piece) => (taken.has(piece) ? { ...piece, kind: 'sleep' } : piece));
+  return plan.map((piece) => (taken.has(piece) ? { ...piece, kind: 'bedroom' } : piece));
 }
 
 /**

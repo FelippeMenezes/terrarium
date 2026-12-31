@@ -3,7 +3,7 @@ import type { Layout } from '../../sim/aquarium/layout.ts';
 import { KITCHEN, KITCHEN_POSTS } from '../../sim/furniture/index.ts';
 import type { Food } from '../../sim/residents/food.ts';
 import { type Stove, stovesOf } from '../mechanisms/cooking.ts';
-import { CHARACTER_SCALE, frameAt, frameTime, FRAME_WIDTH, ORIGIN_Y } from '../residents/characters.ts';
+import { CHARACTER_SCALE, FRAME_WIDTH, frameAt, frameTime, moodIn, moodShown, ORIGIN_Y } from '../residents/characters.ts';
 import { figureOf } from '../residents/poses/index.ts';
 import type { Project, ResidentMotion } from '../residents/ResidentMotion.ts';
 import { handsAt } from './hands.ts';
@@ -42,11 +42,11 @@ export class FoodDrawings {
   drawMeal(
     meal: Food,
     { resident, cycle, screen: { x, y, scale } }: ResidentMotion,
-    { clip, image, look }: ResidentSprite,
+    { clip, image, look, part }: ResidentSprite,
   ): void {
     const key = foodKey(meal, resident.cooked);
     if (!clip || !this.scene.textures.exists(key)) return;
-    const held = handsAt(clip, frameTime(clip, frameAt(clip, cycle)), resident.personality, figureOf(look));
+    const held = handsAt(clip, frameTime(clip, frameAt(clip, cycle)), moodShown(look, clip, moodIn(part)), figureOf(look), look.pregnant);
     if (!held) return;
     const food = this.images.take(key);
     const size = CHARACTER_SCALE * scale;

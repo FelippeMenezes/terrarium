@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { DOOR_HALF, DOOR_HEIGHT, ROOM_INNER } from '../../game/scenery/rooms.ts';
 import { BACK_WALL, CM, DOOR_DEPTH, MODULE_WIDTH, RED_HEIGHT_CM, WALL_WIDTH } from '../aquarium/map.ts';
 import {
-  AIR, BUNK, bunksOf, CLOSET, closetsOf, ladderSide, ledsOf, type Modules, PHONE_BOX, POWER, spotsOf,
+  AIR, BUNK, bunksOf, CLOSET, closetsOf, ledsOf, type Modules, PHONE_BOX, POWER,
 } from './index.ts';
-import { RED_WIDTH } from './testMeasures.ts';
+import { ladderSide, RED_WIDTH } from './testMeasures.ts';
 
 describe('Quarto', () => {
-  it('o Red cabe deitado na caixa de smartphone', () => {
+  it('o Red cabe na caixa de smartphone', () => {
     expect(PHONE_BOX.length).toBeGreaterThan(RED_HEIGHT_CM * CM);
   });
 
@@ -32,18 +32,11 @@ describe('Quarto', () => {
     },
   );
 
-  it('os quartos maiores são o pequeno repetido, móvel por móvel', () => {
-    const small = spotsOf(1);
-    for (const modules of [2, 3] as const) {
-      const copies = ledsOf(modules).flatMap((middle) => small.map(({ kind, x }) => `${kind} ${middle + x}`));
-      expect(spotsOf(modules).map(({ kind, x }) => `${kind} ${x}`).sort()).toEqual(copies.sort());
-    }
-  });
-
-  it('cada módulo tem 4 camas, metade delas em cima, e um armário', () => {
+  it('os quartos maiores são o pequeno repetido: dois beliches e um armário por módulo', () => {
     for (const modules of [1, 2, 3] as const) {
-      const count = (kind: string) => spotsOf(modules).filter((spot) => spot.kind === kind).length;
-      expect([count('lower'), count('upper'), count('closet')]).toEqual([modules * 2, modules * 2, modules]);
+      const copies = ledsOf(modules).flatMap((middle) => bunksOf(1).map((x) => middle + x));
+      expect(bunksOf(modules)).toEqual(copies);
+      expect(closetsOf(modules)).toEqual(ledsOf(modules));
     }
   });
 
@@ -93,12 +86,5 @@ describe('Quarto', () => {
   it('as portas do armário têm a grossura de uma caixa de creme dental achatada: 3 mm', () => {
     expect((CLOSET.thick / CM) * 10).toBeGreaterThan(2.9);
     expect((CLOSET.thick / CM) * 10).toBeLessThan(3.5);
-  });
-
-  it('o Red cabe entre o armário e os beliches, na frente das portas', () => {
-    const front = BACK_WALL - CLOSET.deep - CLOSET.thick;
-    expect(CLOSET.reach).toBeLessThan(front);
-    expect(CLOSET.clear).toBeLessThan(front - CLOSET.halfWidth);
-    expect(CLOSET.clear).toBeGreaterThan(BUNK.standing);
   });
 });

@@ -1,3 +1,4 @@
+import { someone } from '../../sim/world/testHelpers.ts';
 import { describe, expect, it } from 'vitest';
 import { Layout } from '../../sim/aquarium/layout.ts';
 import { readPlan } from '../../sim/aquarium/readPlan.ts';
@@ -8,7 +9,7 @@ import { gearOutline, pinionAngle, type Wheel, wheelSide, wheelStep } from './wh
 
 const machinery = () => new Machinery(new Layout(readPlan(['i|g'])));
 const runnerIn = ({ x, floor }: Wheel, id: number): Operator =>
-  ({ id, spot: 'wheel', state: 'doing', targetX: x, targetFloor: floor, remaining: 30, elapsed: 0 });
+  ({ id, spot: 'wheel', romance: null, look: someone.look, state: 'doing', targetX: x, targetFloor: floor, remaining: 30, elapsed: 0, energy: 100 });
 const spin = (machines: Machinery, seconds: number, runners: Operator[]) => {
   for (let i = 0; i < seconds * 60; i++) machines.update(1000 / 60, runners, (i * 1000) / 60);
 };
@@ -23,6 +24,13 @@ describe('rodas de hamster', () => {
       expect(used!.speed * WHEEL.radius).toBeCloseTo(-wheelSide({ id }) * RUN_SPEED, 0);
       expect(empty!.angle).toBe(0);
     }
+  });
+
+  it('com um exausto, gira 20% mais devagar', () => {
+    const machines = machinery();
+    const [used] = machines.wheels;
+    spin(machines, 3, [{ ...runnerIn(used!, 1), energy: 10 }]);
+    expect(Math.abs(used!.speed) * WHEEL.radius).toBeCloseTo(RUN_SPEED * 0.8, 0);
   });
 
   it('quem ainda está a caminho não a faz girar', () => {

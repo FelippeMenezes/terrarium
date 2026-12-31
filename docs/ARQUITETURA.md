@@ -6,7 +6,7 @@ Este guia explica como o Terrarium funciona por dentro. Não é preciso saber pr
 
 O jogo é dividido em três partes que quase não se conhecem:
 
-- **Simulação (`src/sim`):** as regras. Decide quem dorme, quem cozinha e por onde cada Red anda. Não sabe que existe uma tela.
+- **Simulação (`src/sim`):** as regras. Decide quem come, quem cozinha e por onde cada Red anda. Não sabe que existe uma tela.
 - **Desenho (`src/game`):** olha para a simulação e mostra o que está acontecendo. Não decide nada.
 - **Painel (`src/ui`):** os botões e o formulário ao lado do jogo.
 
@@ -37,8 +37,8 @@ Os dois mostram a mesma coisa, porque o que decide movimento e pose fica fora de
 
 - `aquarium/`: o prédio. `map.ts` tem as medidas; `layout.ts` lê a planta e calcula salas, portas e caminhos; `randomPlan.ts` sorteia uma planta; `glassFloor.ts` faz o andar de vidro; `readPlan.ts` lê plantas escritas como texto, para os testes
 - `furniture/`: o tamanho e o lugar de cada móvel, um arquivo por ambiente, em centímetros de verdade
-- `residents/`: o que um Red pode ser, vestir e comer, as habilidades dele (`attributes.ts`) e os relógios da troca de roupa e do banheiro
-- `world/`: a vida deles. `World.ts` é a porta de entrada; `settings.ts` tem os números que ditam o ritmo; os outros arquivos cuidam de um assunto cada (caminhada, quarto, cozinha, paradas rápidas...)
+- `residents/`: o que um Red pode ser, vestir e comer, as habilidades dele (`attributes.ts`), o jeito dele (`mood.ts`) e os relógios do banheiro e do casal no quarto (`romance.ts`)
+- `world/`: a vida deles. `World.ts` é a porta de entrada; `settings.ts` tem os números que ditam o ritmo; os outros arquivos cuidam de um assunto cada (caminhada, passatempos de quem está à toa, cozinha, postos de trabalho, casal no quarto...)
 - `random.ts`: o sorteio com semente
 
 ### `src/game`: o desenho
@@ -62,8 +62,10 @@ Os dois mostram a mesma coisa, porque o que decide movimento e pose fica fora de
 ## Onde mexer para...
 
 - **mudar o ritmo do jogo:** `src/sim/world/settings.ts`
-- **mudar a decisão do que cada Red faz:** `src/sim/world/chooseActivity.ts`
+- **mudar o que um Red à toa faz:** `src/sim/world/chooseActivity.ts`
+- **mudar quem sai de uma sala de trabalho cheia:** `whoLeaves`, em `src/sim/world/workPosts.ts`
 - **criar uma roupa:** veja o README
+- **mudar que habilidade combina com que trabalho, e decide quem sai:** `WORK_ATTRIBUTE`, em `src/sim/residents/mood.ts`
 - **mudar um texto do painel:** `src/labels.ts` ou `src/ui/`
 - **mudar o tamanho de um móvel:** `src/sim/furniture/`, e depois `npm run bake:rooms`
 
@@ -82,10 +84,11 @@ O jogo é pensado para computadores antigos. Estas são as regras que o mantêm 
 
 - **Red (`Resident`):** uma das pessoas encolhidas. No código o nome é `Resident`, porque `Red` se confundiria com a cor.
 - **VALORES (`Attributes`):** as sete habilidades de um Red: Vigor, Agilidade, Lábia, Observação, Raciocínio, Estamina e Sorte.
+- **Jeito (`Mood`):** saudável, cansado, exausto ou insatisfeito. Sai da energia e do trabalho, e muda a animação e o rosto.
 - **Quadro (*frame*):** uma imagem da tela. **FPS** é quantas aparecem por segundo.
 - **Módulo:** o tamanho da menor sala. As salas têm 1, 2 ou 3.
 - **Casa (*cell*):** a menor divisão de um andar. Um elevador ocupa 1, e um módulo, 3.
-- **Lugar (*spot*):** o que só um Red usa por vez, como uma cama ou uma roda.
+- **Lugar (*spot*):** o que só um Red usa por vez, como uma cadeira ou uma roda.
 - **Planta (*plan*):** a lista de peças do aquário. O **`Layout`** é a planta já entendida, com portas e caminhos.
 - **Semente (*seed*):** o número de que todo sorteio sai. A mesma semente dá sempre a mesma história.
 - **Malha (*mesh*):** uma forma 3D feita de triângulos. **Vértice** é cada canto deles.

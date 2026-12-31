@@ -45,7 +45,7 @@ try {
     };
     const base64 = await page.evaluate(async (red) => {
       window.studio ??= window.Studio.PhotoStudio.open();
-      const sheet = await window.studio.photograph(red, 'social', 'full');
+      const sheet = await window.studio.photograph(red, 'healthy', 'full');
       const blob = await new Promise((done) => { sheet.toBlob(done, 'image/webp', 0.9); });
       return new Uint8Array(await blob.arrayBuffer()).toBase64();
     }, look);

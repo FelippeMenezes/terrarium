@@ -1,5 +1,5 @@
-import type { Personality } from '../../sim/types.ts';
-import { CLIPS, hasEnd, isLying, type Clip } from './characters.ts';
+import type { Mood } from '../../sim/residents/mood.ts';
+import { hasEnd, type Clip } from './characters.ts';
 import {
   add,
   ANKLE,
@@ -185,16 +185,12 @@ export function modelClip(clip: Clip): ModelClip {
   return clip === 'runAway' || clip === 'runToward' ? 'run' : clip;
 }
 
-/**
- * Quem está parado tem um ciclo de quase 10 segundos, e quem troca de roupa faz muita coisa em um só: por isso, mais
- * amostras.
- */
-const samplesIn = (clip: ModelClip) => (clip === 'ride' || clip === 'change' ? 96 : 32);
+/** Quem está parado tem um ciclo de quase 10 segundos: por isso, mais amostras. */
+const samplesIn = (clip: ModelClip) => (clip === 'ride' ? 96 : 32);
 /** Nestas, quem vira o Red é o jogo: a pose sai de frente. */
 const FORWARD: ModelClip[] = [
   'walk',
   'run',
-  'climb',
   'inspect',
   'valve',
   'carry',
@@ -202,35 +198,35 @@ const FORWARD: ModelClip[] = [
   'cook',
   'pan',
   'serve',
+  'take',
   'eat',
   'sit',
-  'change',
   'drink',
   'slide',
   'squat',
   'seated',
   'bathe',
+  'chat',
+  'kiss',
+  'climb',
 ];
-/** Têm começo e fim; as outras animações se repetem. */
-const playsOnce = (clip: ModelClip) => isLying(clip) || hasEnd(clip);
 const tables = new Map<string, Float32Array[]>();
 
 /**
  * Poses de uma animação, calculadas uma vez e guardadas. Refazer as contas do esqueleto a
  * cada quadro, para cada Red, custaria caro em PC fraco.
  */
-function samplesOf(personality: Personality, figure: FigureId, clip: ModelClip): Float32Array[] {
-  const key = `${personality}-${figure}-${clip}`;
+function samplesOf(mood: Mood, figure: FigureId, clip: ModelClip, pregnant: boolean): Float32Array[] {
+  const key = `${mood}-${figure}-${clip}${pregnant ? '-pregnant' : ''}`;
   let table = tables.get(key);
   if (!table) {
     const rest = restJoints(FIGURES[figure]);
-    const once = playsOnce(clip);
-    const end = isLying(clip) ? (CLIPS.lie.length - 1) / CLIPS.lie.length : 1;
+    const once = hasEnd(clip);
     const samples = samplesIn(clip);
     const steps = once ? samples - 1 : samples;
     table = Array.from({ length: samples }, (_, i) =>
       toBones(
-        solve(clip, (i / steps) * end, personality, figure, FORWARD.includes(clip) ? 0 : undefined),
+        solve(clip, i / steps, mood, figure, FORWARD.includes(clip) ? 0 : undefined, pregnant),
         rest,
         footSize(FIGURES[figure]),
       ),
@@ -252,11 +248,11 @@ const mix = (out: Float32Array, a: Float32Array, b: Float32Array, amount: number
 
 /** Escreve em `out` a pose exata do ponto `cycle` (0 a 1), entre duas guardadas. */
 export function samplePose(
-  out: Float32Array, personality: Personality, figure: FigureId, clip: ModelClip, cycle: number,
+  out: Float32Array, mood: Mood, figure: FigureId, clip: ModelClip, cycle: number, pregnant = false,
 ): void {
-  const table = samplesOf(personality, figure, clip);
+  const table = samplesOf(mood, figure, clip, pregnant);
   const { length } = table;
-  const once = playsOnce(clip);
+  const once = hasEnd(clip);
   const position = once ? Math.min(1, cycle) * (length - 1) : (cycle % 1) * length;
   const index = Math.min(length - 1, Math.floor(position));
   const next = once ? Math.min(length - 1, index + 1) : (index + 1) % length;

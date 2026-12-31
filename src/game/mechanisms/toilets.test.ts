@@ -37,7 +37,7 @@ describe('banheiro', () => {
 
   it('a mão acompanha o puxador até soltá-lo', () => {
     for (const figure of FIGURE_IDS) for (let t = 0.3; t < HANDLE_FREE; t += 0.04) {
-      const { joints } = solve('slide', t, 'social', figure, 0);
+      const { joints } = solve('slide', t, 'healthy', figure, 0);
       const { x, depth } = handlePoint(slideAt(t));
       const [hx, hy, hz] = joints[8]!;
       const miss = Math.hypot(
@@ -58,7 +58,7 @@ describe('banheiro', () => {
         ['bathe', [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]],
       ] as const)
         for (const t of times) {
-          const { joints, headAt } = solve(clip, t, 'social', figure, 0);
+          const { joints, headAt } = solve(clip, t, 'healthy', figure, 0);
           for (const [, , z] of [...joints, headAt])
             expect(Math.abs(z) * CHARACTER_SCALE, `${figure} ${clip} ${t}`).toBeLessThan(TOILET.radius - 3);
         }

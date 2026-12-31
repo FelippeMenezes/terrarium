@@ -2,14 +2,15 @@
 // TypeScript que a lista precisa estar completa: uma roupa nova sem nome aqui nem compila.
 
 import type { AttributeId } from './sim/residents/attributes.ts';
+import type { Mood } from './sim/residents/mood.ts';
 import type { Build, ClothesId, Gender, Slot } from './sim/residents/wardrobe.ts';
-import type { Activity, HairStyle, Personality } from './sim/types.ts';
+import type { Activity, HairStyle } from './sim/types.ts';
 
-export const PERSONALITY_LABELS: Record<Personality, string> = {
-  glutton: 'Guloso',
-  lazy: 'Preguiçoso',
-  social: 'Sociável',
-  grumpy: 'Ranzinza',
+export const MOOD_LABELS: Record<Mood, string> = {
+  healthy: 'Saudável',
+  tired: 'Cansado',
+  exhausted: 'Exausto',
+  dissatisfied: 'Insatisfeito',
 };
 
 export const HAIR_STYLE_LABELS: Record<HairStyle, string> = {
@@ -21,8 +22,7 @@ export const HAIR_STYLE_LABELS: Record<HairStyle, string> = {
 
 export const ACTIVITY_LABELS: Record<Activity, string> = {
   eat: 'comer',
-  sleep: 'dormir',
-  party: 'festejar',
+  bedroom: 'ficar no quarto',
   idle: 'ficar à toa',
   generate: 'gerar energia',
   glass: 'ficar à toa',

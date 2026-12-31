@@ -5,32 +5,44 @@ import { FREE_DEPTH } from '../aquarium/map.ts';
 import type { SpotKind } from '../furniture/index.ts';
 import { approach, clamp } from '../math.ts';
 import type { Resident, Stop } from '../types.ts';
-import { LANES, RUN_SPEED, STEP_SECONDS, WALK_SPEED } from './settings.ts';
+import { isRunning, runSpeed, walkSpeed } from './pace.ts';
+import { LANES, STEP_SECONDS } from './settings.ts';
 import { between, randomX, type WorldState } from './WorldState.ts';
 
 /** Aonde ir: o ponto do mapa e, se for um lugar reservável, qual. A reserva vale desde já, com o Red ainda a caminho. */
-interface Destination { x: number; depth: number; spot?: SpotKind | null }
+interface Destination {
+  x: number;
+  depth: number;
+  spot?: SpotKind | null;
+  /** Por que profundidade cruzar a sala. Sem ela, um sorteio, para nem todos andarem na mesma linha. */
+  lane?: number;
+}
 
 /** Manda o Red a um ponto de uma sala. Ele larga o lugar em que estava e reserva o novo. */
-export function travel(world: WorldState, resident: Resident, room: Room, { x, depth, spot = null }: Destination): void {
-  // Quem é chamado no meio da escada do beliche também precisa descer antes.
-  resident.leavingBed = resident.inBed > 0 || resident.climbed > 0;
+export function travel(world: WorldState, resident: Resident, room: Room, { x, depth, spot = null, lane }: Destination): void {
   resident.spot = spot;
   resident.targetX = x;
   resident.targetFloor = room.floor;
   resident.targetDepth = depth;
-  resident.lane = between(world, LANES.from, LANES.to);
+  resident.lane = lane ?? between(world, LANES.from, LANES.to);
   resident.onLane = false;
   resident.route = routeTo(world, resident, { x, floor: room.floor });
   resident.state = 'moving';
 }
 
+/** Já está dentro desta sala? */
+export const isIn = ({ layout }: WorldState, { x, floor }: Resident, room: Room): boolean => layout.roomAt(x, floor) === room;
+
 /** Vai para um ponto qualquer da sala, sem reservar lugar nenhum. */
 export function standIn(world: WorldState, resident: Resident, room: Room): void {
+  travel(world, resident, room, anyPoint(world, room));
+}
+
+/** Um ponto qualquer da sala, livre de móveis. */
+export function anyPoint(world: WorldState, room: Room): { x: number; depth: number } {
   const x = randomX(world, room);
   const [nearest, deepest] = world.layout.depthRange(x, room.floor);
-  const depth = between(world, Math.max(LANES.from, nearest), Math.min(deepest, FREE_DEPTH[room.activity] ?? deepest));
-  travel(world, resident, room, { x, depth });
+  return { x, depth: between(world, Math.max(LANES.from, nearest), Math.min(deepest, FREE_DEPTH[room.activity] ?? deepest)) };
 }
 
 /** Viagens de elevador até lá. Quem está entre dois andares segue até um deles, a não ser que continue no mesmo elevador. */
@@ -45,8 +57,7 @@ function routeTo({ layout }: WorldState, { x, floor }: Resident, to: Stop): Stop
  * travessia (`lane`), cruza a sala de lado e, chegando ao ponto, entra até a profundidade final.
  */
 export function walk({ layout }: WorldState, resident: Resident, x: number, finalDepth: number): void {
-  // Ninguém corre com a comida na mão.
-  const stride = (resident.running && !resident.meal ? RUN_SPEED : WALK_SPEED) * STEP_SECONDS;
+  const stride = (isRunning(resident) ? runSpeed(resident) : walkSpeed(resident)) * STEP_SECONDS;
   const { x: fromX, depth: fromDepth, floor, lane } = resident;
   /** A profundidade mais perto da desejada em que se pode andar neste ponto, sem entrar em móvel nem parede. */
   const allowed = (depth: number, at: number) => clamp(depth, ...layout.depthRange(at, floor));

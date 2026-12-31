@@ -1,7 +1,10 @@
 import type Phaser from 'phaser';
+import type { EnergyMood } from '../../sim/residents/mood.ts';
 import type { Look } from '../../sim/types.ts';
 import { isRunningInWheel, wheelSide } from '../mechanisms/wheels.ts';
-import { CHARACTER_SCALE, type Clip, CLIPS, frameAt, FRAME_WIDTH, isLying, lieFrame, lieLift, ORIGIN_Y } from '../residents/characters.ts';
+import {
+  CHARACTER_SCALE, type Clip, CLIPS, frameAt, FRAME_WIDTH, ORIGIN_Y, partHas, type SheetPart,
+} from '../residents/characters.ts';
 import type { ResidentMotion } from '../residents/ResidentMotion.ts';
 import { workYaw } from '../residents/work.ts';
 import { floorY } from '../scenery/rooms.ts';
@@ -15,11 +18,25 @@ const TURN = 120;
 /** A animação de frente que se mostra no meio dessa volta. */
 const FACING: Partial<Record<Clip, Clip>> = { walk: 'toward', run: 'runToward', carry: 'carryToward' };
 
-/** Na cama, na escada e diante do armário, o desenho nunca é espelhado: ninguém troca de lado ali. */
-const FIXED: Clip[] = ['lie', 'lieSide', 'sleep', 'sleepSide', 'climb', 'change'];
+/** As folhas de fotos de um visual: ver SheetPart. São os nomes das texturas. */
+export interface Sheets {
+  common: string;
+  /** A do jeito que vem da energia, e qual é ele. */
+  energy: { mood: EnergyMood; key: string };
+  /** A de quem trabalha contrariado. null: não foi preciso, ou ainda não está pronta. */
+  dissatisfied: string | null;
+  /** A do casal no quarto. Também só chega quando é preciso. */
+  romance: string | null;
+}
 
-/** `drop`: quanto a foto desce, para descontar lieLift. */
-interface Drawn { frame: number; flipX: boolean; drop: number }
+/** Uma foto já mostrada. */
+interface Drawn { sheet: string; frame: number; flipX: boolean }
+
+/** Põe esta foto na imagem. Trocar de folha custa mais que trocar de quadro: só quando é outra. */
+function show(image: Phaser.GameObjects.Image, sheet: string, frame: number): void {
+  if (image.texture.key === sheet) image.setFrame(frame);
+  else image.setTexture(sheet, frame);
+}
 
 /** Um Red desenhado com imagens. Ver ResidentSprites. */
 export class ResidentSprite {
@@ -35,25 +52,32 @@ export class ResidentSprite {
   private last: Drawn | null = null;
   /** A animação da foto mostrada, e o quadro dela. */
   clip: Clip | null = null;
+  /** A folha de que essa foto saiu. */
+  part: SheetPart = 'common';
   private changedAt = 0;
   private turnedAt = -Infinity;
   private facesLeft = false;
 
   constructor(
     private readonly scene: Phaser.Scene, private readonly motion: ResidentMotion,
-    /** O visual fotografado, que pode não ser ainda o que a simulação já trocou. */
-    public look: Look, sheet: string,
+    public look: Look, public sheets: Sheets,
   ) {
-    this.image = scene.add.image(0, 0, sheet, 0).setOrigin(0.5, ORIGIN_Y);
+    this.image = scene.add.image(0, 0, sheets.common, CLIPS.dangle.start).setOrigin(0.5, ORIGIN_Y);
   }
 
-  /** Troca de roupa, sem fusão com a anterior: acontece no meio do giro, e nem se percebe. */
-  wear(look: Look, sheet: string): void {
-    this.look = look;
-    this.previous = null;
-    this.last = null;
-    this.image.setTexture(sheet, this.image.frame.name);
-    this.ghost?.setTexture(sheet, this.image.frame.name);
+  /** De que folha sai esta animação. Se a do insatisfeito ainda não chegou, vale a do jeito normal dele. */
+  private partFor(clip: Clip): SheetPart {
+    if (this.motion.mood === 'dissatisfied' && this.sheets.dissatisfied && partHas('dissatisfied', clip)) return 'dissatisfied';
+    if (partHas('romance', clip)) return 'romance';
+    const { mood } = this.sheets.energy;
+    return partHas(mood, clip) ? mood : 'common';
+  }
+
+  /** A textura de uma folha. */
+  private textureOf(part: SheetPart): string {
+    if (part === 'common') return this.sheets.common;
+    if (part === 'romance') return this.sheets.romance!;
+    return part === 'dissatisfied' ? this.sheets.dissatisfied! : this.sheets.energy.key;
   }
 
   /** Devolve false, sem gastar mais nada, quando o Red está fora da tela. */
@@ -75,23 +99,27 @@ export class ResidentSprite {
     const now = this.scene.time.now;
     this.face(now);
     const turning = now - this.turnedAt < TURN;
-    const clip = (turning && FACING[motion.clip]) || motion.clip;
-    const lying = isLying(clip) ? lieFrame(clip, motion.cycle) : null;
-    const frame = lying ? lying.frame : CLIPS[clip].start + frameAt(clip, motion.cycle);
-    if (clip !== this.clip) {
+    let clip = (turning && FACING[motion.clip]) || motion.clip;
+    // Até a folha do casal chegar, espera em pé
+    if (partHas('romance', clip) && !this.sheets.romance) clip = 'ride';
+    const frame = CLIPS[clip].start + frameAt(clip, motion.cycle);
+    const part = this.partFor(clip);
+    if (clip !== this.clip || part !== this.part) {
       this.clip = clip;
+      this.part = part;
       this.previous = this.last;
       this.changedAt = now;
     } else if (now - this.changedAt >= FADE) {
       this.previous = null;
     }
 
-    image.setFrame(frame).setFlipX(this.facesLeft && !FIXED.includes(clip));
-    const drop = lying ? lieLift(lying.time) * CHARACTER_SCALE * scale : 0;
-    image.setPosition(x, y + drop).setScale((FRAME_WIDTH * CHARACTER_SCALE * scale) / image.width);
+    const sheet = this.textureOf(part);
+    show(image, sheet, frame);
+    image.setFlipX(this.facesLeft);
+    image.setPosition(x, y).setScale((FRAME_WIDTH * CHARACTER_SCALE * scale) / image.width);
     cropToPlace(image, this.motion.screen, this.edge);
     if (this.previous) this.drawGhost(this.previous, y, 1 - (now - this.changedAt) / FADE);
-    this.last = { frame, flipX: image.flipX, drop };
+    this.last = { sheet, frame, flipX: image.flipX };
     return true;
   }
 
@@ -105,11 +133,12 @@ export class ResidentSprite {
   }
 
   /** A pose anterior, cada vez mais transparente, por cima da nova. */
-  private drawGhost({ frame, flipX, drop }: Drawn, y: number, alpha: number): void {
+  private drawGhost({ sheet, frame, flipX }: Drawn, y: number, alpha: number): void {
     const { image } = this;
-    const ghost = this.ghost ??= this.scene.add.image(0, 0, image.texture.key).setOrigin(0.5, ORIGIN_Y);
-    ghost.setFrame(frame).setFlipX(flipX).setAlpha(alpha).setVisible(true);
-    ghost.setPosition(image.x, y + drop).setScale(image.scaleX).setDepth(image.depth + 0.0005);
+    const ghost = this.ghost ??= this.scene.add.image(0, 0, sheet).setOrigin(0.5, ORIGIN_Y);
+    show(ghost, sheet, frame);
+    ghost.setFlipX(flipX).setAlpha(alpha).setVisible(true);
+    ghost.setPosition(image.x, y).setScale(image.scaleX).setDepth(image.depth + 0.0005);
     cropToPlace(ghost, this.motion.screen, this.edge);
   }
 }

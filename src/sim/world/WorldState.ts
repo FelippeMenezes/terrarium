@@ -1,6 +1,6 @@
 // O que todas as regras precisam enxergar. O World (World.ts) é quem guarda isto; os outros arquivos desta pasta são
 // funções que recebem o estado como primeiro argumento, leem e mudam os Reds. Assim nenhuma regra precisa conhecer a
-// classe, e cada assunto (quarto, cozinha, caminhada...) fica no seu arquivo.
+// classe, e cada assunto (cozinha, postos de trabalho, caminhada...) fica no seu arquivo.
 
 import type { Layout, Room } from '../aquarium/layout.ts';
 import type { Resident } from '../types.ts';

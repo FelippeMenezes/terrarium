@@ -30,9 +30,9 @@ export class CarriedPhoto {
   }
 
   /** Só na hora em que é pego: uma foto pequena, que não pesa na memória nem espera carregar. */
-  private paint({ image: { texture } }: ResidentSprite): void {
+  private paint({ sheets }: ResidentSprite): void {
     const { textures } = this.scene;
-    const photo = textures.getFrame(texture.key, CLIPS.dangle.start);
+    const photo = textures.getFrame(sheets.common, CLIPS.dangle.start);
     if (!photo) return;
     const { realWidth: width, realHeight: height } = photo;
     const context = textures.exists(CARRIED_SHEET) ? canvasOf(this.scene, CARRIED_SHEET).getContext('2d')!

@@ -1,6 +1,6 @@
 import type { Layout, Room } from '../../sim/aquarium/layout.ts';
 import { KITCHEN, KITCHEN_POSTS } from '../../sim/furniture/index.ts';
-import type { ClosetDoors } from '../mechanisms/ClosetDoors.ts';
+import { moodOf } from '../../sim/residents/mood.ts';
 import { type Stove, stovesOf } from '../mechanisms/cooking.ts';
 import type { Doors } from '../mechanisms/Doors.ts';
 import type { Machinery } from '../mechanisms/Machinery.ts';
@@ -9,19 +9,18 @@ import { CHARACTER_SCALE } from '../residents/characters.ts';
 import { figureOf, WORK_YAW } from '../residents/poses/index.ts';
 import { ResidentModels } from '../residents/ResidentModels.ts';
 import { POSE_SIZE, restingPan, samplePose, tiltPose } from '../residents/skeleton.ts';
-import { SNORE_ZOOM } from '../residents/snore.ts';
 import { type Carry, GRIP } from '../scene/Carry.ts';
 import { lightAt, LIGHT_SIZE } from '../scenery/roomLights.ts';
 import { FLOOR_HEIGHT, floorY } from '../scenery/rooms.ts';
 import type { View } from '../webgl/gl.ts';
 import { Closets3D } from './Closets3D.ts';
+import { Curtains3D } from './Curtains3D.ts';
 import { Elevators3D } from './Elevators3D.ts';
 import { FarPhoto } from './FarPhoto.ts';
 import { House3D } from './House3D.ts';
 import { Machinery3D } from './Machinery3D.ts';
 import { RoomMeshes } from './RoomMeshes.ts';
 import { Shadows } from './Shadows.ts';
-import { Snores3D } from './Snores3D.ts';
 import { Tank3D } from './Tank3D.ts';
 import { Toilets3D } from './Toilets3D.ts';
 import { Walls3D } from './Walls3D.ts';
@@ -53,13 +52,13 @@ export class Scenery3D {
   private closets!: Closets3D;
   private machinery3D!: Machinery3D;
   private toilets!: Toilets3D;
+  private curtains!: Curtains3D;
   private readonly stoves: Stove[];
   private readonly panPose = restingPan();
   private readonly panLight = new Float32Array(LIGHT_SIZE);
   private elevators!: Elevators3D;
   private shadows!: Shadows;
   private models!: ResidentModels;
-  private snores!: Snores3D;
   /** As salas na tela. O conjunto é reaproveitado, para não criar outro a cada quadro. */
   private readonly visible = new Set<Room>();
   /** Quem está em um cano ou no banheiro. Também reaproveitada. */
@@ -74,7 +73,7 @@ export class Scenery3D {
 
   constructor(
     front: HTMLCanvasElement, private readonly layout: Layout, private readonly doors: Doors,
-    private readonly closetDoors: ClosetDoors, private readonly machinery: Machinery,
+    private readonly machinery: Machinery,
   ) {
     const { canvas } = this;
     this.stoves = stovesOf(layout);
@@ -100,7 +99,7 @@ export class Scenery3D {
     const height = screenHeight * this.oversize;
     const state = `${view.x},${view.y},${view.width},${view.distance},${width},${height}`;
     const still = state === this.lastState;
-    const quiet = still && !actors.length && !carry && !this.hadActors && !this.doors.moving && !this.closetDoors.moving
+    const quiet = still && !actors.length && !carry && !this.hadActors && !this.doors.moving
       && !this.machinery.moving;
     if (quiet || gl.isContextLost()) return;
     this.lastState = state;
@@ -121,12 +120,12 @@ export class Scenery3D {
     }
     const far = screenWidth / view.width < FAR_ZOOM;
     if (still && modules > MANY_MODULES) {
-      this.farPhoto.paste(`${state},${this.roomMeshes.loaded}`, () => this.drawRooms(view));
+      this.farPhoto.paste(`${state},${this.roomMeshes.loaded},${this.closets.loaded}`, () => this.drawRooms(view));
       this.walls.drawDepth(view);
     } else this.drawRooms(view);
     // Fora da foto da visão de longe, porque giram; e depois da profundidade das paredes, que podem cobri-las.
-    this.closets.draw(view, visible);
     this.machinery3D.draw(view, visible);
+    this.curtains.draw(view, visible);
     this.tank.drawFrame(view);
     this.walls.draw(view);
     this.drawHidingPlaces(view);
@@ -134,7 +133,6 @@ export class Scenery3D {
     this.drawSilhouettes(view, actors, far);
     if (!far) this.toilets.drawShowers(view, visible);
     this.drawActors(view, actors, far);
-    if (screenWidth / view.width >= SNORE_ZOOM) this.snores.draw(view, actors);
     if (carry) this.drawCarried(view, carry);
   }
 
@@ -147,6 +145,7 @@ export class Scenery3D {
     this.house.draw(view);
     this.tank.drawGravel(view);
     this.roomMeshes.draw(view, this.visible);
+    this.closets.draw(view, this.visible);
     this.tank.drawGlass(view);
   }
 
@@ -164,12 +163,10 @@ export class Scenery3D {
   /** Manchas no chão, sob quem não está no elevador. */
   private drawShadows(view: View, actors: Actor[]): void {
     const { gl, shadows } = this;
-    for (const { x, y, ground, depth, asleep, riding } of actors) {
+    for (const { x, y, depth, riding } of actors) {
       if (riding) continue;
-      // Quanto mais longe da superfície, menor a sombra.
-      const size = CHARACTER_SCALE * Math.max(0.3, 1 - (ground - y) / 40);
       // Um pouco acima do piso, para os dois não disputarem o mesmo lugar.
-      shadows.add(x, ground - 0.8, depth, 21 * size, (asleep ? 32 : 17) * size);
+      shadows.add(x, y - 0.8, depth, 21 * CHARACTER_SCALE, 17 * CHARACTER_SCALE);
     }
     gl.depthMask(false);
     gl.enable(gl.BLEND);
@@ -179,13 +176,13 @@ export class Scenery3D {
     gl.depthMask(true);
   }
 
-  /** Os Reds, com o contorno do selecionado antes dele e o "z z z" por cima. */
+  /** Os Reds, com o contorno do selecionado antes dele. */
   private drawActors(view: View, actors: Actor[], far: boolean): void {
     const { gl, models } = this;
     if (!models.begin(view, 'solid')) return;
     gl.enable(gl.CULL_FACE);
     for (const actor of actors) if (!actor.selected) models.draw(actor, far, false);
-    this.drawPans(view, far);
+    this.drawPans(far);
     const selected = actors.find((actor) => actor.selected);
     if (selected) {
       // Marca onde ele aparece, e o contorno só pinta em volta.
@@ -203,7 +200,7 @@ export class Scenery3D {
   }
 
   /** As frigideiras, sempre em cima da chapa. */
-  private drawPans(view: View, far: boolean): void {
+  private drawPans(far: boolean): void {
     for (const { room, x, floor } of this.stoves) {
       if (!this.visible.has(room)) continue;
       const { depth } = KITCHEN_POSTS.stove;
@@ -250,7 +247,8 @@ export class Scenery3D {
   private drawCarried(view: View, carry: Carry): void {
     const { gl, models, carriedPose: pose } = this;
     const { resident, x, feet: y, scale } = carry;
-    samplePose(pose, resident.personality, figureOf(resident.look), 'dangle', carry.age / DANGLE_MS);
+    const mood = moodOf(resident);
+    samplePose(pose, mood, figureOf(resident.look), 'dangle', carry.age / DANGLE_MS);
     tiltPose(pose, carry.angle, GRIP);
     if (!models.begin(view, carry.welcome ? 'carried' : 'refused')) return;
     gl.disable(gl.DEPTH_TEST);
@@ -261,7 +259,7 @@ export class Scenery3D {
     gl.enable(gl.STENCIL_TEST);
     gl.stencilFunc(gl.EQUAL, 0, 0xff);
     gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
-    models.draw({ x, y, scale, depth: 0, yaw: 0, shaft: null, pose, light: NO_LIGHT, resident }, false, false);
+    models.draw({ x, y, scale, depth: 0, yaw: 0, shaft: null, pose, light: NO_LIGHT, mood, resident }, false, false);
     gl.disable(gl.STENCIL_TEST);
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
@@ -276,14 +274,13 @@ export class Scenery3D {
     this.house = new House3D(gl);
     this.tank = new Tank3D(gl, this.layout);
     this.walls = new Walls3D(gl, this.layout, this.doors);
-    this.closets = new Closets3D(gl, this.closetDoors, refresh);
+    this.closets = new Closets3D(gl, this.layout, refresh);
     this.machinery3D = new Machinery3D(gl, this.machinery);
     this.toilets = new Toilets3D(gl, this.machinery.toilets, refresh);
+    this.curtains = new Curtains3D(gl, this.machinery.curtains);
     this.elevators = new Elevators3D(gl, this.layout, this.doors);
     this.shadows = new Shadows(gl);
     this.models = new ResidentModels(gl, refresh);
-    this.snores = new Snores3D(gl);
-
     refresh();
   }
 }

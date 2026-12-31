@@ -64,7 +64,7 @@ const ROOM_LIGHTS: Partial<Record<Activity, (modules: Modules) => Lighting>> = {
   // Também neutra: os azulejos já são claros
   water: plain,
   // Penumbra azulada, com um pouco de luz quente e baixa, como a de um abajur, perto do armário
-  sleep: (modules) => ({
+  bedroom: (modules) => ({
     ambient: [0.2, 0.25, 0.46],
     lamps: withFill(modules, leds(modules, [0.55, 0.66, 1], 0.95), (x) =>
       lamp([x, 150, 110], [1, 0.72, 0.45], 0.62, 175),
