@@ -7,10 +7,10 @@
 import type { HairStyle, Personality } from '../sim/types.ts';
 import type { Build, Gender } from '../sim/wardrobe.ts';
 import { CHANGE, changingDepth } from '../sim/changing.ts';
-import { BUNK, CLOSET, DINER, KITCHEN, KITCHEN_POSTS, STATION, WATER_POSTS } from '../sim/furniture.ts';
+import { BUNK, CLOSET, DINER, FOUNTAIN, FOUNTAIN_POST, KITCHEN, KITCHEN_POSTS, STATION, WATER_POSTS } from '../sim/furniture.ts';
 import { CM } from '../sim/map.ts';
 import {
-  CHARACTER_SCALE, CLIPS, lieFall, lieRoll, lieSeat, lieSwing, RUN_REACH, RUN_STANCE, RUNG, smooth, STANCE, STEP_REACH, VALVE_RELEASE, VALVE_SWEEP, valvePull,
+  CHARACTER_SCALE, CLIPS, DRINK_JET, lieFall, lieRoll, lieSeat, lieSwing, RUN_REACH, RUN_STANCE, RUNG, smooth, STANCE, STEP_REACH, VALVE_RELEASE, VALVE_SWEEP, valvePull,
   type Clip,
 } from './characters.ts';
 import { jumpSpin, knobPoint, LET_GO } from './closetVisit.ts';
@@ -651,7 +651,7 @@ const inspect: Act = (t, b) => {
 
 /** O volante visto pelo Red, que o segura pela beirada mais próxima. */
 const HANDWHEEL = {
-  ahead: (STATION.valve.x - WATER_POSTS.valve.x) / CHARACTER_SCALE,
+  ahead: Math.abs(WATER_POSTS.valve.x) / CHARACTER_SCALE,
   height: STATION.valve.height / CHARACTER_SCALE,
   // O punho fica um pouco para fora do aro: quem o segura são os dedos
   grip: STATION.valve.radius / CHARACTER_SCALE + 1.5,
@@ -679,6 +679,42 @@ const valve: Act = (t, b) => {
     feet: [planted(b, 1, 3.2), planted(b, -1, -3.4, 0.4)],
     arms: [arm(1), arm(-1)],
     gaze: [0, -0.1], breath: effort * 0.5,
+  };
+};
+
+/** O bebedouro visto por quem bebe, que está de lado para o vidro. */
+const BASIN = {
+  ahead: -FOUNTAIN_POST.x / CHARACTER_SCALE,
+  rim: (FOUNTAIN.height + FOUNTAIN.tall) / CHARACTER_SCALE,
+  radius: FOUNTAIN.radius / CHARACTER_SCALE,
+};
+/**
+ * Curva-se sobre a bacia, com o bumbum para trás para não cair, aperta o botão com a mão do lado do vidro, dá alguns
+ * goles e se endireita, secando a boca com as costas da outra mão.
+ */
+const drink: Act = (t, b) => {
+  const down = smooth(t, 0, 0.15) * (1 - smooth(t, 0.78, 0.92));
+  const sip = smooth(t, 0.16, 0.22) * (1 - smooth(t, 0.7, 0.76));
+  const gulp = sip * Math.sin(((t - 0.16) / 0.6) * 5 * Math.PI) ** 2;
+  const press = smooth(t, 0.02, DRINK_JET.from) * (1 - smooth(t, DRINK_JET.to, 0.88));
+  const wipe = smooth(t, 0.84, 0.91) * (1 - smooth(t, 0.94, 1));
+  const front = 7 + b.belly * 0.3;
+  return {
+    hip: [0, b.hipY - 0.3 - down * 1.2, -down * 3.4],
+    pelvis: [0.03 + down * 0.42, 0, 0], chest: [0.03 + down * 0.86, 0, 0], head: [0.03 + down * (0.66 + gulp * 0.05), 0, 0],
+    feet: [planted(b, 1, 1.4), planted(b, -1, -2.2, 0.3)],
+    arms: [
+      // Apoiada na coxa e, no fim, na boca
+      {
+        swing: 0.1 + down * 0.5, out: 0.16 + roomy(b), bend: 0.3, reach: Math.max(down, wipe), wrist: [0.2, 0],
+        to: wipe > 0 && down < 0.5 ? [1.2, b.hipY + SPINE + NECK + 2, 7.6] : [b.hip * 0.6 + 1, b.hipY - 7, front - 1],
+      },
+      {
+        swing: 0.1 + down * 0.8, out: 0.16 + roomy(b), bend: 0.3, reach: press, wrist: [0.3, 0],
+        to: [-BASIN.radius - 1.4, BASIN.rim - 0.8, BASIN.ahead - 5],
+      },
+    ],
+    mouthOpen: sip * (0.55 - gulp * 0.3), eyeOpen: sip > 0.5 ? 0.35 : undefined, smile: 0.8, gaze: [0, -0.3 * down], breath: gulp * 0.4,
   };
 };
 
@@ -791,7 +827,7 @@ const fetch: Act = (t, b) => {
 const TABLE_YAW = (({ stoolFront, stoolBack }) => (
   { eat: stoolBack, sit: stoolBack, eatAway: Math.PI - stoolFront, sitAway: Math.PI - stoolFront }))(DINER.stool.turn);
 /** Para onde se vira quem trabalha na água ou usa a cozinha: 0 = para o vidro, π = para o fundo, passando pela direita. Ver workYaw. */
-export const WORK_YAW = { inspect: 0.95, valve: 1.4, fetch: 2.2, cook: 2.69, pan: 2.69, serve: 2.85, ...TABLE_YAW } as const;
+export const WORK_YAW = { inspect: 1.9, valve: 1.4, drink: 1.5, fetch: 2.2, cook: 2.69, pan: 2.69, serve: 2.85, ...TABLE_YAW } as const;
 
 const { pan: PAN, stove: STOVE, buffet: BUFFET, dish: DISH } = KITCHEN;
 /** Um ponto do chão da cozinha, visto por quem trabalha ali: para a esquerda e para a frente dele, em unidades do Red. */
@@ -919,7 +955,7 @@ const eat: Act = (t, b) => {
 };
 
 const ACTS: Record<Clip, Act> = {
-  dangle, inspect, valve, change, fetch, cook, pan, serve, carry, carryAway: carry, carryToward: carry,
+  dangle, inspect, valve, drink, change, fetch, cook, pan, serve, carry, carryAway: carry, carryToward: carry,
   eatAway: eat, sit, sitAway: sit,
   walk, away: walk, toward: walk, run, runAway: run, runToward: run, ride, eat, dance, lie, lieSide, climb,
   sleep: (t, b, name) => asleep(lie(1, b), t, name),

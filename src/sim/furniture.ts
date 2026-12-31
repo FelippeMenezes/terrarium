@@ -191,6 +191,55 @@ export const LOOSE_BATTERIES: BySize<LooseBattery[]> = {
 };
 
 /**
+ * Rolos de fio de reserva junto das pilhas soltas, só de enfeite, nas três salas (pedido do dono): na menor, ao
+ * lado da pilha; nas outras, atrás das deitadas, e empilhados, para aparecer por cima delas, e em frente a
+ * cada carregador. É o mesmo fio vermelho de 3 mm do resto da sala, enrolado em `turns` voltas por camada e preso com
+ * duas abraçadeiras. `radius`: até a volta de fora. `level`: em que rolo da pilha ele está, a partir de baixo.
+ * `onGear`: a pilha está em cima de uma engrenagem deitada, e não no chão. `turn`: para onde sai a ponta desencapada.
+ */
+export const COIL = { radius: 12, turns: 2, layers: 3, tail: 12 };
+interface WireCoil { x: number; depth: number; level: number; turn: number; onGear?: true }
+/**
+ * Os três rolos em frente a um carregador, nas salas média e maior: dois empilhados em cima de uma engrenagem de reserva,
+ * de um lado, e um sozinho do outro.
+ * `side`: 1 = os empilhados à esquerda; -1 = à direita.
+ */
+const coilsAtCharger = (middle: number, side: 1 | -1): WireCoil[] => [
+  { x: middle - side * 24, depth: 142, level: 0, turn: side > 0 ? Math.PI / 2 : 0, onGear: true },
+  { x: middle - side * 22.5, depth: 143, level: 1, turn: side > 0 ? 0.9 : 2.2, onGear: true },
+  { x: middle + side * 12.5, depth: 146, level: 0, turn: side > 0 ? 0 : Math.PI / 2 },
+];
+export const WIRE_COILS: BySize<WireCoil[]> = {
+  1: [
+    { x: -38.5, depth: 142, level: 0, turn: Math.PI / 2 },
+    { x: -37, depth: 144, level: 1, turn: 0.7 },
+    { x: 38.5, depth: 143, level: 0, turn: 0 },
+  ],
+  2: [
+    { x: -34, depth: 180, level: 0, turn: Math.PI / 2 },
+    { x: -32.5, depth: 181, level: 1, turn: 0.7 },
+    { x: -35, depth: 179, level: 2, turn: 2 },
+    { x: 35, depth: 184, level: 0, turn: 0 },
+    { x: 33.5, depth: 183, level: 1, turn: 1.2 },
+    ...coilsAtCharger(-MODULE_WIDTH / 2, 1),
+    ...coilsAtCharger(MODULE_WIDTH / 2, -1),
+  ],
+  3: [
+    { x: -MODULE_WIDTH / 2 - 34, depth: 181, level: 0, turn: Math.PI / 2 },
+    { x: -MODULE_WIDTH / 2 - 35.5, depth: 180, level: 1, turn: 1.3 },
+    { x: -MODULE_WIDTH / 2 + 34, depth: 180, level: 0, turn: 0 },
+    { x: -MODULE_WIDTH / 2 + 32.5, depth: 181, level: 1, turn: 0.6 },
+    { x: -MODULE_WIDTH / 2 + 34.5, depth: 179, level: 2, turn: 2 },
+    { x: MODULE_WIDTH / 2 - 26, depth: 180, level: 0, turn: Math.PI / 2 },
+    { x: MODULE_WIDTH / 2 - 24.5, depth: 181, level: 1, turn: 0.8 },
+    { x: MODULE_WIDTH / 2 + 43, depth: 190, level: 0, turn: 0 },
+    ...coilsAtCharger(-MODULE_WIDTH, 1),
+    ...coilsAtCharger(0, -1),
+    ...coilsAtCharger(MODULE_WIDTH, -1),
+  ],
+};
+
+/**
  * Engrenagens no meio de cada roda, girando com ela: a creme fica presa no eixo, onde os raios se juntam, e toca o
  * pinhão de latão, em cima, no eixo de um motorzinho de brinquedo, que ao contrário serve de gerador.
  * `front`: profundidade da face da frente. Os raios passam por dentro da creme e na frente do pinhão.
@@ -200,47 +249,173 @@ export const GEARS = {
   gear: { radius: 2 * CM, teeth: 40, front: 179, thick: 10 },
   pinion: { radius: 0.5 * CM, teeth: 10, front: 184, thick: 5 },
 };
+/** Altura de um rolo de fio, e a da parte de baixo dele, a partir do chão. */
+export const COIL_TALL = COIL.layers * POWER.wire * 2;
+export const coilBottom = ({ level, onGear }: WireCoil): number => (onGear ? GEARS.gear.thick : 0) + level * COIL_TALL;
+/** Do meio da creme até a ponta dos dentes: ver gearOutline, em Wheels.ts. */
+export const GEAR_REACH = GEARS.gear.radius + 1.2;
+/**
+ * Engrenagens cremes de reserva, só de enfeite, nas salas média e maior (pedido do dono): uma em frente a cada
+ * carregador, deitada no chão, embaixo dos dois rolos de fio empilhados. Sem o eixo, têm um furo no meio.
+ */
+const gearAtCharger = (middle: number, side: 1 | -1) => ({ x: middle - side * 23, depth: 143 });
+export const SPARE_GEARS: BySize<{ x: number; depth: number }[]> = {
+  1: [],
+  2: [gearAtCharger(-MODULE_WIDTH / 2, 1), gearAtCharger(MODULE_WIDTH / 2, -1)],
+  3: [gearAtCharger(-MODULE_WIDTH, 1), gearAtCharger(0, -1), gearAtCharger(MODULE_WIDTH, -1)],
+};
 /** Altura do eixo do pinhão e do motor: em cima da creme, com os dentes encaixados. */
 export const PINION_HEIGHT = WHEEL_AXLE + GEARS.gear.radius + GEARS.pinion.radius;
 export const MOTOR = { radius: 1.05 * CM, length: 2.5 * CM };
+/**
+ * Motorzinhos de reserva, com o pinhão, só de enfeite (pedido do dono): um por carregador, nas três salas, deitado
+ * sobre o lado chato, com o pinhão virado para o vidro. `x` e `depth`: do meio da lata; `turn`: quanto está virado,
+ * em radianos; `bottom`: em que altura se apoia. Na sala menor não sobra chão, e ele fica em cima do rolo sozinho.
+ */
+export const SPARE_MOTORS: BySize<{ x: number; depth: number; turn: number; bottom?: number }[]> = {
+  1: [{ x: 33, depth: 145, turn: 0, bottom: COIL_TALL }],
+  2: [{ x: -MODULE_WIDTH / 2 + 38.5, depth: 156, turn: -0.25 }, { x: MODULE_WIDTH / 2 - 38.5, depth: 156, turn: 0.25 }],
+  3: [
+    { x: -MODULE_WIDTH + 38.5, depth: 156, turn: -0.25 }, { x: -38.5, depth: 156, turn: 0.25 },
+    { x: MODULE_WIDTH - 38.5, depth: 156, turn: 0.25 },
+  ],
+};
+/** Do meio da lata até a face da frente do pinhão e até o fundo da tampa de trás. */
+export const SPARE_MOTOR_ENDS = { front: MOTOR.length / 2 + 2.4 + GEARS.pinion.thick, back: MOTOR.length / 2 + 3.4 };
 
 /** Duas rodas por módulo: 2, 4 ou 6. */
 export const wheelsOf = (modules: Modules): number[] =>
   ledsOf(modules).flatMap((middle) => [middle - WHEEL.spread, middle + WHEEL.spread]);
 
+/** Bomba preta de aquário grande, de 11,2 x 8,8 x 8 cm. `bottom`: do chão até a base dela. */
+const PUMP = { x: -98, bottom: 80, halfWidth: 5.6 * CM, halfDepth: 4 * CM, height: 8.8 * CM, depth: BACK_WALL - 4 * CM };
+/** Garrafa de água de 500 ml, em pé: a água já tratada. */
+const BOTTLE = { x: 118, radius: 3.1 * CM, height: 20 * CM, depth: 196 };
 /**
- * Sala de tratamento de água: uma estação por módulo, com objetos de casa no tamanho real. A água segue da esquerda para
- * a direita: a bombinha a leva ao filtro, e dele ela entra no alto da garrafa, de onde sobe para os canos do teto.
- * `x`: a partir do meio do módulo; `depth`: do vidro até o meio do objeto.
+ * Sala de tratamento de água: uma estação por módulo, igual nos três tamanhos de sala, com objetos de casa no tamanho
+ * real. A água segue da esquerda para a direita: a bomba a leva ao filtro, e dele ela entra no alto da garrafa, de onde
+ * sobe para os canos do teto. `x`: a partir do meio do módulo; `depth`: do vidro até o meio do objeto.
  */
 export const STATION = {
-  /** Bomba preta de aquário grande, de 11,2 x 8,8 x 8 cm, que empurra a água suja para o filtro. */
-  pump: { x: -98, halfWidth: 5.6 * CM, halfDepth: 4 * CM, height: 8.8 * CM, depth: 206 },
-  /** Garrafa PET de 500 ml, sem o fundo e de cabeça para baixo, em uma torre de palitos de picolé. `leg`: até cada perna. */
-  filter: { x: -5, radius: 3.25 * CM, leg: 33, rail: 70, top: 154, depth: 198 },
-  /** Torneira de latão na frente da garrafa. `height`: do chão ao eixo do volante, de 5 cm; `front`: profundidade do volante. */
-  valve: { x: 118, height: 58, radius: 2.5 * CM, front: 132, depth: 151 },
-  /** Garrafa de água de 500 ml, em pé: a água já tratada. */
-  bottle: { x: 118, radius: 3.1 * CM, height: 20 * CM, depth: 196 },
+  /** Empurra a água suja para o filtro. Fica no alto, presa na parede do fundo, logo abaixo do cano de água do teto. */
+  pump: PUMP,
+  /**
+   * Garrafa PET de 500 ml, sem o fundo e de cabeça para baixo, em uma torre de palitos de picolé, no meio do vão entre a
+   * bomba e a garrafa. `leg`: até cada perna.
+   */
+  filter: {
+    x: (PUMP.x + PUMP.halfWidth + BOTTLE.x - BOTTLE.radius) / 2, radius: 3.25 * CM, leg: 33, rail: 70, top: 154, depth: 198,
+  },
+  /**
+   * Registro de latão, no cano que sobe até a bomba. `height`: do chão ao eixo do volante, de 5 cm; `front`: profundidade
+   * do volante, que é também a de quem o gira: à frente da bomba, senão ele bateria a cabeça nela.
+   */
+  valve: { x: PUMP.x, height: 58, radius: 2.5 * CM, front: 156, depth: 175 },
+  bottle: BOTTLE,
   /** Tubo de caneta que sai da base da garrafa, à altura `bottom`, e sobe ao lado dela até o cano do teto. */
   riser: { x: 160, bottom: 12 },
   /**
-   * Cano de PVC da casa, de 25 mm, o de água fria: sai da parede, à altura `height`, e desce no meio do topo da bomba.
-   * É por ele que a água suja chega.
+   * Cano de PVC da casa, de 25 mm, o de água fria: sai da parede rente ao chão, à altura `height`, faz uma curva e sobe
+   * até a base da bomba. É por ele que a água suja chega.
    */
-  inlet: { x: -118, height: 126, radius: 1.25 * CM },
+  inlet: { x: PUMP.x, height: 17, radius: 1.25 * CM },
 };
 /**
- * Garrafas cheias, de reserva, entre uma estação e a outra (pedido do dono): nenhuma na sala menor, 1 na média e 2 na
- * maior. Iguais à da torneira, mas encostadas na parede do fundo. `x`: a partir da divisa entre os módulos.
+ * Bebedouro na frente de cada garrafa, embaixo do rótulo (pedido do dono). A bacia é uma tampa igual à da garrafa, de 3 cm,
+ * virada para cima, presa direto na garrafa, sem pé; o bico, a ponta de uma caneta; e o botão, uma tachinha. `height`: do
+ * chão até embaixo da bacia. `nozzle`: o bico, a partir do meio dela, e quanto passa da borda. A água sobe até `apex`,
+ * onde fica a boca de quem bebe, e cai em `land`.
  */
-export const SPARE_BOTTLE = { x: 8, depth: 214 };
-export const spareBottlesOf = (modules: Modules): number[] =>
-  ledsOf(modules).slice(1).map((middle) => middle - MODULE_WIDTH / 2 + SPARE_BOTTLE.x);
-/** Onde ficam os dois Reds de cada estação: o do filtro, com a prancheta, e o do registro, com as mãos no volante. */
+export const FOUNTAIN = {
+  radius: 1.5 * CM, height: 35, tall: 1.65 * CM,
+  depth: BOTTLE.depth - BOTTLE.radius - 1.5 * CM + 1,
+  nozzle: { x: 8, up: 3 }, apex: 57, land: -6,
+};
+/** Onde se bebe: ao lado da bacia, de perfil para o vidro. O x é a partir do meio dela. */
+export const FOUNTAIN_POST = { x: -25 };
+/** Bebedouros de uma sala, a partir do meio dela. Não é lugar de trabalho: por isso não está em `workSpotsOf`. */
+export const drinkSpotsOf = (activity: Activity, modules: Modules): (Spot & { depth: number })[] => (
+  activity === 'water'
+    ? ledsOf(modules).map((middle) => ({ kind: 'fountain', x: middle + BOTTLE.x + FOUNTAIN_POST.x, depth: FOUNTAIN.depth })) : []);
+/** Do meio da torre do filtro até a ponta das travessas, que passam das pernas. */
+export const TOWER_HALF = STATION.filter.leg + 9;
+/**
+ * Garrafa cheia, de reserva, só na sala maior (pedido do dono), entre a segunda estação e a terceira. Igual à do
+ * bebedouro, mas encostada na parede do fundo. O x é a partir do meio da sala. Entre as outras estações, no lugar dela
+ * ficam os tubos de reposição.
+ */
+export const SPARE_BOTTLE = { x: MODULE_WIDTH / 2 + 8, depth: 214 };
+export const hasSpareBottle = (modules: Modules) => modules === 3;
+/**
+ * Peças de reposição do encanamento, só de enfeite, nas três salas (pedido do dono): tubos de caneta vazios,
+ * apoiados na parede, e, no chão, tampas azuis (em curva e retas) e sprinklers deitados. Na menor, os tubos ficam na
+ * parede da esquerda, à frente da bomba, porque no canto do fundo ela os esconderia; nas outras, na parede do fundo, entre
+ * as duas primeiras estações. Nada fica onde se caminha (FREE_DEPTH) nem na linha de quem vai trabalhar ou beber (há um teste).
+ * `turn`: o giro, em radianos; nos tubos, a inclinação para a esquerda.
+ */
+export const SPARE_TUBE = { length: 14 * CM };
+/** Um tubo com o pé em `x` e a outra ponta apoiada na parede da esquerda da sala menor. */
+const leaningTube = (x: number, depth: number): SparePart => (
+  { kind: 'tube', x, depth, turn: Math.asin((x + MODULE_WIDTH / 2 - WALL_WIDTH - WATER.pipe * 1.2) / SPARE_TUBE.length) });
+/** `tube`: apoiado na parede da esquerda; `tubeBack`, na do fundo. */
+export const PART_KINDS = ['elbow', 'elbowFlat', 'joint', 'sprinkler', 'tube', 'tubeBack'] as const;
+interface SparePart { kind: (typeof PART_KINDS)[number]; x: number; depth: number; turn: number }
+export const SPARE_PARTS: BySize<SparePart[]> = {
+  1: [
+    leaningTube(-154, 144),
+    leaningTube(-143, 184),
+    { kind: 'elbow', x: -132, depth: 126, turn: 0.35 },
+    { kind: 'elbowFlat', x: -156, depth: 120, turn: 0.5 },
+    { kind: 'sprinkler', x: -114, depth: 136, turn: -0.2 },
+    { kind: 'joint', x: -93, depth: 127, turn: 0.3 },
+  ],
+  2: [
+    { kind: 'tubeBack', x: -19, depth: 210, turn: 0.03 },
+    { kind: 'tubeBack', x: -2, depth: 203, turn: -0.04 },
+    { kind: 'tubeBack', x: 15, depth: 212, turn: 0.05 },
+    { kind: 'tubeBack', x: 32, depth: 205, turn: -0.05 },
+    { kind: 'elbow', x: -338, depth: 132, turn: 0.35 },
+    { kind: 'sprinkler', x: -310, depth: 150, turn: -0.2 },
+    { kind: 'joint', x: -218, depth: 130, turn: -0.5 },
+    { kind: 'elbowFlat', x: -140, depth: 130, turn: 0.5 },
+    { kind: 'joint', x: -32, depth: 152, turn: 0.4 },
+    { kind: 'sprinkler', x: 6, depth: 138, turn: 0.25 },
+    { kind: 'elbow', x: 44, depth: 156, turn: -0.4 },
+    { kind: 'joint', x: 76, depth: 130, turn: -0.3 },
+    { kind: 'sprinkler', x: 256, depth: 130, turn: 0.2 },
+    { kind: 'elbowFlat', x: 346, depth: 132, turn: -0.6 },
+  ],
+  3: [
+    { kind: 'tubeBack', x: -217, depth: 205, turn: 0.02 },
+    { kind: 'tubeBack', x: -199, depth: 211, turn: 0.05 },
+    { kind: 'tubeBack', x: -183, depth: 203, turn: -0.03 },
+    { kind: 'tubeBack', x: -165, depth: 210, turn: -0.04 },
+    { kind: 'elbow', x: -536, depth: 132, turn: 0.35 },
+    { kind: 'sprinkler', x: -508, depth: 150, turn: -0.2 },
+    { kind: 'joint', x: -416, depth: 130, turn: -0.5 },
+    { kind: 'elbowFlat', x: -338, depth: 130, turn: 0.5 },
+    { kind: 'joint', x: -230, depth: 152, turn: 0.4 },
+    { kind: 'sprinkler', x: -192, depth: 138, turn: 0.25 },
+    { kind: 'elbow', x: -154, depth: 156, turn: -0.4 },
+    { kind: 'joint', x: -122, depth: 130, turn: -0.3 },
+    { kind: 'sprinkler', x: 58, depth: 130, turn: 0.2 },
+    { kind: 'elbowFlat', x: 148, depth: 132, turn: -0.6 },
+    { kind: 'joint', x: 232, depth: 150, turn: 0.5 },
+    { kind: 'elbow', x: 268, depth: 134, turn: 0.3 },
+    { kind: 'sprinkler', x: 376, depth: 130, turn: -0.25 },
+    { kind: 'joint', x: 453, depth: 130, turn: -0.4 },
+    { kind: 'elbowFlat', x: 544, depth: 132, turn: 0.4 },
+  ],
+};
+/**
+ * Onde ficam os dois Reds de cada estação: o do filtro, com a prancheta, e o do registro, com as mãos no volante.
+ * O x é a partir do meio do filtro e do eixo do volante: se eles mudam de lugar, quem trabalha neles vai junto.
+ */
 export const WATER_POSTS = {
-  filter: { x: -64, depth: 142 },
-  valve: { x: STATION.valve.x - 36, depth: STATION.valve.front },
+  /** Na frente da torre, e não ao lado dela (pedido do dono). */
+  filter: { x: 0, depth: 138 },
+  /** Sempre pelo lado direito do volante (pedido do dono). */
+  valve: { x: 36 },
 };
 
 /** Caixa de fósforos de cozinha. O comprimento é a largura da bancada do buffet (pedido do dono): uma caixa por fileira. */
@@ -390,15 +565,18 @@ export function workSpotsOf(activity: Activity, modules: Modules): (Spot & { dep
     ]);
   }
   if (activity !== 'water') return [];
-  return ledsOf(modules).flatMap((middle) => (['filter', 'valve'] as const)
-    .map((kind) => ({ kind, x: middle + WATER_POSTS[kind].x, depth: WATER_POSTS[kind].depth })));
+  const { filter, valve } = WATER_POSTS;
+  return ledsOf(modules).flatMap((middle) => [
+    { kind: 'filter' as const, x: middle + STATION.filter.x + filter.x, depth: filter.depth },
+    { kind: 'valve' as const, x: middle + STATION.valve.x + valve.x, depth: STATION.valve.front },
+  ]);
 }
 
 /** Para que lado do beliche fica a escada: 1 = direita, -1 = esquerda. `x`: a partir do meio da sala. */
 export const ladderSide = (x: number): 1 | -1 => (x < 0 ? 1 : -1);
 
-/** Lugar que um Red reserva só para si: a cama de baixo, a de cima, o armário, uma roda, o filtro ou o registro da água, um da cozinha ou uma cadeira da mesa. */
-export type SpotKind = 'lower' | 'upper' | 'closet' | 'wheel' | 'filter' | 'valve' | 'fridge' | 'stove' | 'buffet' | 'stoolFront' | 'stoolBack';
+/** Lugar que um Red reserva só para si: a cama de baixo, a de cima, o armário, uma roda, o filtro ou o registro da água, um da cozinha, uma cadeira da mesa ou o bebedouro. */
+export type SpotKind = 'lower' | 'upper' | 'closet' | 'wheel' | 'filter' | 'valve' | 'fridge' | 'stove' | 'buffet' | 'stoolFront' | 'stoolBack' | 'fountain';
 export interface Spot { kind: SpotKind; /** Onde se para para usá-lo. */ x: number }
 
 /** Lugares de um quarto, a partir do meio dele. */

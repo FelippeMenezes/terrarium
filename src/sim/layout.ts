@@ -47,8 +47,12 @@ interface Spot { room: Room | null; elevator: Elevator | null; corridor: number 
 export const MAX_MODULES = 3;
 /** Quanto um andar pesa na distância, comparado a andar na horizontal. */
 export const FLOOR_COST = 160;
-/** A esta distância da borda da sala, o Red já está alinhado com a porta. */
-const EDGE = WALL_WIDTH + 19;
+/**
+ * A esta distância da borda da sala, no fim da parede, o Red já está alinhado com a porta. O vão tem folga dos dois lados,
+ * e por isso ele pode começar a virar logo ao sair dela: a porta fica junto ao vidro, e a cama encostada na parede
+ * precisa estar ao alcance (há um teste).
+ */
+const EDGE = WALL_WIDTH - 2;
 
 export class Layout {
   readonly rooms: Room[] = [];

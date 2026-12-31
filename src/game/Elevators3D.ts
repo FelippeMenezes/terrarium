@@ -6,7 +6,7 @@ import {
 } from './gl';
 import { PipePrints } from './PipePrints';
 import {
-  BOARD_THICKNESS, DOOR_DEPTH, DOOR_HEIGHT, FLOOR_HEIGHT, floorY, PIPE_RADIUS, ROOM_INNER, SHAFT_WIDTH, STRIP_HALF,
+  BOARD_THICKNESS, DOOR_HEIGHT, FLOOR_HEIGHT, floorY, PIPE_DEPTH, PIPE_RADIUS, ROOM_INNER, SHAFT_WIDTH, STRIP_HALF,
 } from './rooms';
 
 // Elevadores: canos de PVC com portas automáticas nas laterais, em 3D e sem imagem.
@@ -221,7 +221,7 @@ export class Elevators3D {
     useAttributes(gl, STRIDE, [
       [3, gl.FLOAT, false, 0], [2, gl.FLOAT, false, 12], [4, gl.UNSIGNED_BYTE, true, 20],
     ]);
-    gl.uniform1f(this.program.uniforms.uDepth!, DOOR_DEPTH);
+    gl.uniform1f(this.program.uniforms.uDepth!, PIPE_DEPTH);
     const visible = this.layout.elevators.filter(({ x, floor }) =>
       Math.abs(x - view.x) <= view.width / 2 + SHAFT_WIDTH
       && Math.abs((floor + 0.5) * FLOOR_HEIGHT - view.y) <= (view.height + FLOOR_HEIGHT) / 2);

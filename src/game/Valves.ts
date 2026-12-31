@@ -11,7 +11,7 @@ export interface Valve {
   /** Meio do volante no mapa. */
   x: number;
   floor: number;
-  /** Quanto está girado, em radianos. Positivo: no sentido contrário ao do relógio, que é o de abrir. */
+  /** Quanto está girado, em radianos. Positivo: no sentido contrário ao do relógio. */
   angle: number;
   /** Quem está com as mãos nele, e em que ângulo o volante estava quando pegou. */
   worker: number | null;
@@ -24,25 +24,28 @@ export type Worker = Pick<Resident, 'id' | 'spot' | 'state' | 'targetX' | 'targe
 export const isTreatingWater = ({ spot, state }: Pick<Worker, 'spot' | 'state'>) =>
   state === 'doing' && (spot === 'filter' || spot === 'valve');
 
-/** Segundos de cada puxada, e quantas seguidas ele dá para abrir, e depois para fechar. */
+/** Segundos de cada puxada, e quantas seguidas ele dá para um lado, e depois para o outro. */
 const PULL_SECONDS = 1.5;
 const PULLS = 4;
 
+/** Puxar para baixo pelo lado direito gira o volante no sentido do relógio; pelo esquerdo, no contrário. */
+const PULL_SIGN = -Math.sign(WATER_POSTS.valve.x);
+
 /**
  * Onde estão as mãos e o volante neste instante. As duas coisas saem da mesma conta: é o que impede a mão de
- * escorregar no aro. `cycle`: ponto da animação `valve`, que anda para trás quando ele fecha.
+ * escorregar no aro. `cycle`: ponto da animação `valve`, que anda para trás na volta.
  */
 export function valveTurn(id: number, now: number): { cycle: number; angle: number } {
   // O id desencontra os vizinhos
   const pulls = (now / 1000 / PULL_SECONDS + id * 0.37) % (PULLS * 2);
   const done = Math.floor(pulls);
-  const opening = done < PULLS;
-  const cycle = opening ? pulls - done : 1 - (pulls - done);
-  return { cycle, angle: VALVE_SWEEP * ((opening ? done : PULLS * 2 - 1 - done) + valvePull(cycle)) };
+  const going = done < PULLS;
+  const cycle = going ? pulls - done : 1 - (pulls - done);
+  return { cycle, angle: PULL_SIGN * VALVE_SWEEP * ((going ? done : PULLS * 2 - 1 - done) + valvePull(cycle)) };
 }
 
 /** De onde o Red fica até o eixo do volante. */
-const HAND_TO_AXLE = STATION.valve.x - WATER_POSTS.valve.x;
+const HAND_TO_AXLE = -WATER_POSTS.valve.x;
 
 export const valvesOf = (layout: Layout): Valve[] => layout.rooms.flatMap((room) => (
   layout.workSpots(room).filter(({ kind }) => kind === 'valve').map(({ x }) => ({
@@ -70,8 +73,8 @@ export function turnValves(valves: Valve[], residents: readonly Worker[], now: n
   return moving;
 }
 
-/** Volante de latão fundido e gasto, com a porca no meio. Igual nos dois modos. */
-export const VALVE_COLORS = { rim: '#a87440', light: '#d3a062', dark: '#4e3118', nut: '#c9b083' };
+/** Volante de ferro pintado de vermelho, com a porca de latão no meio (pedido do dono, a partir de uma foto). Igual nos dois modos. */
+export const VALVE_COLORS = { rim: '#c4101c', light: '#e23a3e', dark: '#5c060c', nut: '#c9b083' };
 export const VALVE_SPOKES = 5;
 /** Meia largura e meia grossura do aro, meia largura dos raios, e raio do miolo e da porca. */
 export const VALVE_SHAPE = { rim: 4.4, thick: 2.8, spoke: 3.1, hub: 6.6, nut: 3 };

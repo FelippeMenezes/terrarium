@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHANGE } from './changing';
-import { BUNK, CLOSET, KITCHEN_POSTS, spotsOf, WHEEL_DEPTH, wheelsOf, workSpotsOf } from './furniture';
+import { BUNK, CLOSET, drinkSpotsOf, KITCHEN_POSTS, spotsOf, WHEEL_DEPTH, wheelsOf, workSpotsOf } from './furniture';
 import { Layout, readPlan, type Room } from './layout';
 import { DOOR_DEPTH, FLOORS, WALL_WIDTH, WORLD_WIDTH } from './map';
 import { createRandom } from './random';
@@ -117,7 +117,8 @@ describe('World', () => {
           && [room.left, room.left + room.width - WALL_WIDTH].some((from) => x >= from && x <= from + WALL_WIDTH));
         if (!inWall || x === previousX) continue;
         crossings++;
-        expect(depth).toBe(DOOR_DEPTH);
+        // Ao sair dela, já pode começar a virar: o vão tem 34 de cada lado
+        expect(Math.abs(depth - DOOR_DEPTH)).toBeLessThanOrEqual(2);
       }
     }
     expect(crossings).toBeGreaterThan(0);
@@ -402,6 +403,50 @@ describe('World', () => {
     expect(finished.size).toBeGreaterThan(6);
   });
 
+  it('em cada bebedouro, bebe um Red por vez, e nunca quem acabou de tratar a água ou de beber', () => {
+    const world = new World(61, new Layout(readPlan(['iw|ww', 'i|i'])));
+    for (let i = 0; i < 25; i++) world.add(someone);
+    const drinkers = new Set<number>();
+    let [finished, workers] = [0, 0];
+    for (let i = 0; i < 20000; i++) {
+      const before = world.residents.map(({ activity, state }) => ({ activity, state }));
+      world.step();
+      const here = world.residents.filter(({ activity }) => activity === 'drink');
+      expect(new Set(here.map(({ targetX, targetFloor }) => `${targetFloor} ${targetX}`)).size).toBe(here.length);
+      world.residents.forEach(({ id, activity, spot, state, x, floor, depth }, at) => {
+        const was = before[at]!;
+        if (was.activity === 'water' && activity !== 'water') workers++;
+        if (was.activity === 'drink' && activity !== 'drink') finished++;
+        if (activity !== 'drink') return;
+        expect(spot).toBe('fountain');
+        if (was.activity !== 'drink') expect(was.activity).not.toBe('water');
+        if (state !== 'doing') {
+          // Bebeu, sai: não recomeça
+          expect(was.activity === 'drink' && was.state === 'doing').toBe(false);
+          return;
+        }
+        drinkers.add(id);
+        const room = world.layout.roomAt(x, floor)!;
+        const place = drinkSpotsOf(room.activity, room.modules).find((one) => Math.abs(room.left + room.width / 2 + one.x - x) < 0.001);
+        expect(place?.depth).toBe(depth);
+      });
+    }
+    expect(drinkers.size).toBeGreaterThan(3);
+    expect(finished).toBeGreaterThan(5);
+    expect(workers).toBeGreaterThan(5);
+  });
+
+  it('quem o jogador manda para a sala de água enquanto bebe vai trabalhar', () => {
+    const world = new World(61, new Layout(readPlan(['iw|i', 'i|i'])));
+    for (let i = 0; i < 3; i++) world.add(someone);
+    const drinker = () => world.residents.find(({ spot, state }) => spot === 'fountain' && state === 'doing');
+    for (let i = 0; i < 40000 && !drinker(); i++) world.step();
+    const resident = drinker()!;
+    expect(world.send(resident.id, resident.x, resident.floor)).toBe(true);
+    expect(resident.activity).not.toBe('drink');
+    expect(resident.spot).not.toBe('fountain');
+  });
+
   it('na sala de água cheia, quem o jogador manda fica em pé, à toa', () => {
     const world = new World(53, new Layout(readPlan(['iw|i'])));
     const [water] = world.layout.rooms.filter(({ activity }) => activity === 'water');
@@ -458,7 +503,7 @@ describe('World', () => {
   });
 
   it.each([['ic|i', 1], ['icc|i', 2], ['iccc|i', 3]] as const)('quem vai comer pega a comida no buffet, senta-se, come e segue; no máximo dois por mesa, e nunca quem acabou de cozinhar (%s)', (plan, modules) => {
-    const world = new World(56, new Layout(readPlan([plan, 'i|i'])));
+    const world = new World(55, new Layout(readPlan([plan, 'i|i'])));
     for (let i = 0; i < 6 + modules * 8; i++) world.add(someone);
     let [meals, together, cooks] = [0, 0, 0];
     const steps = new Map<number, string[]>();

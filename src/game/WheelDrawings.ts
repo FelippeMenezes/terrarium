@@ -1,5 +1,6 @@
 import type Phaser from 'phaser';
-import { GEARS, PINION_HEIGHT, STATION, WHEEL, WHEEL_AXLE, WHEEL_REACH } from '../sim/furniture';
+import { FOUNTAIN, GEARS, PINION_HEIGHT, STATION, WHEEL, WHEEL_AXLE, WHEEL_REACH } from '../sim/furniture';
+import { type Fountain, JET_COLORS, JET_PATH, JET_RADIUS } from './Fountain';
 import { DOOR_INSIDE, DOOR_NAME, DOOR_OUTSIDE, doorPoint, FRIDGE_DOOR, type FridgeDoor, plateOutline } from './Kitchen';
 import type { Project } from './ResidentMotion';
 import { type Valve, VALVE_COLORS, VALVE_SHAPE, VALVE_SPOKES, VALVE_TRACK, valveLobe } from './Valves';
@@ -35,6 +36,8 @@ export class WheelDrawings {
   /** De frente e pequenos: basta girar a imagem, como nas engrenagens. */
   /** Vistas em perspectiva, são riscadas de novo só quando se mexem. */
   private readonly doors: { door: FridgeDoor; graphics: Phaser.GameObjects.Graphics; drawnAt: number | null }[];
+  /** Riscados uma vez: o jato é sempre igual. */
+  private readonly jets: { fountain: Fountain; graphics: Phaser.GameObjects.Graphics }[];
   private readonly valves: { valve: Valve; image: Phaser.GameObjects.Image }[];
 
   constructor(private readonly scene: Phaser.Scene, wheels: Wheels, private readonly project: Project) {
@@ -54,6 +57,16 @@ export class WheelDrawings {
     }));
     // Atrás de quem está diante da geladeira
     this.doors = wheels.fridges.map((door) => ({ door, graphics: layer(FRIDGE_DOOR.depth - 5), drawnAt: null }));
+    // Logo atrás de quem bebe
+    this.jets = wheels.fountains.map((fountain) => {
+      const graphics = layer(FOUNTAIN.depth + 1);
+      const points = JET_PATH.map(([x, height]) => project(fountain.x + x, fountain.floor, FOUNTAIN.depth, height));
+      const { scale } = points[0]!;
+      for (const [color, thick] of [[JET_COLORS.water, 2], [JET_COLORS.light, 0.9]] as const) {
+        graphics.lineStyle(JET_RADIUS * thick * scale, parseInt(color.slice(1), 16)).strokePoints(points);
+      }
+      return { fountain, graphics };
+    });
     this.paintValve();
     this.valves = wheels.valves.map((valve) => {
       const { front, height } = STATION.valve;
@@ -102,7 +115,7 @@ export class WheelDrawings {
     const { context } = texture;
     context.translate(size / 2, size / 2);
     context.scale(GEAR_SCALE, GEAR_SCALE);
-    // Três vezes, cada uma mais fina: o contorno escuro, o latão e o brilho, que arredonda as beiradas
+    // Três vezes, cada uma mais fina: o contorno escuro, a tinta e o brilho, que arredonda as beiradas
     for (const [color, thin] of [[VALVE_COLORS.dark, 0], [VALVE_COLORS.rim, 0.7], [VALVE_COLORS.light, 2.6]] as const) {
       context.fillStyle = color;
       context.strokeStyle = color;
@@ -183,6 +196,10 @@ export class WheelDrawings {
       if (!shown || drawing.drawnAt === door.angle) continue;
       this.drawDoor(drawing);
       drawing.drawnAt = door.angle;
+    }
+    for (const { fountain, graphics } of this.jets) {
+      const { x, y } = this.project(fountain.x, fountain.floor, FOUNTAIN.depth, FOUNTAIN.height);
+      graphics.setVisible(fountain.flowing && visible.contains(x, y));
     }
     for (const { valve, image } of this.valves) {
       image.setVisible(visible.contains(image.x, image.y)).setRotation(-valve.angle);

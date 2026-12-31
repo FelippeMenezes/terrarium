@@ -15,7 +15,7 @@ export const TILT = 0.13;
 
 export type Clip = 'walk' | 'ride' | 'eat' | 'dance' | 'sleep' | 'away' | 'toward' | 'lie' | 'climb' | 'lieSide' | 'sleepSide'
   | 'run' | 'runAway' | 'runToward' | 'dangle' | 'inspect' | 'valve'
-  | 'carry' | 'carryAway' | 'carryToward' | 'fetch' | 'cook' | 'pan' | 'serve' | 'change' | 'eatAway' | 'sit' | 'sitAway';
+  | 'carry' | 'carryAway' | 'carryToward' | 'fetch' | 'cook' | 'pan' | 'serve' | 'change' | 'eatAway' | 'sit' | 'sitAway' | 'drink';
 const LENGTHS: Record<Clip, number> = {
   walk: 14,
   /** Parado. Os instantes de cada foto estão em RIDE_TIMES. */
@@ -64,6 +64,8 @@ const LENGTHS: Record<Clip, number> = {
   /** Sentando-se à mesa, de frente e de costas para o vidro. De trás para a frente, levanta. */
   sit: 5,
   sitAway: 5,
+  /** Curvando-se sobre o bebedouro, bebendo do jato e secando a boca. Os instantes estão em DRINK_TIMES. */
+  drink: 10,
 };
 
 /** Primeiro quadro e quantidade de quadros de cada animação, em sequência na folha. */
@@ -88,11 +90,15 @@ const CHANGE_TIMES = [
   ...Array.from({ length: 8 }, (_, i) => CHANGE.jump.from + ((i + 0.01) / 8) * (CHANGE.jump.to - CHANGE.jump.from)),
   CHANGE.jump.to, 2.8, 3, 3.4,
 ].map((seconds) => seconds / CHANGE.seconds);
+/** Os de `drink`: mais fotos ao se curvar e ao se endireitar. */
+const DRINK_TIMES = [0, 0.05, 0.1, 0.16, 0.34, 0.5, 0.66, 0.79, 0.85, 0.91];
+/** Trecho de `drink` em que o botão está apertado e há água no bebedouro. */
+export const DRINK_JET = { from: 0.12, to: 0.78 };
 /** Animações de fotos em instantes desiguais. */
-const TIMES: Partial<Record<Clip, number[]>> = { ride: RIDE_TIMES, change: CHANGE_TIMES };
+const TIMES: Partial<Record<Clip, number[]>> = { ride: RIDE_TIMES, change: CHANGE_TIMES, drink: DRINK_TIMES };
 
 /** Têm começo e fim, em vez de se repetir. */
-export const hasEnd = (clip: Clip) => clip === 'fetch' || clip === 'pan' || clip === 'serve' || clip === 'change' || clip === 'sit' || clip === 'sitAway';
+export const hasEnd = (clip: Clip) => clip === 'fetch' || clip === 'pan' || clip === 'serve' || clip === 'change' || clip === 'sit' || clip === 'sitAway' || clip === 'drink';
 
 /** Quadro de uma animação que se repete, a partir do seu começo na folha. */
 export function frameAt(clip: Clip, cycle: number): number {

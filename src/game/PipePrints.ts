@@ -3,7 +3,7 @@ import {
   createBuffer, createProgram, createTexture, PROJECT, useAttributes, useProgram, type Program, type View,
 } from './gl';
 import { drawPrints, NARROW, PIPE_SIDES, pipeSide, PRINT } from './pipeBrand';
-import { DOOR_DEPTH, floorY, PIPE_RADIUS } from './rooms';
+import { floorY, PIPE_DEPTH, PIPE_RADIUS } from './rooms';
 
 // A marca do fabricante sobre os canos do 3D: uma película curva, logo à frente do PVC.
 
@@ -15,7 +15,7 @@ const VERTEX = `
   ${PROJECT}
   void main() {
     float r = ${(PIPE_RADIUS + 0.4).toFixed(1)};
-    float depth = ${DOOR_DEPTH.toFixed(1)} - cos(aPoint.x) * r;
+    float depth = ${PIPE_DEPTH.toFixed(1)} - cos(aPoint.x) * r;
     gl_Position = project(vec3(uPlace.x + sin(aPoint.x) * r, uPlace.y - aPoint.y, depth), depth);
     vUv = vec2((uPlace.z + .5 + aPoint.x / ${(2 * PRINT.angle).toFixed(5)}) / ${PIPE_SIDES.toFixed(1)},
       (${PRINT.top.toFixed(1)} - aPoint.y) / ${(PRINT.top - PRINT.bottom).toFixed(1)});

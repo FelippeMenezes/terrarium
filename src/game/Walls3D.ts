@@ -8,7 +8,7 @@ import {
 } from './gl';
 import { isUnlit } from './roomLights';
 import {
-  BOARD_THICKNESS, DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLOOR_HEIGHT, floorY, GLASS_RECESS, GLASS_THICKNESS, ROOM_INNER, SHAFT_WIDTH, WALL_WIDTH,
+  BOARD_THICKNESS, DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLOOR_HEIGHT, floorY, GLASS_RECESS, GLASS_THICKNESS, PIPE_DEPTH, ROOM_INNER, SHAFT_WIDTH, WALL_WIDTH,
 } from './rooms';
 
 // Paredes entre as salas e o vão do elevador, com as portas de correr. O lado da parede
@@ -49,13 +49,13 @@ const SLAB = TOP - FLOOR_HEIGHT;
 const FLOOR = -BOARD_THICKNESS;
 const CEILING = TOP + BOARD_THICKNESS;
 /** Fundo do vão, logo atrás do cano. */
-const BACK = DOOR_DEPTH + 60;
+const BACK = PIPE_DEPTH + 60;
 /** A folha corre para dentro da parede e deixa só uma beirada. */
 const SLIDE = DOOR_HALF * 2 - 3;
 
 const TINT: Record<Activity, Color> = {
   sleep: [0.7, 0.74, 0.96], party: [0.96, 0.74, 0.86], eat: [1, 0.93, 0.82], cook: [1, 0.93, 0.82], idle: [0.9, 0.86, 0.8], generate: [0.9, 0.86, 0.8],
-  glass: [1, 1, 1], water: [0.86, 0.92, 0.95],
+  glass: [1, 1, 1], water: [0.86, 0.92, 0.95], drink: [0.86, 0.92, 0.95],
 };
 
 /** Quanto da luz sobra na porta de uma sala trancada, que fica apagada. */

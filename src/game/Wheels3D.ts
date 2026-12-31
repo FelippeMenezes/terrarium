@@ -1,5 +1,6 @@
-import { GEARS, PINION_HEIGHT, STATION, WHEEL, WHEEL_AXLE } from '../sim/furniture';
+import { FOUNTAIN, GEARS, PINION_HEIGHT, STATION, WHEEL, WHEEL_AXLE } from '../sim/furniture';
 import type { Room } from '../sim/layout';
+import { JET_COLORS, JET_PATH, JET_RADIUS } from './Fountain';
 import { DOOR_INSIDE, DOOR_NAME, DOOR_OUTSIDE, doorPoint, FRIDGE_DOOR, plateOutline } from './Kitchen';
 import { COLOR_FRAGMENT, type Color, hex } from './ColorMesh';
 import { createBuffer, createProgram, PROJECT, useAttributes, useProgram, type Program, type View } from './gl';
@@ -59,6 +60,7 @@ export class Wheels3D {
   private readonly pinion: Part;
   private readonly valve: Part;
   private readonly door: Part;
+  private readonly jet: Part;
 
   constructor(private readonly gl: WebGLRenderingContext, private readonly wheels: Wheels) {
     this.wheel = this.part(() => {
@@ -79,6 +81,7 @@ export class Wheels3D {
 
     this.valve = this.part(() => this.addValve());
     this.door = this.part(() => this.addDoor());
+    this.jet = this.part(() => this.addJet());
 
     const total = this.points.length / 6;
     const data = new ArrayBuffer(total * STRIDE);
@@ -116,7 +119,7 @@ export class Wheels3D {
 
   private addValve(): void {
     const { front } = STATION.valve;
-    const brass = hex(VALVE_COLORS.rim);
+    const paint = hex(VALVE_COLORS.rim);
     const { rim, thick, spoke, hub, nut } = VALVE_SHAPE;
     // O aro: largo e achatado, com a beirada de fora em gomos
     const [around, round] = [120, 10];
@@ -129,7 +132,7 @@ export class Wheels3D {
         const edge = Math.max(0, out);
         const r = VALVE_TRACK + out * rim + edge * lobe.out;
         const tilt = -edge * lobe.slope;
-        const at = this.vertex([x * r, y * r, front + deep * thick], [x * out - y * tilt, y * out + x * tilt, deep], brass);
+        const at = this.vertex([x * r, y * r, front + deep * thick], [x * out - y * tilt, y * out + x * tilt, deep], paint);
         if (i < around && j < round) {
           const next = at + round + 1;
           this.triangles.push(at, next, next + 1, at, next + 1, at + 1);
@@ -139,10 +142,20 @@ export class Wheels3D {
     // Raios grossos: os vãos entre eles viram os furos arredondados do metal fundido
     for (let i = 0; i < VALVE_SPOKES; i++) {
       const at = (i / VALVE_SPOKES) * Math.PI * 2;
-      this.addBar([...this.around(2, at), front], [...this.around(VALVE_TRACK, at), front], spoke, brass);
+      this.addBar([...this.around(2, at), front], [...this.around(VALVE_TRACK, at), front], spoke, paint);
     }
-    this.addHub(hub, front - 2.5, brass);
+    this.addHub(hub, front - 2.5, paint);
     this.addHub(nut, front - 5, hex(VALVE_COLORS.nut));
+  }
+
+  /** O jato do bebedouro, a partir do chão, e um risco claro na frente dele. */
+  private addJet(): void {
+    const { depth } = FOUNTAIN;
+    const line = (out: number, thick: number, color: Color) => {
+      for (let i = 1; i < JET_PATH.length; i++) this.addBar([...JET_PATH[i - 1]!, depth - out], [...JET_PATH[i]!, depth - out], thick, color);
+    };
+    line(0, JET_RADIUS, hex(JET_COLORS.water));
+    line(JET_RADIUS * 0.7, JET_RADIUS * 0.5, hex(JET_COLORS.light));
   }
 
   /** A partir da dobradiça, com a porta fechada: x para a direita e profundidade negativa para fora. */
@@ -206,6 +219,13 @@ export class Wheels3D {
       prepare();
       gl.uniform1f(uniforms.uLight!, room.locked ? UNLIT : 1);
       this.drawPart(this.valve, x, floorY(floor) - STATION.valve.height, angle);
+    }
+    for (const { room, x, floor, flowing } of this.wheels.fountains) {
+      if (!flowing || !rooms.includes(room)) continue;
+      prepare();
+      gl.uniform1f(uniforms.uLight!, 1.3);
+      gl.uniform3f(uniforms.uSwing!, 1, 0, 0);
+      this.drawPart(this.jet, x, floorY(floor), 0);
     }
     for (const door of this.wheels.fridges) {
       const { room, floor, angle } = door;
