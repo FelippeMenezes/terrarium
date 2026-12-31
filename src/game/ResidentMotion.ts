@@ -1,5 +1,4 @@
 import type Phaser from 'phaser';
-import { BUNK } from '../sim/furniture';
 import type { Layout } from '../sim/layout';
 import { CHANGE } from '../sim/changing';
 import type { Resident } from '../sim/types';
@@ -9,6 +8,9 @@ import { jumpHeight } from './closetVisit';
 import { isDrinking } from './Fountain';
 import { fridgeVisit, PAN_SECONDS } from './Kitchen';
 import { isAsleep } from './snore';
+import { isInToilet, isVisiting } from './Toilet';
+import { VISIT } from '../sim/toiletVisit';
+import { BUNK, TOILET } from '../sim/furniture';
 import { isTreatingWater, valveTurn } from './Valves';
 import { isRunningInWheel, wheelStep } from './Wheels';
 
@@ -80,6 +82,11 @@ export class ResidentMotion {
     this.height += step;
     if (resident.changing && resident.state === 'doing') this.height += jumpHeight(this.changing(progress));
     this.screen = project(this.x, this.floor, this.depth, this.height);
+    if (isInToilet(resident, this.depth)) {
+      // Os braços abertos não atravessam a garrafa
+      const edge = (side: number) => project(resident.targetX + side * (TOILET.radius - 1), this.floor, TOILET.depth, 0).x;
+      this.screen = { ...this.screen, from: edge(-1), to: edge(1) };
+    }
     const { x, y } = this.screen;
     this.visible = x > area.left - 60 && x < area.right + 60 && y > area.top && y < area.bottom + 120;
     if (this.visible) this.pose(progress, inBed, climbed, now);
@@ -101,6 +108,23 @@ export class ResidentMotion {
     smooth.depth += (depth - smooth.depth) * ease;
     this.x = smooth.x;
     this.depth = smooth.depth;
+  }
+
+  /** Corre a porta, entra, senta-se, toma banho e sai, no relógio da simulação (VISIT). */
+  private visitToilet(progress: number, play: (clip: Clip, cycle: number) => void, idle: number): void {
+    const { resident } = this;
+    const seconds = Math.max(0, lerp(resident.elapsed - STEP_SECONDS, resident.elapsed, progress));
+    const within = ({ from, to }: { from: number; to: number }) => (seconds - from) / (to - from);
+    if (seconds < VISIT.enter.from) return play('slide', seconds / VISIT.enter.from);
+    if (seconds < VISIT.enter.to || seconds > VISIT.leave.from) {
+      const cycle = resident.id * 0.37 + lerp(resident.previousWalked, resident.walked, progress) / WALK_CYCLE;
+      return play(seconds < VISIT.enter.to ? 'away' : 'toward', cycle);
+    }
+    if (seconds > VISIT.bathe.from && seconds < VISIT.bathe.to) return play('bathe', (seconds - VISIT.bathe.from) / 5.2);
+    if (seconds < VISIT.sit.from || seconds > VISIT.rise.to) return play('ride', idle);
+    if (seconds < VISIT.sit.to) return play('squat', within(VISIT.sit));
+    if (seconds > VISIT.rise.from) return play('squat', 1 - within(VISIT.rise));
+    return play('seated', (seconds - VISIT.sit.to) / 2.8);
   }
 
   private pose(progress: number, inBed: number, climbed: number, now: number): void {
@@ -128,6 +152,7 @@ export class ResidentMotion {
         return resident.spot === 'valve' ? play('valve', valveTurn(resident.id, now).cycle) : play('inspect', seconds / 7);
       }
       if (isDrinking(resident)) return play('drink', Math.max(0, lerp(resident.elapsed - STEP_SECONDS, resident.elapsed, progress)) / DRINK_SECONDS);
+      if (isVisiting(resident)) return this.visitToilet(progress, play, idle);
       if (resident.spot === 'fridge') {
         return play('fetch', fridgeVisit({ remaining: lerp(resident.remaining + STEP_SECONDS, resident.remaining, progress) }, FRIDGE_SECONDS));
       }

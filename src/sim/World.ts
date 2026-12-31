@@ -3,12 +3,13 @@ import { chooseActivity } from './chooseActivity';
 import { FOOD_IDS } from './food';
 import {
   BUNK, CLOSET, drinkSpotsOf, hasCloset, hasDiner, isStool, ladderSide, pathLength, pointAlong, type Spot, type SpotKind, spotsOf,
-  STOOL_PATHS, type StoolKind, STOOLS, workSpotsOf,
+  STOOL_PATHS, type StoolKind, STOOLS, toiletSpotsOf, workSpotsOf,
 } from './furniture';
 import { FLOOR_COST, Layout, type Room } from './layout';
 import { DOOR_DEPTH, FLOORS, FREE_DEPTH, WORLD_WIDTH } from './map';
 import { createRandom } from './random';
 import { randomPlan } from './randomPlan';
+import { toiletDepth, VISIT } from './toiletVisit';
 import type { Activity, Needs, NewResident, Resident, Stop } from './types';
 import { isWearable, type Outfit, PAJAMAS, pickOutfit } from './wardrobe';
 
@@ -59,8 +60,10 @@ const SIT_SECONDS = 1.2;
 export const DRINK_SECONDS = 7;
 /** Chance de quem vai escolher o que fazer passar antes no bebedouro, se houver um livre. */
 const DRINK_CHANCE = 0.15;
+/** O mesmo, para o banheiro. Quem mais o limita é a fila: há um só, na sala de água maior. */
+const TOILET_CHANCE = 0.15;
 
-/** Necessidade que cada atividade recupera. Ficar à toa, beber água ou trabalhar não recupera nenhuma. */
+/** Necessidade que cada atividade recupera. Ficar à toa, beber água, ir ao banheiro ou trabalhar não recupera nenhuma. */
 export const NEED_OF: Partial<Record<Activity, keyof Needs>> = {
   sleep: 'energy',
   party: 'fun',
@@ -193,8 +196,13 @@ export class World {
     if (!room || !resident) return false;
     const { layout } = this;
     const leaving = resident.changing === 'daywear';
-    // Já está lá, ou a caminho: não recomeça. Quem só foi beber água obedece, e vai trabalhar.
-    if (!leaving && resident.activity !== 'drink' && layout.roomAt(resident.targetX, resident.targetFloor) === room) return true;
+    // No banheiro, primeiro termina: levanta-se, abre a porta e sai.
+    if (resident.spot === 'toilet' && resident.state === 'doing' && resident.elapsed >= VISIT.enter.from) {
+      resident.sentTo = { x: room.left + room.width / 2, floor: room.floor };
+      return true;
+    }
+    // Já está lá, ou a caminho: não recomeça. Quem só foi beber água ou ao banheiro obedece, e vai trabalhar.
+    if (!leaving && resident.activity !== 'drink' && resident.activity !== 'toilet' && layout.roomAt(resident.targetX, resident.targetFloor) === room) return true;
 
     if (resident.look.outfit !== PAJAMAS) {
       resident.changing = null;
@@ -333,6 +341,7 @@ export class World {
     if (spot === 'fridge') return FRIDGE_SECONDS;
     if (spot === 'buffet') return SERVE_SECONDS;
     if (spot === 'fountain') return DRINK_SECONDS;
+    if (spot === 'toilet') return VISIT.seconds;
     if (!spot || spot === 'lower' || spot === 'upper') return this.between(4, 9);
     const { least, extra } = spot === 'stove' ? COOK_SECONDS : WORK_SECONDS;
     return least + this.random() * extra;
@@ -380,6 +389,7 @@ export class World {
     // Na metade do tempo na chapa, a comida fica pronta
     if (resident.spot === 'stove' && resident.elapsed >= resident.remaining) resident.cooked = true;
     if (resident.changing) this.change(resident);
+    if (resident.spot === 'toilet') this.visitToilet(resident);
     if (resident.remaining > 0) return;
     const room = this.layout.roomAt(resident.x, resident.floor)!;
     if (resident.changing === 'nightwear') {
@@ -395,6 +405,17 @@ export class World {
       resident.changing = null;
       this.startNextActivity(resident);
     }
+  }
+
+  /** Entra, senta-se, toma banho e sai, no relógio da visita. Se o jogador o chamou, levanta-se logo e pula o banho. */
+  private visitToilet(resident: Resident): void {
+    const { sentTo, elapsed } = resident;
+    if (sentTo && elapsed >= VISIT.sit.to && elapsed < VISIT.rise.from) resident.elapsed = VISIT.rise.from;
+    else if (sentTo && elapsed >= VISIT.rise.to && elapsed < VISIT.bathe.to) resident.elapsed = VISIT.bathe.to;
+    if (resident.elapsed !== elapsed) resident.remaining = VISIT.seconds - resident.elapsed;
+    const { depth } = resident;
+    resident.depth = toiletDepth(resident.elapsed);
+    resident.walked += Math.abs(resident.depth - depth);
   }
 
   /** Recua para as portas abrirem e, no alto do salto, já está com a outra roupa. */
@@ -425,7 +446,7 @@ export class World {
     resident.meal = null;
     resident.cooked = false;
     const told = ordered ?? (sentTo && this.layout.roomAt(sentTo.x, sentTo.floor)) ?? null;
-    if (!told && this.goToDrink(resident)) return;
+    if (!told && (this.goToToilet(resident) || this.goToDrink(resident))) return;
     const room = told ?? this.chooseRoom(resident);
     // Só come quem decidiu comer: quem o jogador manda para a cozinha vai cozinhar.
     if (!told && resident.activity === 'eat') {
@@ -461,16 +482,27 @@ export class World {
    * seguida (regra do dono), nem quem acabou de beber. Devolve se foi.
    */
   private goToDrink(resident: Resident): boolean {
-    const { x, floor, activity } = resident;
+    const { activity } = resident;
     if (activity === 'water' || activity === 'drink') return false;
+    return this.stopBy(resident, 'drink', drinkSpotsOf, DRINK_CHANCE);
+  }
+
+  /** O mesmo, no banheiro. Vai quem acabou qualquer atividade, menos quem acabou de sair dele. */
+  private goToToilet(resident: Resident): boolean {
+    return resident.activity !== 'toilet' && this.stopBy(resident, 'toilet', toiletSpotsOf, TOILET_CHANCE);
+  }
+
+  /** Sorteia uma parada no lugar livre mais perto, entre os que `spotsIn` dá. */
+  private stopBy(resident: Resident, activity: Activity, spotsIn: typeof drinkSpotsOf, chance: number): boolean {
+    const { x, floor } = resident;
     const { layout } = this;
     const [nearest] = layout.rooms.filter(({ locked }) => !locked)
-      .flatMap((room) => drinkSpotsOf(room.activity, room.modules).map((spot) => ({ ...spot, room, x: room.left + room.width / 2 + spot.x })))
+      .flatMap((room) => spotsIn(room.activity, room.modules).map((spot) => ({ ...spot, room, x: room.left + room.width / 2 + spot.x })))
       .filter((spot) => !this.isTaken(spot.room, resident, spot.x) && layout.reachable({ x, floor }, { x: spot.x, floor: spot.room.floor }))
       .sort((a, b) => this.distanceTo(a.room, resident) - this.distanceTo(b.room, resident));
-    // O sorteio fica por último: sem bebedouro livre, nem acontece
-    if (!nearest || this.random() >= DRINK_CHANCE) return false;
-    resident.activity = 'drink';
+    // O sorteio fica por último: sem lugar livre, nem acontece
+    if (!nearest || this.random() >= chance) return false;
+    resident.activity = activity;
     this.travel(resident, nearest.room, nearest.x, nearest.depth, nearest.kind);
     return true;
   }
@@ -526,7 +558,7 @@ export class World {
   }
 
   private chooseRoom(resident: Resident): Room {
-    const crowd: Record<Activity, number> = { eat: 0, sleep: 0, party: 0, idle: 0, generate: 0, glass: 0, water: 0, cook: 0, drink: 0 };
+    const crowd: Record<Activity, number> = { eat: 0, sleep: 0, party: 0, idle: 0, generate: 0, glass: 0, water: 0, cook: 0, drink: 0, toilet: 0 };
     for (const other of this.residents) {
       if (other !== resident) crowd[other.activity]++;
     }
@@ -640,8 +672,8 @@ export class World {
   private guestsByRoom(eating: boolean): Map<Room, number> {
     const count = new Map<Room, number>();
     for (const { targetX, targetFloor, activity } of this.residents) {
-      // Quem só foi beber água não ocupa vaga de quem trabalha
-      if ((activity === 'eat') !== eating || activity === 'drink') continue;
+      // Quem só foi beber água ou ao banheiro não ocupa vaga de quem trabalha
+      if ((activity === 'eat') !== eating || activity === 'drink' || activity === 'toilet') continue;
       const room = this.layout.roomAt(targetX, targetFloor);
       if (room) count.set(room, (count.get(room) ?? 0) + 1);
     }

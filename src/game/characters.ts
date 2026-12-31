@@ -15,7 +15,8 @@ export const TILT = 0.13;
 
 export type Clip = 'walk' | 'ride' | 'eat' | 'dance' | 'sleep' | 'away' | 'toward' | 'lie' | 'climb' | 'lieSide' | 'sleepSide'
   | 'run' | 'runAway' | 'runToward' | 'dangle' | 'inspect' | 'valve'
-  | 'carry' | 'carryAway' | 'carryToward' | 'fetch' | 'cook' | 'pan' | 'serve' | 'change' | 'eatAway' | 'sit' | 'sitAway' | 'drink';
+  | 'carry' | 'carryAway' | 'carryToward' | 'fetch' | 'cook' | 'pan' | 'serve' | 'change' | 'eatAway' | 'sit' | 'sitAway' | 'drink'
+  | 'slide' | 'squat' | 'seated' | 'bathe';
 const LENGTHS: Record<Clip, number> = {
   walk: 14,
   /** Parado. Os instantes de cada foto estão em RIDE_TIMES. */
@@ -66,6 +67,13 @@ const LENGTHS: Record<Clip, number> = {
   sitAway: 5,
   /** Curvando-se sobre o bebedouro, bebendo do jato e secando a boca. Os instantes estão em DRINK_TIMES. */
   drink: 10,
+  /** Correndo a porta do banheiro, de costas para o vidro. */
+  slide: 4,
+  /** Sentando-se no banheiro, e já sentado. Só se vê a sombra: ver SHADOW_CLIPS. */
+  squat: 5,
+  seated: 4,
+  /** Tomando banho: esfrega o cabelo e depois um braço. */
+  bathe: 10,
 };
 
 /** Primeiro quadro e quantidade de quadros de cada animação, em sequência na folha. */
@@ -76,6 +84,10 @@ for (const clip of Object.keys(LENGTHS) as Clip[]) {
   next += LENGTHS[clip];
 }
 export const FRAME_COUNT = next;
+
+/** Só aparecem como sombra, com a porta do banheiro fechada: a foto colorida delas não ocupa memória. */
+const SHADOW_CLIPS: Clip[] = ['squat', 'seated', 'bathe'];
+export const isShadowOnly = (frame: number) => SHADOW_CLIPS.some((clip) => frame >= CLIPS[clip].start && frame < CLIPS[clip].start + CLIPS[clip].length);
 
 /** Segundos de um ciclo de quem está parado: longo, para o jeito de ficar em pé não parecer relógio. */
 export const IDLE_SECONDS = 9.6;
@@ -98,7 +110,7 @@ export const DRINK_JET = { from: 0.12, to: 0.78 };
 const TIMES: Partial<Record<Clip, number[]>> = { ride: RIDE_TIMES, change: CHANGE_TIMES, drink: DRINK_TIMES };
 
 /** Têm começo e fim, em vez de se repetir. */
-export const hasEnd = (clip: Clip) => clip === 'fetch' || clip === 'pan' || clip === 'serve' || clip === 'change' || clip === 'sit' || clip === 'sitAway' || clip === 'drink';
+export const hasEnd = (clip: Clip) => clip === 'fetch' || clip === 'pan' || clip === 'serve' || clip === 'change' || clip === 'sit' || clip === 'sitAway' || clip === 'drink' || clip === 'slide' || clip === 'squat';
 
 /** Quadro de uma animação que se repete, a partir do seu começo na folha. */
 export function frameAt(clip: Clip, cycle: number): number {

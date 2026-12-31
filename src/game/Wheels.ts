@@ -5,6 +5,7 @@ import { FRIDGE_SECONDS, RUN_SPEED } from '../sim/World';
 import { smooth } from './characters';
 import { type Fountain, fountainsOf, runFountains } from './Fountain';
 import { type FridgeDoor, fridgesOf, swingFridges } from './Kitchen';
+import { slideToilets, type Toilet, toiletsOf } from './Toilet';
 import { turnValves, type Valve, valvesOf } from './Valves';
 
 /** Quanto a roda gira por segundo, em radianos, para acompanhar os pés de quem corre. */
@@ -25,7 +26,7 @@ export interface Wheel {
   speed: number;
 }
 
-type Runner = Pick<Resident, 'id' | 'spot' | 'state' | 'targetX' | 'targetFloor' | 'remaining'>;
+type Runner = Pick<Resident, 'id' | 'spot' | 'state' | 'targetX' | 'targetFloor' | 'remaining' | 'elapsed'>;
 
 export const isRunningInWheel = ({ spot, state }: Pick<Runner, 'spot' | 'state'>) => spot === 'wheel' && state === 'doing';
 /** Para que lado corre na roda: 1 = direita, -1 = esquerda. Sempre o mesmo para cada Red. */
@@ -43,13 +44,16 @@ export class Wheels {
   readonly fridges: FridgeDoor[];
   /** E os jatos dos bebedouros: ver Fountain.ts. */
   readonly fountains: Fountain[];
-  /** Alguma roda, volante, porta de geladeira ou jato se mexeu neste quadro. */
+  /** E as portas dos banheiros: ver Toilet.ts. */
+  readonly toilets: Toilet[];
+  /** Alguma roda, volante, porta de geladeira ou de banheiro, ou jato se mexeu neste quadro. */
   moving = false;
 
   constructor(layout: Layout) {
     this.valves = valvesOf(layout);
     this.fridges = fridgesOf(layout);
     this.fountains = fountainsOf(layout);
+    this.toilets = toiletsOf(layout);
     this.all = layout.rooms.filter(({ activity }) => activity === 'generate').flatMap((room) =>
       wheelsOf(room.modules).map((x) => ({ room, x: room.left + room.width / 2 + x, floor: room.floor, angle: 0, speed: 0 })));
   }
@@ -59,7 +63,8 @@ export class Wheels {
     const time = Math.min(delta, 250);
     const swinging = swingFridges(this.fridges, residents, time, FRIDGE_SECONDS);
     const running = runFountains(this.fountains, residents);
-    this.moving = turnValves(this.valves, residents, now) || swinging || running;
+    const sliding = slideToilets(this.toilets, residents, time);
+    this.moving = turnValves(this.valves, residents, now) || swinging || running || sliding;
     for (const wheel of this.all) {
       const runner = residents.find((resident) => isRunningInWheel(resident)
         && resident.targetFloor === wheel.floor && Math.abs(resident.targetX - wheel.x) < 1);

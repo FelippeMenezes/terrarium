@@ -287,10 +287,36 @@ export const SPARE_MOTOR_ENDS = { front: MOTOR.length / 2 + 2.4 + GEARS.pinion.t
 export const wheelsOf = (modules: Modules): number[] =>
   ledsOf(modules).flatMap((middle) => [middle - WHEEL.spread, middle + WHEEL.spread]);
 
+/**
+ * Onde ficam os dois Reds de cada estação: o do filtro, com a prancheta, e o do registro, com as mãos no volante.
+ * O x é a partir do meio do filtro e do eixo do volante: se eles mudam de lugar, quem trabalha neles vai junto.
+ */
+export const WATER_POSTS = {
+  /** Na frente da torre, e não ao lado dela (pedido do dono). */
+  filter: { x: 0, depth: 138 },
+  /** Sempre pelo lado direito do volante (pedido do dono). */
+  valve: { x: 36 },
+};
+
+/** Onde se bebe: ao lado da bacia, de perfil para o vidro. O x é a partir do meio dela. */
+export const FOUNTAIN_POST = { x: -25 };
+/** Do meio da torre do filtro até cada perna, e até a ponta das travessas, que passam delas. */
+const TOWER_LEG = 33;
+export const TOWER_HALF = TOWER_LEG + 9;
+const PUMP_HALF = 5.6 * CM;
+const BOTTLE_RADIUS = 3.1 * CM;
+/**
+ * Tudo o mais à esquerda possível do módulo, um objeto depois do outro, a partir da parede (pedido do dono, primeiro na
+ * sala pequena e depois nas três). Quem limita não são os objetos, e sim os Reds: um cabe entre o volante e a torre, e
+ * outro, entre ela e a bacia. A base da bomba passa 1,5 de cada lado dela.
+ */
+const PUMP_X = WALL_WIDTH - MODULE_WIDTH / 2 + PUMP_HALF + 3.5;
+const FILTER_X = PUMP_X + WATER_POSTS.valve.x + 21.5 + TOWER_HALF;
+const BOTTLE_X = FILTER_X + TOWER_HALF + 10 - FOUNTAIN_POST.x;
 /** Bomba preta de aquário grande, de 11,2 x 8,8 x 8 cm. `bottom`: do chão até a base dela. */
-const PUMP = { x: -98, bottom: 80, halfWidth: 5.6 * CM, halfDepth: 4 * CM, height: 8.8 * CM, depth: BACK_WALL - 4 * CM };
+const PUMP = { x: PUMP_X, bottom: 80, halfWidth: PUMP_HALF, halfDepth: 4 * CM, height: 8.8 * CM, depth: BACK_WALL - 4 * CM };
 /** Garrafa de água de 500 ml, em pé: a água já tratada. */
-const BOTTLE = { x: 118, radius: 3.1 * CM, height: 20 * CM, depth: 196 };
+const BOTTLE = { x: BOTTLE_X, radius: BOTTLE_RADIUS, height: 20 * CM, depth: 196 };
 /**
  * Sala de tratamento de água: uma estação por módulo, igual nos três tamanhos de sala, com objetos de casa no tamanho
  * real. A água segue da esquerda para a direita: a bomba a leva ao filtro, e dele ela entra no alto da garrafa, de onde
@@ -300,11 +326,11 @@ export const STATION = {
   /** Empurra a água suja para o filtro. Fica no alto, presa na parede do fundo, logo abaixo do cano de água do teto. */
   pump: PUMP,
   /**
-   * Garrafa PET de 500 ml, sem o fundo e de cabeça para baixo, em uma torre de palitos de picolé, no meio do vão entre a
-   * bomba e a garrafa. `leg`: até cada perna.
+   * Garrafa PET de 500 ml, sem o fundo e de cabeça para baixo, em uma torre de palitos de picolé. `leg`: até cada
+   * perna. As duas mangueiras passam pela frente dele (pedido do dono).
    */
   filter: {
-    x: (PUMP.x + PUMP.halfWidth + BOTTLE.x - BOTTLE.radius) / 2, radius: 3.25 * CM, leg: 33, rail: 70, top: 154, depth: 198,
+    x: FILTER_X, radius: 3.25 * CM, leg: TOWER_LEG, rail: 70, top: 154, depth: 198,
   },
   /**
    * Registro de latão, no cano que sobe até a bomba. `height`: do chão ao eixo do volante, de 5 cm; `front`: profundidade
@@ -312,8 +338,8 @@ export const STATION = {
    */
   valve: { x: PUMP.x, height: 58, radius: 2.5 * CM, front: 156, depth: 175 },
   bottle: BOTTLE,
-  /** Tubo de caneta que sai da base da garrafa, à altura `bottom`, e sobe ao lado dela até o cano do teto. */
-  riser: { x: 160, bottom: 12 },
+  /** Tubo de caneta que sai da base da garrafa, à altura `bottom`, e sobe ao lado dela até o cano do teto. Quase encosta nela, para caber o banheiro. */
+  riser: { x: BOTTLE_X + BOTTLE_RADIUS + WATER.joint + 2, bottom: 12 },
   /**
    * Cano de PVC da casa, de 25 mm, o de água fria: sai da parede rente ao chão, à altura `height`, faz uma curva e sobe
    * até a base da bomba. É por ele que a água suja chega.
@@ -331,93 +357,66 @@ export const FOUNTAIN = {
   depth: BOTTLE.depth - BOTTLE.radius - 1.5 * CM + 1,
   nozzle: { x: 8, up: 3 }, apex: 57, land: -6,
 };
-/** Onde se bebe: ao lado da bacia, de perfil para o vidro. O x é a partir do meio dela. */
-export const FOUNTAIN_POST = { x: -25 };
 /** Bebedouros de uma sala, a partir do meio dela. Não é lugar de trabalho: por isso não está em `workSpotsOf`. */
 export const drinkSpotsOf = (activity: Activity, modules: Modules): (Spot & { depth: number })[] => (
   activity === 'water'
     ? ledsOf(modules).map((middle) => ({ kind: 'fountain', x: middle + BOTTLE.x + FOUNTAIN_POST.x, depth: FOUNTAIN.depth })) : []);
-/** Do meio da torre do filtro até a ponta das travessas, que passam das pernas. */
-export const TOWER_HALF = STATION.filter.leg + 9;
+/** Do meio do banheiro até o cano dele. */
+const TOILET_PIPE = 35;
 /**
- * Garrafa cheia, de reserva, só na sala maior (pedido do dono), entre a segunda estação e a terceira. Igual à do
- * bebedouro, mas encostada na parede do fundo. O x é a partir do meio da sala. Entre as outras estações, no lugar dela
- * ficam os tubos de reposição.
+ * Banheiros (pedido do dono), um por módulo, à direita da garrafa de água, encostados na parede do fundo e o mais perto da
+ * lateral que o cano deles deixa: uma garrafa igual à de água, com uma porta recortada nela mesma, que corre em volta.
+ * `x`: a partir do meio do módulo.
  */
-export const SPARE_BOTTLE = { x: MODULE_WIDTH / 2 + 8, depth: 214 };
-export const hasSpareBottle = (modules: Modules) => modules === 3;
+export const TOILET = {
+  x: MODULE_WIDTH / 2 - WALL_WIDTH - 3 - WATER.joint - TOILET_PIPE,
+  depth: 214, radius: BOTTLE.radius, height: BOTTLE.height,
+  /** Vão da porta: metade da largura e altura. */
+  door: { half: 21, height: 94 },
+  /** Onde se para para abrir a porta. */
+  front: 164,
+  /** A placa azul da porta, com as duas figuras: um pouco acima da altura do bebedouro, e da largura dele (pedido do dono). `height`: do chão ao meio dela. */
+  sign: { height: FOUNTAIN.height + FOUNTAIN.tall / 2 + 14, half: FOUNTAIN.radius, tall: FOUNTAIN.radius * 0.61 },
+  /** Onde o Red se senta, de lado, virado para a esquerda. Não há privada: só a pose usa estas medidas. `x`: a partir do meio da garrafa. */
+  seat: { x: 10, height: 2.2 * CM },
+  /** O cano: sai do principal, desce pela parede do fundo a esta distância do meio da garrafa e entra nela na metade da altura. */
+  pipe: { x: TOILET_PIPE, height: BOTTLE.height / 2 },
+};
+/** Como `drinkSpotsOf`: não é lugar de trabalho. */
+export const toiletSpotsOf = (activity: Activity, modules: Modules): (Spot & { depth: number })[] => (
+  activity === 'water' ? ledsOf(modules).map((middle) => ({ kind: 'toilet', x: middle + TOILET.x, depth: TOILET.front })) : []);
 /**
  * Peças de reposição do encanamento, só de enfeite, nas três salas (pedido do dono): tubos de caneta vazios,
- * apoiados na parede, e, no chão, tampas azuis (em curva e retas) e sprinklers deitados. Na menor, os tubos ficam na
- * parede da esquerda, à frente da bomba, porque no canto do fundo ela os esconderia; nas outras, na parede do fundo, entre
- * as duas primeiras estações. Nada fica onde se caminha (FREE_DEPTH) nem na linha de quem vai trabalhar ou beber (há um teste).
+ * apoiados na parede, e, no chão, tampas azuis (em curva e retas) e sprinklers deitados. Os tubos ficam na
+ * parede da esquerda, à frente da bomba, porque no canto do fundo ela os esconderia. Nada fica onde se caminha
+ * (FREE_DEPTH) nem na linha de quem vai trabalhar ou beber (há um teste).
  * `turn`: o giro, em radianos; nos tubos, a inclinação para a esquerda.
  */
 export const SPARE_TUBE = { length: 14 * CM };
-/** Um tubo com o pé em `x` e a outra ponta apoiada na parede da esquerda da sala menor. */
-const leaningTube = (x: number, depth: number): SparePart => (
-  { kind: 'tube', x, depth, turn: Math.asin((x + MODULE_WIDTH / 2 - WALL_WIDTH - WATER.pipe * 1.2) / SPARE_TUBE.length) });
+/** Um tubo com a outra ponta apoiada na parede da esquerda. `foot`: dela até o pé dele, contada do meio da parede. */
+const leaningTube = (foot: number, depth: number): SparePart => ({
+  kind: 'tube', x: foot - MODULE_WIDTH / 2, depth, turn: Math.asin((foot - WALL_WIDTH - WATER.pipe * 1.2) / SPARE_TUBE.length),
+});
 /** `tube`: apoiado na parede da esquerda; `tubeBack`, na do fundo. */
 export const PART_KINDS = ['elbow', 'elbowFlat', 'joint', 'sprinkler', 'tube', 'tubeBack'] as const;
 interface SparePart { kind: (typeof PART_KINDS)[number]; x: number; depth: number; turn: number }
-export const SPARE_PARTS: BySize<SparePart[]> = {
-  1: [
-    leaningTube(-154, 144),
-    leaningTube(-143, 184),
-    { kind: 'elbow', x: -132, depth: 126, turn: 0.35 },
-    { kind: 'elbowFlat', x: -156, depth: 120, turn: 0.5 },
-    { kind: 'sprinkler', x: -114, depth: 136, turn: -0.2 },
-    { kind: 'joint', x: -93, depth: 127, turn: 0.3 },
-  ],
-  2: [
-    { kind: 'tubeBack', x: -19, depth: 210, turn: 0.03 },
-    { kind: 'tubeBack', x: -2, depth: 203, turn: -0.04 },
-    { kind: 'tubeBack', x: 15, depth: 212, turn: 0.05 },
-    { kind: 'tubeBack', x: 32, depth: 205, turn: -0.05 },
-    { kind: 'elbow', x: -338, depth: 132, turn: 0.35 },
-    { kind: 'sprinkler', x: -310, depth: 150, turn: -0.2 },
-    { kind: 'joint', x: -218, depth: 130, turn: -0.5 },
-    { kind: 'elbowFlat', x: -140, depth: 130, turn: 0.5 },
-    { kind: 'joint', x: -32, depth: 152, turn: 0.4 },
-    { kind: 'sprinkler', x: 6, depth: 138, turn: 0.25 },
-    { kind: 'elbow', x: 44, depth: 156, turn: -0.4 },
-    { kind: 'joint', x: 76, depth: 130, turn: -0.3 },
-    { kind: 'sprinkler', x: 256, depth: 130, turn: 0.2 },
-    { kind: 'elbowFlat', x: 346, depth: 132, turn: -0.6 },
-  ],
-  3: [
-    { kind: 'tubeBack', x: -217, depth: 205, turn: 0.02 },
-    { kind: 'tubeBack', x: -199, depth: 211, turn: 0.05 },
-    { kind: 'tubeBack', x: -183, depth: 203, turn: -0.03 },
-    { kind: 'tubeBack', x: -165, depth: 210, turn: -0.04 },
-    { kind: 'elbow', x: -536, depth: 132, turn: 0.35 },
-    { kind: 'sprinkler', x: -508, depth: 150, turn: -0.2 },
-    { kind: 'joint', x: -416, depth: 130, turn: -0.5 },
-    { kind: 'elbowFlat', x: -338, depth: 130, turn: 0.5 },
-    { kind: 'joint', x: -230, depth: 152, turn: 0.4 },
-    { kind: 'sprinkler', x: -192, depth: 138, turn: 0.25 },
-    { kind: 'elbow', x: -154, depth: 156, turn: -0.4 },
-    { kind: 'joint', x: -122, depth: 130, turn: -0.3 },
-    { kind: 'sprinkler', x: 58, depth: 130, turn: 0.2 },
-    { kind: 'elbowFlat', x: 148, depth: 132, turn: -0.6 },
-    { kind: 'joint', x: 232, depth: 150, turn: 0.5 },
-    { kind: 'elbow', x: 268, depth: 134, turn: 0.3 },
-    { kind: 'sprinkler', x: 376, depth: 130, turn: -0.25 },
-    { kind: 'joint', x: 453, depth: 130, turn: -0.4 },
-    { kind: 'elbowFlat', x: 544, depth: 132, turn: 0.4 },
-  ],
-};
 /**
- * Onde ficam os dois Reds de cada estação: o do filtro, com a prancheta, e o do registro, com as mãos no volante.
- * O x é a partir do meio do filtro e do eixo do volante: se eles mudam de lugar, quem trabalha neles vai junto.
+ * As de um módulo, a partir do meio dele. No primeiro, os dois tubos se apoiam na parede da esquerda; nos outros, que não
+ * a têm, na do fundo, no vão entre o banheiro vizinho e a bomba (pedido do dono).
  */
-export const WATER_POSTS = {
-  /** Na frente da torre, e não ao lado dela (pedido do dono). */
-  filter: { x: 0, depth: 138 },
-  /** Sempre pelo lado direito do volante (pedido do dono). */
-  valve: { x: 36 },
-};
-
+const MODULE_PARTS: SparePart[] = [
+  leaningTube(44, 140),
+  leaningTube(55, 162),
+  { kind: 'tubeBack', x: -208, depth: 210, turn: 0.03 },
+  { kind: 'tubeBack', x: -189, depth: 203, turn: -0.05 },
+  { kind: 'elbow', x: -132, depth: 126, turn: 0.35 },
+  { kind: 'elbowFlat', x: -156, depth: 120, turn: 0.5 },
+  { kind: 'sprinkler', x: -114, depth: 136, turn: -0.2 },
+  { kind: 'joint', x: -50, depth: 127, turn: 0.3 },
+];
+const sparePartsOf = (modules: Modules) => ledsOf(modules).flatMap((middle, i) => (
+  MODULE_PARTS.filter(({ kind }) => kind !== (i === 0 ? 'tubeBack' : 'tube')).map((part) => ({ ...part, x: middle + part.x }))));
+export const SPARE_PARTS: BySize<SparePart[]> = { 1: sparePartsOf(1), 2: sparePartsOf(2), 3: sparePartsOf(3) };
 /** Caixa de fósforos de cozinha. O comprimento é a largura da bancada do buffet (pedido do dono): uma caixa por fileira. */
 export const MATCHBOX = { length: 7.5 * CM, width: 3.5 * CM, height: 1.5 * CM };
 
@@ -575,8 +574,8 @@ export function workSpotsOf(activity: Activity, modules: Modules): (Spot & { dep
 /** Para que lado do beliche fica a escada: 1 = direita, -1 = esquerda. `x`: a partir do meio da sala. */
 export const ladderSide = (x: number): 1 | -1 => (x < 0 ? 1 : -1);
 
-/** Lugar que um Red reserva só para si: a cama de baixo, a de cima, o armário, uma roda, o filtro ou o registro da água, um da cozinha, uma cadeira da mesa ou o bebedouro. */
-export type SpotKind = 'lower' | 'upper' | 'closet' | 'wheel' | 'filter' | 'valve' | 'fridge' | 'stove' | 'buffet' | 'stoolFront' | 'stoolBack' | 'fountain';
+/** Lugar que um Red reserva só para si: a cama de baixo, a de cima, o armário, uma roda, o filtro ou o registro da água, um da cozinha, uma cadeira da mesa, o bebedouro ou o banheiro. */
+export type SpotKind = 'lower' | 'upper' | 'closet' | 'wheel' | 'filter' | 'valve' | 'fridge' | 'stove' | 'buffet' | 'stoolFront' | 'stoolBack' | 'fountain' | 'toilet';
 export interface Spot { kind: SpotKind; /** Onde se para para usá-lo. */ x: number }
 
 /** Lugares de um quarto, a partir do meio dele. */

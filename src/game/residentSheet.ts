@@ -3,7 +3,7 @@ import { FOOD_IDS, type Food } from '../sim/food';
 import type { Look, Personality } from '../sim/types';
 import { type Outfit, SLOTS } from '../sim/wardrobe';
 import {
-  CHARACTER_SCALE, CLIPS, FRAME_COUNT, FRAME_HEIGHT, FRAME_WIDTH, GROUND,
+  CHARACTER_SCALE, CLIPS, FRAME_COUNT, FRAME_HEIGHT, FRAME_WIDTH, GROUND, isShadowOnly,
   SELECTION_COLOR, SHEET_COLUMNS,
 } from './characters';
 import { loadImage } from './gl';
@@ -118,18 +118,20 @@ export const shadowKey = (look: Look, personality: Personality) =>
 /** Bem pequena de propósito: ampliada, sai borrada, como sombra atrás de plástico. */
 const SHADOW_RESOLUTION = 0.4;
 
-/** Silhueta escura dos quadros do elevador, vista através da parede do cano. */
+/** Os quadros que têm silhueta: parado, no elevador ou no banheiro, sentado ou no banho. */
+const SHADOW_FRAMES = Array.from({ length: FRAME_COUNT }, (_, i) => i)
+  .filter((frame) => (frame >= CLIPS.ride.start && frame < CLIPS.ride.start + CLIPS.ride.length) || isShadowOnly(frame));
+
+/** Silhueta escura desses quadros, vista através da parede do cano ou da garrafa. */
 function addShadow(scene: Phaser.Scene, key: string, sheet: HTMLCanvasElement): void {
   if (scene.textures.exists(key)) return;
   const from = pixels(SHEET_SCALE);
   const to = pixels(SHADOW_RESOLUTION);
-  const { start, length } = CLIPS.ride;
-  const texture = scene.textures.createCanvas(key, to.width * length, to.height);
+  const texture = scene.textures.createCanvas(key, to.width * SHADOW_FRAMES.length, to.height);
   if (!texture) throw new Error(`Não foi possível criar a textura ${key}`);
   const { context } = texture;
   context.imageSmoothingQuality = 'high';
-  for (let i = 0; i < length; i++) {
-    const frame = start + i;
+  SHADOW_FRAMES.forEach((frame, i) => {
     context.drawImage(
       sheet,
       (frame % SHEET_COLUMNS) * from.width, Math.floor(frame / SHEET_COLUMNS) * from.height,
@@ -137,7 +139,7 @@ function addShadow(scene: Phaser.Scene, key: string, sheet: HTMLCanvasElement): 
       i * to.width, 0, to.width, to.height,
     );
     texture.add(frame, 0, i * to.width, 0, to.width, to.height);
-  }
+  });
   context.globalCompositeOperation = 'source-in';
   context.fillStyle = '#1c0a10';
   context.fillRect(0, 0, texture.width, texture.height);
@@ -154,7 +156,8 @@ async function build(
   const sheet = await photograph(look, personality, 'full');
   addShadow(scene, shadowKey(look, personality), sheet);
   const frame = pixels(SHEET_SCALE);
-  packSheet(scene, key, frame, drawnBoxes(sheet), (context, i, box, x, y) => {
+  const boxes = drawnBoxes(sheet).map((box, i) => (isShadowOnly(i) ? { x: 0, y: 0, width: 1, height: 1 } : box));
+  packSheet(scene, key, frame, boxes, (context, i, box, x, y) => {
     context.drawImage(
       sheet,
       (i % SHEET_COLUMNS) * frame.width + box.x, Math.floor(i / SHEET_COLUMNS) * frame.height + box.y,

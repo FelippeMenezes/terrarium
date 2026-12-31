@@ -157,7 +157,7 @@ export function modelClip(clip: Clip): ModelClip {
 /** Quem está parado tem um ciclo de quase 10 segundos, e quem troca de roupa faz muita coisa em um só: por isso, mais amostras. */
 const samplesIn = (clip: ModelClip) => (clip === 'ride' || clip === 'change' ? 96 : 32);
 /** Nestas, quem vira o Red é o jogo: a pose sai de frente. */
-const FORWARD: ModelClip[] = ['walk', 'run', 'climb', 'inspect', 'valve', 'carry', 'fetch', 'cook', 'pan', 'serve', 'eat', 'sit', 'change', 'drink'];
+const FORWARD: ModelClip[] = ['walk', 'run', 'climb', 'inspect', 'valve', 'carry', 'fetch', 'cook', 'pan', 'serve', 'eat', 'sit', 'change', 'drink', 'slide', 'squat', 'seated', 'bathe'];
 /** Têm começo e fim; as outras animações se repetem. */
 const playsOnce = (clip: ModelClip) => isLying(clip) || hasEnd(clip);
 const tables = new Map<string, Float32Array[]>();

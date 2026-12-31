@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AIR, AIR_OUTLET, BATTERY, BUNK, CHARGER, CLOSET, DINER, drinkSpotsOf, FOUNTAIN, DORMITORY, EXHAUST, exhaustWalls, GEARS, isStool, ledsOf, LOOSE_BATTERIES, COIL, WIRE_COILS, COIL_TALL, coilBottom, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, MATCHBOX, type Modules, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, SPARE_BOTTLE, SPARE_TUBE, SPARE_PARTS, hasSpareBottle, spotsOf, SPRINKLERS, STATION, TOWER_HALF, WATER, WATER_POSTS, WHEEL, WHEEL_AXLE, WHEEL_REACH, wheelsOf, workSpotsOf, KITCHEN, KITCHEN_POSTS, SHAKER, shakersOf, wallThingsOf, pathLength, pointAlong, STOOL_PATHS, stoolAt, STOOLS,
+  AIR, AIR_OUTLET, BATTERY, BUNK, CHARGER, CLOSET, DINER, drinkSpotsOf, FOUNTAIN, DORMITORY, EXHAUST, exhaustWalls, GEARS, isStool, ledsOf, LOOSE_BATTERIES, COIL, WIRE_COILS, COIL_TALL, coilBottom, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, MATCHBOX, type Modules, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, SPARE_TUBE, SPARE_PARTS, TOILET, toiletSpotsOf, spotsOf, SPRINKLERS, STATION, TOWER_HALF, WATER, WATER_POSTS, WHEEL, WHEEL_AXLE, WHEEL_REACH, wheelsOf, workSpotsOf, KITCHEN, KITCHEN_POSTS, SHAKER, shakersOf, wallThingsOf, pathLength, pointAlong, STOOL_PATHS, stoolAt, STOOLS,
 } from './furniture';
 import { DOOR_HEIGHT, DOOR_HALF, ROOM_INNER } from '../game/rooms';
 import { BACK_WALL, CM, DOOR_DEPTH, FREE_DEPTH, MODULE_WIDTH, RED_HEIGHT_CM, WALL_WIDTH } from './map';
@@ -347,10 +347,13 @@ describe('Sala de tratamento de água', () => {
     }));
   });
 
-  it('o filtro fica no meio do vão entre a bomba e a garrafa', () => {
-    const [left, right] = [pump.x + pump.halfWidth, bottle.x - bottle.radius];
-    expect(filter.x - left).toBeCloseTo(right - filter.x, 5);
-    expect(right - filter.x - TOWER_HALF).toBeGreaterThan(20);
+  it('tudo fica o mais à esquerda possível: a bomba junto à parede, e a garrafa quase encostada na torre', () => {
+    const gap = pump.x - pump.halfWidth - 1.5 + MODULE_WIDTH / 2 - WALL_WIDTH;
+    expect(gap).toBeGreaterThan(0);
+    expect(gap).toBeLessThan(4);
+    const next = bottle.x - bottle.radius - filter.x - TOWER_HALF;
+    expect(next).toBeGreaterThan(5);
+    expect(next).toBeLessThan(10);
   });
 
   it('há um bebedouro por módulo: na frente da garrafa, embaixo do rótulo, e não é lugar de trabalho', () => {
@@ -365,26 +368,33 @@ describe('Sala de tratamento de água', () => {
     expect(depth - radius).toBeGreaterThan(FREE_DEPTH.water! + 15);
     // Quem bebe cabe entre a torre e a bacia
     const { x } = drinkSpotsOf('water', 1)[0]!;
-    expect(x - filter.x - TOWER_HALF).toBeGreaterThan(15);
+    expect(x - filter.x - TOWER_HALF).toBeGreaterThan(9.9);
   });
 
-  it('a garrafa de reserva, só na sala maior, cabe entre o cano de uma estação e a bomba da seguinte, junto à parede', () => {
-    expect(([1, 2, 3] as const).map(hasSpareBottle)).toEqual([false, false, true]);
-    for (const led of ledsOf(3)) {
-      expect(Math.abs(SPARE_BOTTLE.x - led - riser.x)).toBeGreaterThan(bottle.radius + WATER.joint + 3);
-      expect(Math.abs(SPARE_BOTTLE.x - led - pump.x)).toBeGreaterThan(bottle.radius + pump.halfWidth + 3);
-    }
-    expect(SPARE_BOTTLE.depth + bottle.radius).toBeLessThan(BACK_WALL);
-    // A tampa passa na frente do cano de água do teto
-    expect(SPARE_BOTTLE.depth + 13).toBeLessThan(BACK_WALL - WATER.gap - WATER.joint);
+  it('há um banheiro por módulo: cabe entre a garrafa e a parede, ou a estação vizinha, e é igual à garrafa de água', () => {
+    expect(([1, 2, 3] as const).map((modules) => toiletSpotsOf('water', modules).length)).toEqual([1, 2, 3]);
+    expect(toiletSpotsOf('cook', 3)).toEqual([]);
+    const { x, depth, radius, height, door, front, pipe } = TOILET;
+    expect(x - riser.x).toBeGreaterThan(radius + WATER.joint + 3);
+    expect(depth + radius).toBeLessThan(BACK_WALL);
+    // O Red mais alto (10,6 cm) passa pela porta, e quem espera por ela não encosta na garrafa
+    expect(door.height).toBeGreaterThan(10.6 * CM);
+    expect(depth - radius - front).toBeGreaterThan(20);
+    // Igual à garrafa de água
+    expect([radius, height]).toEqual([STATION.bottle.radius, STATION.bottle.height]);
+    // O cano desce ao lado da garrafa, sem encostar na bomba vizinha nem na parede, e entra na metade da altura
+    expect(pipe.x - WATER.joint).toBeGreaterThan(radius);
+    expect(x + pipe.x + WATER.joint).toBeLessThan(MODULE_WIDTH / 2 - WALL_WIDTH);
+    expect(x + pipe.x + WATER.joint).toBeLessThan(MODULE_WIDTH + pump.x - pump.halfWidth);
+    expect(pipe.height).toBe(height / 2);
   });
 
   it('as peças de reposição ficam fora do caminho, sem encostar em nada', () => {
-    expect(([1, 2, 3] as const).map((modules) => SPARE_PARTS[modules].length)).toEqual([6, 14, 19]);
+    expect(([1, 2, 3] as const).map((modules) => SPARE_PARTS[modules].length)).toEqual([6, 12, 18]);
     for (const modules of [1, 2, 3] as const) {
       const parts = SPARE_PARTS[modules];
       const half = (modules * MODULE_WIDTH) / 2 - WALL_WIDTH;
-      const spots = [...workSpotsOf('water', modules), ...drinkSpotsOf('water', modules)];
+      const spots = [...workSpotsOf('water', modules), ...drinkSpotsOf('water', modules), ...toiletSpotsOf('water', modules)];
       parts.forEach(({ kind, x, depth }, i) => {
         const name = `${modules}: ${kind} ${x}`;
         expect(depth, name).toBeGreaterThan(FREE_DEPTH.water! + 15);
@@ -396,26 +406,33 @@ describe('Sala de tratamento de água', () => {
           expect(Math.hypot(x - led - bottle.x, depth - bottle.depth), name).toBeGreaterThan(bottle.radius + 14);
           expect(Math.abs(x - led - filter.x) > TOWER_HALF + 12 || depth < filter.depth - filter.radius - 20, name).toBe(true);
         }
-        if (hasSpareBottle(modules)) expect(Math.hypot(x - SPARE_BOTTLE.x, depth - SPARE_BOTTLE.depth), name).toBeGreaterThan(bottle.radius + 14);
+        for (const led of ledsOf(modules)) expect(Math.hypot(x - led - TOILET.x, depth - TOILET.depth), name).toBeGreaterThan(TOILET.radius + 14);
         parts.slice(i + 1).forEach((other) => expect(Math.hypot(x - other.x, depth - other.depth), `${name} e ${other.kind}`).toBeGreaterThan(17));
       });
     }
   });
 
-  it('os tubos de reposição encostam na parede sem atravessá-la, e não batem na bomba nem no cano da garrafa', () => {
+  it('os tubos de reposição encostam na parede sem atravessá-la, e passam na frente da bomba', () => {
     const wide = WATER.pipe * 1.2;
-    for (const { x, turn } of SPARE_PARTS[1].filter(({ kind }) => kind === 'tube')) {
-      expect(x - Math.sin(turn) * SPARE_TUBE.length - WATER.pipe).toBeGreaterThan(-MODULE_WIDTH / 2 + WALL_WIDTH);
-      expect(x - Math.tan(turn) * pump.bottom + wide).toBeLessThan(pump.x - pump.halfWidth - 1.5);
-    }
-    for (const modules of [2, 3] as const) {
-      const back = SPARE_PARTS[modules].filter(({ kind }) => kind === 'tubeBack');
-      expect(back).toHaveLength(4);
-      const [left, right] = ledsOf(modules);
-      for (const { x, turn } of back) for (const at of [x, x - Math.sin(turn) * SPARE_TUBE.length]) {
-        expect(at - wide).toBeGreaterThan(left! + riser.x + WATER.joint);
-        expect(at + wide).toBeLessThan(right! + pump.x - pump.halfWidth - 1.5);
+    for (const modules of [1, 2, 3] as const) {
+      const tubes = SPARE_PARTS[modules].filter(({ kind }) => kind === 'tube');
+      expect(tubes).toHaveLength(2);
+      for (const { x, turn, depth } of tubes) {
+        expect(x - Math.sin(turn) * SPARE_TUBE.length - WATER.pipe).toBeGreaterThan(-(modules * MODULE_WIDTH) / 2 + WALL_WIDTH);
+        expect(depth + wide).toBeLessThan(pump.depth - pump.halfDepth - 1.5);
       }
+    }
+    // Os do fundo, dois por vão, cabem entre o cano do banheiro e a bomba do módulo seguinte
+    for (const modules of [1, 2, 3] as const) {
+      const back = SPARE_PARTS[modules].filter(({ kind }) => kind === 'tubeBack');
+      expect(back).toHaveLength((modules - 1) * 2);
+      back.forEach(({ x, turn }, i) => {
+        const led = ledsOf(modules)[Math.floor(i / 2)]!;
+        for (const at of [x, x - Math.sin(turn) * SPARE_TUBE.length]) {
+          expect(at - wide).toBeGreaterThan(led + TOILET.x + TOILET.pipe.x + WATER.joint);
+          expect(at + wide).toBeLessThan(led + MODULE_WIDTH + pump.x - pump.halfWidth - 1.5);
+        }
+      });
     }
     // Passam embaixo do cano de água do fundo
     expect(SPARE_TUBE.length).toBeLessThan(ROOM_INNER.height - WATER.drop - WATER.joint);

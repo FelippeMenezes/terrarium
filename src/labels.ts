@@ -25,6 +25,7 @@ export const ACTIVITY_LABELS: Record<Activity, string> = {
   water: 'tratar a água',
   cook: 'cozinhar',
   drink: 'beber água',
+  toilet: 'ir ao banheiro',
 };
 
 export const GENDER_LABELS: Record<Gender, string> = {

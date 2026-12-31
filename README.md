@@ -49,6 +49,7 @@ Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `C
 - **Bomba de água:** bomba de aquário de 11,2 cm, ligada a um cano de PVC de 25 mm que sai da parede; nele fica um registro de latão, com volante vermelho de 5 cm
 - **Garrafa de água tratada:** de 500 ml, com 20 cm de altura
 - **Bebedouro:** tampa de plástico de garrafa, de 3 cm, virada para cima e presa na garrafa de água, com uma ponta de caneta como bico e uma tachinha como botão
+- **Banheiros das salas de água (1, 2 ou 3, conforme o tamanho dela):** cada um é uma garrafa PET de 500 ml, igual à de água, com uma porta recortada nela mesma, que corre em volta e tem uma placa azul com duas figuras. A água chega por um tubo de caneta que desce pela parede. Com a porta fechada, só se vê a sombra do Red, que se senta e depois toma banho
 - **Paredes da sala de água:** azulejos de banheiro de 15 cm, também no piso, em azul; a prancheta dos Reds é um pedaço de papelão do tamanho de um selo
 - **Geladeira:** mini cooler de porta vermelha, com gelo de verdade. É a exceção: o real tem 25,5 cm, mais que os 22 cm da sala, e por isso foi feito menor, com 13,8 cm de altura e 8,2 de largura
 - **Fogão:** sanduicheira aberta, das pequenas, de um pão só (12,6 cm); em cima dela, uma frigideira de 4 cm e uma panelinha
@@ -101,6 +102,7 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
   - `glassFloor.ts`: desce o último andar e põe em cima outro igual, de salas de vidro
   - `randomPlan.ts`: sorteia o aquário de demonstração, com um quarto de cada tamanho nos cantos, uma sala de energia de cada tamanho e salas vazias no resto, e tranca parte delas sem isolar nenhuma sala aberta; também troca salas vazias pelas de água e pelas cozinhas
   - `changing.ts`: o relógio da troca de roupa diante do armário
+  - `toiletVisit.ts`: o relógio da ida ao banheiro
   - `food.ts`: as comidas e o tamanho real de cada uma
   - `wardrobe.ts`: corpos e roupas que existem, quem pode vestir e as cores
   - `furniture.ts`: os ambientes que existem, e o tamanho e o lugar de cada móvel
@@ -114,6 +116,7 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
   - `Wheels.ts`: o giro das rodas de hamster e das engrenagens; `Wheels3D.ts` e `WheelDrawings.ts` as desenham em 3D e em imagens
   - `Valves.ts`: o giro dos volantes da sala de água, no mesmo ritmo das mãos de quem os gira
   - `Fountain.ts`: o jato do bebedouro, que corre enquanto um Red aperta o botão
+  - `Toilet.ts` e `toiletDoor.ts`: a porta do banheiro e quem está nele; `Toilets3D.ts` e `ToiletDrawings.ts` a desenham em 3D e em imagens
   - `Kitchen.ts`: a porta das geladeiras, a frigideira e a cor das comidas; `work.ts`: para que lado se vira quem usa cada lugar
   - `ResidentMotion.ts`: onde cada Red está e o que faz no quadro atual
   - `Carry.ts`: a imagem vermelha do Red que o cursor carrega, e o balanço dela

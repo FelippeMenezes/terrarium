@@ -8,9 +8,10 @@ import * as layout from '../../src/game/rooms.ts';
 import { lightingOf } from '../../src/game/roomLights.ts';
 import {
   AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, CHARGER, CLOSET, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, DORMITORY, EXHAUST, exhaustWalls, FOUNTAIN, GEARS, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
-  SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_BOTTLE, SPARE_TUBE, SPARE_PARTS, hasSpareBottle, SPRINKLERS, STATION, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH,
+  SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_TUBE, SPARE_PARTS, TOILET, SPRINKLERS, STATION, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH,
 } from '../../src/sim/furniture.ts';
 import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/map.ts';
+import { DOOR_HALF_ANGLE, TOILET_DOOR } from '../../src/game/toiletDoor.ts';
 import { cutCharts, extractSurface, flatten, normalOf, simplify, unwrap } from './mesh.js';
 import { openBrowser, requireGpu } from './browser.mjs';
 import { paintBoxes } from './paint-boxes.js';
@@ -41,6 +42,7 @@ const WATER_PRINTS = [
   { x: 0, y: 0, width: STATION.bottle.radius * 2, height: 35, kind: 'bottle' },
   { x: 64, y: 0, width: TOWER_HALF * 2, height: 8.6, kind: 'stick' },
   { x: 64, y: 14, width: 28, height: 13, kind: 'pump' },
+  { x: 100, y: 14, width: TOILET.sign.half * 2, height: TOILET.sign.tall * 2, kind: 'toilet' },
 ];
 /** Na ordem dos #define de PUMP_AT em diante, em rooms.glsl. No shader, z cresce para a frente. */
 const stationNumbers = () => {
@@ -135,7 +137,8 @@ try {
       gl.uniform4fv(at('uCoils'), room.coils);
       gl.uniform2fv(at('uGears'), room.gears);
       gl.uniform4fv(at('uMotors'), room.motors);
-      gl.uniform2f(at('uSpareBottle'), ...room.spareBottle);
+      gl.uniform1fv(at('uToilet'), room.toilet);
+      gl.uniform1fv(at('uStation'), room.station);
       gl.uniform4f(at('uSprinklers'), ...room.sprinklers);
       gl.uniform3fv(at('uAmbient'), room.ambient);
       gl.uniform3fv(at('uLampAt'), room.lamps.flatMap((lamp) => lamp.at));
@@ -251,7 +254,6 @@ try {
     gl.uniform1i(at('uLabel'), 1);
     gl.uniform1i(at('uMotherboard'), 2);
     gl.uniform1f(at('uMotherboards'), l.motherboards);
-    gl.uniform1fv(at('uStation'), l.station);
     gl.uniform1f(at('uSpareTube'), l.spareTube);
     gl.uniform2f(at('uCoil'), ...l.coil);
     gl.uniform4f(at('uGear'), ...l.gear);
@@ -338,7 +340,6 @@ try {
     charger: [CHARGER.halfWidth, CHARGER.height, CHARGER.depth],
     battery: [BATTERY.radius, BATTERY.length, BATTERY.bottom, 0],
     batteries: BATTERY.at,
-    station: stationNumbers(),
     spareTube: SPARE_TUBE.length,
     coil: [COIL.radius, COIL.tail],
     pinion: [GEARS.pinion.radius, GEARS.pinion.teeth, GEARS.pinion.thick],
@@ -411,9 +412,37 @@ try {
     console.log(`${name}: ${mesh.indices.length / 3} triângulos, ${Math.round(file.length / 1024)} kB de malha, `
       + `${mesh.density.toFixed(2)} pixels por unidade, ${Math.round((Date.now() - started) / 1000)} s`);
   }
+  if (!only || TOILET_DOOR.name.startsWith(only)) await bakeToiletDoor(page, scenes.find(({ name }) => TOILET_DOOR.name.startsWith(name)));
   console.log(`Ladrilhos repetidos: ${await page.evaluate(() => window.retries)}`);
 } finally {
   await browser.close();
+}
+
+/**
+ * A porta do banheiro, que é do jogo nos dois modos: o pedaço da garrafa que falta no vão, desenrolado, com o mesmo plástico,
+ * rótulo e luz do resto dela. Por isso é pintada pelo mesmo shader, com a garrafa inteira.
+ */
+async function bakeToiletDoor(page, scene) {
+  const { name, width, height } = TOILET_DOOR;
+  const toilet = scene.room.toilet.slice();
+  toilet[8] = 1;
+  const sheet = { positions: [], normals: [], uvs: [], shell: [], indices: [] };
+  const columns = 48;
+  for (let i = 0; i <= columns; i++) for (const v of [0, 1]) {
+    const angle = (i / columns * 2 - 1) * DOOR_HALF_ANGLE;
+    const [x, z] = [Math.sin(angle), Math.cos(angle)];
+    sheet.positions.push(toilet[0] + x * TOILET.radius, 0.6 + v * (TOILET.door.height - 0.6), toilet[1] + z * TOILET.radius);
+    sheet.normals.push(x, 0, z);
+    // A primeira linha da imagem é a de cima
+    sheet.uvs.push(i / columns, 1 - v);
+    sheet.shell.push(0);
+    const at = i * 2 + v;
+    if (i < columns) sheet.indices.push(...(v ? [at, at + 1, at + 2] : [at, at + 2, at + 1]));
+  }
+  const texture = await page.evaluate(([r, m, w, h]) => window.bakeTexture(r, m, w, h), [{ ...scene, room: { ...scene.room, toilet } }, sheet, width, height]);
+  const data = Buffer.from(texture, 'base64');
+  await writeFile(new URL(`${name}.webp`, output), data);
+  console.log(`${name}.webp  ${Math.round(data.length / 1024)} kB`);
 }
 
 /** O que o shader precisa saber de uma sala. O que ela não tem fica em AWAY, muito longe. */
@@ -435,7 +464,11 @@ function roomOf(activity, modules) {
     // Em pé, o giro não importa: 9 é o aviso
     loose: Array.from({ length: 4 }, (_, i) => LOOSE_BATTERIES[modules][i]).flatMap((battery) => (
       battery ? [battery.x, front - battery.depth, battery.turn === 'standing' ? 9 : battery.turn] : [AWAY, AWAY, 0])),
-    spareBottle: [hasSpareBottle(modules) ? SPARE_BOTTLE.x : AWAY, front - SPARE_BOTTLE.depth],
+    station: stationNumbers(),
+    toilet: [
+      activity === 'water' ? TOILET.x : AWAY, front - TOILET.depth, TOILET.radius, TOILET.height, TOILET.door.half, TOILET.door.height,
+      TOILET.pipe.x, TOILET.pipe.height, 0, TOILET.sign.height, TOILET.sign.half, TOILET.sign.tall,
+    ],
     // Altura -1: não há rolo
     coils: Array.from({ length: 17 }, (_, i) => WIRE_COILS[modules][i]).flatMap((coil) => (
       coil ? [coil.x, front - coil.depth, coil.turn, coilBottom(coil)] : [AWAY, AWAY, 0, -1])),
@@ -494,7 +527,8 @@ function waterPiece(x, y, depth, modules) {
   const leds = ledsOf(modules);
   const module = leds.reduce((near, led, i) => (Math.abs(x - led) < Math.abs(x - leds[near]) ? i : near), 0);
   const from = x - leds[module];
-  if (hasSpareBottle(modules) && Math.hypot(x - SPARE_BOTTLE.x, depth - SPARE_BOTTLE.depth) < STATION.bottle.radius + 1) return 'spare';
+  if (y < TOILET.height && Math.hypot(from - TOILET.x, depth - TOILET.depth) < TOILET.radius + 1) return `toilet${module}`;
+  if (Math.abs(from - TOILET.x - TOILET.pipe.x) < 8 && y > TOILET.pipe.height - 6) return `intake${module}`;
   const part = SPARE_PARTS[modules].findIndex((one) => (one.kind === 'tube'
     ? x < one.x + 5 && Math.abs(depth - one.depth) < 6 : one.kind === 'tubeBack'
       ? y < SPARE_TUBE.length + 2 && depth > one.depth - 6 && Math.abs(x - one.x + Math.sin(one.turn) * y) < 6 : y < 26 && Math.hypot(x - one.x, depth - one.depth) < 13));
