@@ -217,6 +217,8 @@ const FORWARD: ModelClip[] = [
   'pills',
   'settle',
   'write',
+  'browse',
+  'ponder',
 ];
 const tables = new Map<string, Float32Array[]>();
 

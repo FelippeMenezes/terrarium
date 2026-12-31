@@ -8,7 +8,7 @@ import { VISIT } from '../../sim/residents/toiletVisit.ts';
 import type { Resident } from '../../sim/types.ts';
 import { isOutside } from '../../sim/world/arrivals.ts';
 import { isRunning } from '../../sim/world/pace.ts';
-import { DRINK_SECONDS, FRIDGE_SECONDS, PAN_SECONDS, SEARCH_SECONDS, SERVE_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
+import { BROWSE_SECONDS, DRINK_SECONDS, FRIDGE_SECONDS, PAN_SECONDS, PONDER_SECONDS, SEARCH_SECONDS, SERVE_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
 import { isDrinking } from '../mechanisms/fountains.ts';
 import { fridgeVisit } from '../mechanisms/fridgeDoor.ts';
 import { searchVisit } from '../mechanisms/storageDoors.ts';
@@ -163,9 +163,11 @@ export class ResidentMotion {
     if (spot === 'drawer' || spot === 'tin' || spot === 'pills') {
       return this.play(spot, searchVisit({ remaining: this.remaining(progress) }, SEARCH_SECONDS));
     }
+    if (spot === 'blisters') return this.play('browse', this.elapsed(progress) / BROWSE_SECONDS);
+    if (spot === 'watch') return this.play('ponder', this.elapsed(progress) / PONDER_SECONDS);
     if (spot === 'desk') return this.play('write', this.elapsed(progress) / 9);
     if (resident.stool) return this.play(resident.stool === 'stoolBack' ? 'eat' : 'eatAway', this.elapsed(progress) / 2.6);
-    // Na cozinha ou no depósito, à espera da vez
+    // Na cozinha, no depósito ou no ambiente clínico, à espera da vez
     this.stand(now);
   }
 

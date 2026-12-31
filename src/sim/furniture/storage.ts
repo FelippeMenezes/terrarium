@@ -3,7 +3,8 @@
 // um objeto de tamanho normal; os pets ainda não.
 
 import { CM, MODULE_WIDTH, WALL_WIDTH } from '../aquarium/map.ts';
-import { type FloorPoint, MATCHBOX, SERVED_PATHS, STOOL_PATHS, type StoolKind } from './kitchen.ts';
+import type { Activity } from '../types.ts';
+import { type FloorPoint, MATCHBOX } from './kitchen.ts';
 import { middlesOf, type Modules } from './modules.ts';
 import type { PlacedSpot } from './spots.ts';
 
@@ -85,9 +86,6 @@ export const storageSpotsOf = (modules: Modules): PlacedSpot[] => middlesOf(modu
     kind, x: middle + STORAGE_POSTS[kind].x, depth: STORAGE_POSTS[kind].depth,
   })));
 
-/** Uma cadeira em que se chega contornando a mesa: as da cozinha ou a do depósito. */
-export type SeatKind = StoolKind | 'desk';
-/** Por onde se sai de cada uma. */
-export const SEAT_PATHS: Record<SeatKind, FloorPoint[]> = { ...STOOL_PATHS, desk: DESK_PATH };
-/** Por onde se chega a cada uma direto do móvel anterior: do buffet ou dos porta-comprimidos. */
-export const ARRIVAL_PATHS: Record<SeatKind, FloorPoint[]> = { ...SERVED_PATHS, desk: PILLS_TO_DESK };
+/** Há mesa e cadeira de escritório nesta sala? As do ambiente clínico são iguais às do depósito e ficam no mesmo lugar do módulo: só as cores mudam. */
+export const hasDesk = (activity: Activity): boolean => activity === 'storage' || activity === 'clinic';
+

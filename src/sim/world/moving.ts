@@ -8,7 +8,7 @@ import { VISIT } from '../residents/toiletVisit.ts';
 import type { Resident } from '../types.ts';
 import { passHatch } from './arrivals.ts';
 import { walk } from './journey.ts';
-import { approachDesk, moveAtTable } from './tableRoutine.ts';
+import { followOwnPath, hasOwnPath, moveAtTable } from './tableRoutine.ts';
 import {
   COOK_SECONDS,
   DRINK_SECONDS,
@@ -20,6 +20,7 @@ import {
   STEP_SECONDS,
   WORK_SECONDS,
 } from './settings.ts';
+import { hasRound } from './workRounds.ts';
 import { lasting, pick, type WorldState } from './WorldState.ts';
 
 /** Um passo de quem está a caminho: sair do lugar em que estava, andar, pegar elevadores e se acomodar no destino. */
@@ -35,8 +36,8 @@ export function move(world: WorldState, resident: Resident): void {
   if (rideElevators(world, resident)) return;
   walk(world, resident, resident.targetX, resident.targetDepth);
   if (resident.x !== resident.targetX || resident.depth !== resident.targetDepth) return;
-  // A cadeira do depósito fica atrás da mesa: daqui em diante, contorna-a
-  if (resident.spot === 'desk') approachDesk(resident);
+  // A cadeira de escritório fica atrás da mesa, e as cartelas, atrás da maca: daqui em diante, contorna o móvel
+  if (hasOwnPath(resident.spot)) followOwnPath(resident, resident.spot);
   else begin(world, resident);
 }
 
@@ -65,8 +66,8 @@ function begin(world: WorldState, resident: Resident): void {
 
 /** Quanto tempo se fica em cada lugar. Os fixos são os que têm uma animação com começo e fim. */
 function secondsAt(world: WorldState, { spot, activity }: Resident): number {
-  // Na cozinha ou no depósito, à espera da vez: pergunta de novo a cada passo
-  if (!spot && (activity === 'cook' || activity === 'eat' || activity === 'storage')) return 0;
+  // Na cozinha, no depósito ou no ambiente clínico, à espera da vez: pergunta de novo a cada passo
+  if (!spot && (activity === 'cook' || activity === 'eat' || hasRound(activity))) return 0;
   switch (spot) {
     case 'fridge': return FRIDGE_SECONDS;
     case 'buffet': case 'buffetSide': return SERVE_SECONDS;

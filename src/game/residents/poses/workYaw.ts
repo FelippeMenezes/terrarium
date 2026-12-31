@@ -26,6 +26,9 @@ export const WORK_YAW = {
   drawer: -1.9,
   tin: 2.15,
   pills: 2.2,
+  // Diante das cartelas, de costas; e entre o relógio, à esquerda, e o esqueleto, à direita, sem esconder o rosto de quem pensa
+  browse: 2.75,
+  ponder: 2.15,
   // Um pouco virado, como a cadeira
   settle: Math.PI - STORAGE.chair.turn,
   write: Math.PI - STORAGE.chair.turn,

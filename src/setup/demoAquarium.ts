@@ -12,7 +12,7 @@ import { createRandom } from '../sim/random.ts';
  */
 const SEED = 2;
 
-/** Sorteia o aquário e põe nele o andar de vidro, as salas de água, as cozinhas, a entrada e os depósitos. */
+/** Sorteia o aquário e põe nele o andar de vidro, as salas de água, as cozinhas, a entrada, os depósitos e os ambientes clínicos. */
 export function createDemoAquarium(): Layout {
   const random = createRandom(SEED);
   const rooms = addGlassFloor(randomPlan(random));
@@ -20,5 +20,8 @@ export function createDemoAquarium(): Layout {
   const withWater = addWorkRooms(rooms, random, 'water');
   const withEntrance = addEntrance(addWorkRooms(withWater, random, 'cook'));
   // Depois da entrada, que só aceita salas vazias no lugar dela
-  return new Layout(addWorkRooms(withEntrance, random, 'storage'));
+  const withStorage = addWorkRooms(withEntrance, random, 'storage');
+  // A pequena primeiro: ela já existia antes das outras duas, e assim continua no mesmo lugar
+  const withClinic = addWorkRooms(withStorage, random, 'clinic', [1]);
+  return new Layout(addWorkRooms(withClinic, random, 'clinic', [3, 2]));
 }

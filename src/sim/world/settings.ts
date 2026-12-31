@@ -46,8 +46,14 @@ export const SIT_SECONDS = 1.2;
 
 /** Segundos para abrir e fechar uma gaveta, uma lata ou uma tampinha. É fixo: o móvel e a mão seguem este relógio (storageDoors.ts). */
 export const SEARCH_SECONDS = 4.2;
-/** Quanto se escreve à mesa, sozinho. Com um parceiro, quem dita é ele: ver storageRoutine.ts. */
+/** Quanto se escreve à mesa, sozinho. Com um parceiro, quem dita é ele: ver workRounds.ts. */
 export const WRITE_SECONDS: Duration = { least: 10, extra: 6 };
+
+// ---- Ambiente clínico ----
+
+/** Segundos olhando as cartelas, e pensando diante do relógio e do esqueleto. São fixos: as poses seguem estes relógios. */
+export const BROWSE_SECONDS = 6;
+export const PONDER_SECONDS = 9;
 
 // ---- Paradas rápidas, na sala de água ----
 

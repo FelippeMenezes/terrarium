@@ -41,22 +41,26 @@ export function hullOf(points: readonly Point[]): Point[] {
   return [...half(sorted), ...half([...sorted].reverse())];
 }
 
+/** Um ponto da sala: x a partir do meio do módulo, altura e profundidade. */
+export type Corner = readonly [x: number, y: number, depth: number];
+
 /**
- * As mesas do depósito, recortadas da foto da sala para irem na frente de quem se senta atrás delas, como as da cozinha
- * (dinerTables.ts). Devolve o nome da foto recortada, uma só por tamanho de sala.
+ * Recorta da foto da sala o que há dentro destas formas, para ir na frente de quem passa atrás delas. Cada forma é o contorno em
+ * volta dos seus pontos. As fotos não têm profundidade: sem isto, o Red apareceria por cima do móvel. Devolve o nome da foto
+ * recortada, uma só por tipo e tamanho de sala.
  */
-export function cutDesks(scene: Phaser.Scene, room: Room, project: Project): string {
-  const key = `storage-desks-${room.modules}`;
+export function cutShapes(scene: Phaser.Scene, room: Room, project: Project, name: string, shapes: readonly (readonly Corner[])[]): string {
+  const key = `${room.activity}-${name}-${room.modules}`;
   if (scene.textures.exists(key)) return key;
   const photo = canvasOf(scene, photoName(room));
   const { context } = addPhoto(scene, key, photo.width, photo.height);
   context.save();
   context.scale(photo.width / room.width, photo.height / FLOOR_HEIGHT);
-  for (const middle of middlesOf(room.modules)) for (const box of BOXES) {
-    const corners = box.x.flatMap((x) => box.y.flatMap((y) => box.depth.map((depth): Point => {
-      const at = project(room.left + room.width / 2 + middle + desk.x + x, room.floor, depth, y);
+  for (const middle of middlesOf(room.modules)) for (const shape of shapes) {
+    const corners = shape.map(([x, y, depth]): Point => {
+      const at = project(room.left + room.width / 2 + middle + x, room.floor, depth, y);
       return [at.x - room.left, at.y - room.floor * FLOOR_HEIGHT];
-    })));
+    });
     context.beginPath();
     for (const corner of hullOf(corners)) context.lineTo(...corner);
     context.fill();
@@ -66,3 +70,7 @@ export function cutDesks(scene: Phaser.Scene, room: Room, project: Project): str
   context.drawImage(photo, 0, 0);
   return key;
 }
+
+/** As mesas do depósito e do ambiente clínico, na frente de quem se senta atrás delas, como as da cozinha (dinerTables.ts). */
+export const cutDesks = (scene: Phaser.Scene, room: Room, project: Project): string => cutShapes(scene, room, project, 'desks',
+  BOXES.map((box) => box.x.flatMap((x) => box.y.flatMap((y) => box.depth.map((depth): Corner => [desk.x + x, y, depth])))));

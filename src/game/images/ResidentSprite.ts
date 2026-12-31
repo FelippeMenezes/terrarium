@@ -3,7 +3,7 @@ import type { EnergyMood } from '../../sim/residents/mood.ts';
 import type { Look } from '../../sim/types.ts';
 import { isRunningInWheel, wheelSide } from '../mechanisms/wheels.ts';
 import {
-  CHARACTER_SCALE, type Clip, CLIPS, frameAt, FRAME_WIDTH, isExtra, ORIGIN_Y, partHas, type SheetPart,
+  CHARACTER_SCALE, type Clip, CLIPS, EXTRA_PARTS, frameAt, FRAME_WIDTH, isExtra, ORIGIN_Y, partHas, type SheetPart,
 } from '../residents/characters.ts';
 import type { ResidentMotion } from '../residents/ResidentMotion.ts';
 import { workYaw } from '../residents/work.ts';
@@ -33,8 +33,10 @@ export interface Sheets {
   dissatisfied: string | null;
   /** A do casal no quarto. Também só chega quando é preciso. */
   romance: string | null;
-  /** A de quem trabalha no depósito, também. */
+  /** As de quem trabalha no depósito ou no ambiente clínico, e a da mesa dos dois, também. */
   storage: string | null;
+  clinic: string | null;
+  desk: string | null;
 }
 
 /** Uma foto já mostrada. */
@@ -76,8 +78,8 @@ export class ResidentSprite {
   /** De que folha sai esta animação. Se a do insatisfeito ainda não chegou, vale a do jeito normal dele. */
   private partFor(clip: Clip): SheetPart {
     if (this.motion.mood === 'dissatisfied' && this.sheets.dissatisfied && partHas('dissatisfied', clip)) return 'dissatisfied';
-    if (partHas('romance', clip)) return 'romance';
-    if (partHas('storage', clip)) return 'storage';
+    const extra = EXTRA_PARTS.find((part) => partHas(part, clip));
+    if (extra) return extra;
     const { mood } = this.sheets.energy;
     return partHas(mood, clip) ? mood : 'common';
   }
@@ -109,7 +111,7 @@ export class ResidentSprite {
     this.face(now);
     const turning = now - this.turnedAt < TURN;
     let clip = (turning && FACING[motion.clip]) || motion.clip;
-    // Até a folha do casal ou a do depósito chegar, espera em pé
+    // Até a folha do casal, do depósito, do ambiente clínico ou da mesa chegar, espera em pé
     const wanted = this.partFor(clip);
     if (isExtra(wanted) && !this.sheets[wanted]) clip = 'ride';
     const frame = CLIPS[clip].start + frameAt(clip, motion.cycle);

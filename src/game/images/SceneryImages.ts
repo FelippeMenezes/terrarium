@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import type { Elevator, Layout, Room } from '../../sim/aquarium/layout.ts';
-import { DINER, hasDiner, STORAGE } from '../../sim/furniture/index.ts';
+import { CLINIC, DINER, hasDesk, hasDiner, STORAGE } from '../../sim/furniture/index.ts';
 import type { Doors } from '../mechanisms/Doors.ts';
 import type { Machinery } from '../mechanisms/Machinery.ts';
 import type { Project } from '../residents/ResidentMotion.ts';
@@ -19,6 +19,7 @@ import { HatchDrawings } from './HatchDrawings.ts';
 import { MachineryDrawings } from './MachineryDrawings.ts';
 import { addPhoto } from './photo.ts';
 import { loadRoomPhotos, photoName } from './roomPhotos.ts';
+import { cutGurneys } from './gurneyPhotos.ts';
 import { cutDesks } from './deskPhotos.ts';
 import { StorageDrawings } from './StorageDrawings.ts';
 import { addShaftPhotos, pipeName } from './shaftPhotos.ts';
@@ -126,7 +127,7 @@ export class SceneryImages {
     return image;
   }
 
-  /** A foto de uma sala e, na cozinha e no depósito, as mesas na frente dela. */
+  /** A foto de uma sala e, na cozinha, no depósito e no ambiente clínico, as mesas na frente dela. A maca também, no clínico. */
   private addRoom(room: Room): void {
     const { left, width, floor, activity } = room;
     const top = floor * FLOOR_HEIGHT;
@@ -135,8 +136,10 @@ export class SceneryImages {
     // A mesma conta de quem está a esta distância do vidro: ver ResidentSprite
     if (hasDiner(activity))
       this.addPiece(cutTables(this.scene, room, this.project), left, top, width, 10 - DINER.table.depth / 100);
-    if (activity === 'storage')
+    if (hasDesk(activity))
       this.addPiece(cutDesks(this.scene, room, this.project), left, top, width, 10 - STORAGE.desk.depth / 100);
+    if (activity === 'clinic')
+      this.addPiece(cutGurneys(this.scene, room, this.project), left, top, width, 10 - CLINIC.gurney.depth / 100);
   }
 
   /**

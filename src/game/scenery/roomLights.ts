@@ -1,6 +1,6 @@
 import type { Room } from '../../sim/aquarium/layout.ts';
 import { MODULE_WIDTH } from '../../sim/aquarium/map.ts';
-import { isAllGlass, ledsOf, type Modules, POWER, ROOMS } from '../../sim/furniture/index.ts';
+import { CLINIC, isAllGlass, ledsOf, type Modules, POWER, ROOMS } from '../../sim/furniture/index.ts';
 import type { Activity } from '../../sim/types.ts';
 import { ROOM_INNER } from './rooms.ts';
 
@@ -51,6 +51,12 @@ const daylight = (): Lighting => ({
   ],
 });
 
+/** A luz da lanterna do ambiente clínico sai um pouco à frente da lente, na direção em que ela aponta. */
+const torchLight = (({ head, tail }) => {
+  const ahead = 0.12;
+  return lamp([head.x + (head.x - tail.x) * ahead, head.y + (head.y - tail.y) * ahead, head.depth + (head.depth - tail.depth) * ahead], [1, 0.97, 0.88], 1.1, 90);
+})(CLINIC.torch);
+
 const ROOM_LIGHTS: Partial<Record<Activity, (modules: Modules) => Lighting>> = {
   idle: plain,
   glass: daylight,
@@ -67,6 +73,12 @@ const ROOM_LIGHTS: Partial<Record<Activity, (modules: Modules) => Lighting>> = {
   // Também neutra: os azulejos já são claros
   water: plain,
   storage: plain,
+  // Branca e mais clara que as outras, como a de um consultório. Na pequena, uma das luzes de enchimento é a
+  // lanterna. Nas outras, as três luzes que o shader aceita já são das LEDs
+  clinic: (modules) => ({
+    ambient: [0.32, 0.34, 0.36],
+    lamps: withFill(modules, leds(modules, [0.9, 0.97, 1], 1.02), (x) => (x < 0 ? torchLight : lamp([x, 150, 110], [0.94, 1, 0.98], 0.55, 185))),
+  }),
   // Penumbra azulada, com um pouco de luz quente e baixa, como a de um abajur, perto do armário
   bedroom: (modules) => ({
     ambient: [0.2, 0.25, 0.46],

@@ -1,4 +1,4 @@
-import type { Modules } from '../furniture/index.ts';
+import { type Modules, sizesOf } from '../furniture/index.ts';
 import { Layout, type Placement, type Room } from './layout.ts';
 import { CELL_WIDTH, CELLS, FLOORS, MODULE_CELLS } from './map.ts';
 
@@ -151,14 +151,16 @@ function lockRooms(plan: Placement[], random: () => number): Placement[] {
 }
 
 /**
- * Troca três salas vazias e abertas por salas de trabalho (energia, água ou cozinha), ou pelo depósito, uma de cada tamanho. Cada uma em um
+ * Troca salas vazias e abertas por salas de trabalho, uma de cada tamanho em que o ambiente existe. Cada uma em um
  * andar: vizinhas, elas se fundiriam. Se não houver sala vazia do tamanho exato, usa um pedaço de uma maior.
  */
-export function addWorkRooms(plan: Placement[], random: () => number, kind: 'generate' | 'water' | 'cook' | 'storage'): Placement[] {
+export function addWorkRooms(
+  plan: Placement[], random: () => number, kind: 'generate' | 'water' | 'cook' | 'storage' | 'clinic', sizes = [...sizesOf(kind)].reverse(),
+): Placement[] {
   let current = plan;
   const floors = new Set<number>();
   // Da maior para a menor, que é a mais fácil de encaixar
-  for (const modules of [3, 2, 1] as const) {
+  for (const modules of sizes) {
     const open = new Layout(current).rooms.filter((room) =>
       room.activity === 'idle' && !room.locked && room.modules >= modules && !floors.has(room.floor));
     const exact = open.filter((room) => room.modules === modules);
