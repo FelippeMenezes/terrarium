@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHANGE } from './changing';
-import { BUNK, CLOSET, drinkSpotsOf, KITCHEN_POSTS, spotsOf, TOILET, WHEEL_DEPTH, wheelsOf, workSpotsOf } from './furniture';
+import { BUNK, CLOSET, closetsOf, drinkSpotsOf, KITCHEN_POSTS, spotsOf, TOILET, WHEEL_DEPTH, wheelsOf, workSpotsOf } from './furniture';
 import { Layout, readPlan, type Room } from './layout';
 import { DOOR_DEPTH, FLOORS, WALL_WIDTH, WORLD_WIDTH } from './map';
 import { createRandom } from './random';
@@ -260,6 +260,22 @@ describe('World', () => {
     expect(longest).toBeLessThan(15 * 15);
   });
 
+  it('no quarto grande, cada armário tem a sua fila, e os três são usados ao mesmo tempo', () => {
+    const world = new World(37, new Layout(readPlan(['sss|'])));
+    const [room] = world.layout.rooms as [Room];
+    const closets = closetsOf(3).map((x) => room.left + room.width / 2 + x);
+    for (let i = 0; i < 24; i++) world.add(someone);
+    let together = 0;
+    for (let i = 0; i < 12000; i++) {
+      world.step();
+      const inside = world.residents.filter(({ depth }) => depth > BUNK.standing).map(({ x }) => x);
+      for (const x of inside) expect(closets).toContain(x);
+      expect(new Set(inside).size).toBe(inside.length);
+      together = Math.max(together, inside.length);
+    }
+    expect(together).toBe(3);
+  });
+
   it('vai até as portas do armário, recua para elas abrirem e não dorme ali', () => {
     const world = crowded(19);
     for (let i = 0; i < 40; i++) world.add(someone);
@@ -325,7 +341,7 @@ describe('World', () => {
       if (i % 20) continue;
       for (const room of bedrooms) {
         const guests = world.residents.filter(({ targetX, targetFloor }) => world.layout.roomAt(targetX, targetFloor) === room);
-        expect(guests.length).toBeLessThanOrEqual(spotsOf(room.modules).length - 1);
+        expect(guests.length).toBeLessThanOrEqual(spotsOf(room.modules).filter(({ kind }) => kind !== 'closet').length);
       }
     }
     expect(idle).toBeGreaterThan(0);

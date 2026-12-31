@@ -1,10 +1,19 @@
-import { hasCloset } from '../sim/furniture';
+import { closetsOf, hasCloset } from '../sim/furniture';
 import type { Layout, Room } from '../sim/layout';
 import type { Resident } from '../sim/types';
 import { STEP_SECONDS } from '../sim/World';
+import { brandsOf, type ClosetBrand } from './closetBrand';
 import { closetOpening } from './closetVisit';
 
 type Visitor = Pick<Resident, 'x' | 'floor' | 'spot' | 'state' | 'elapsed'>;
+
+/** Um armário: há um em cada módulo do quarto. */
+export interface Closet {
+  room: Room;
+  /** Meio dele, a partir do meio da sala. */
+  x: number;
+  brands: [left: ClosetBrand, right: ClosetBrand];
+}
 
 /** Se quem as abriu for chamado no meio da troca, fecham neste ritmo, em milissegundos. */
 const CLOSING = 160;
@@ -16,11 +25,16 @@ const CLOSING = 160;
 export class ClosetDoors {
   /** Alguma folha se mexeu neste quadro. */
   moving = false;
-  private readonly angles = new Map<Room, number>();
-  private readonly visits = new Map<Room, number>();
+  readonly closets: readonly Closet[];
+  private readonly angles = new Map<Closet, number>();
+  private readonly visits = new Map<Closet, number>();
 
-  constructor(private readonly layout: Layout) {
-    for (const room of layout.rooms) if (hasCloset(room.activity)) this.angles.set(room, 0);
+  constructor(layout: Layout) {
+    this.closets = layout.rooms.filter(({ activity }) => hasCloset(activity)).flatMap((room) => {
+      const places = closetsOf(room.modules);
+      return brandsOf(room).map((brands, i) => ({ room, x: places[i]!, brands }));
+    });
+    for (const closet of this.closets) this.angles.set(closet, 0);
   }
 
   /** `progress`: quanto do passo da simulação já passou, de 0 a 1, como no desenho dos Reds. */
@@ -28,22 +42,22 @@ export class ClosetDoors {
     this.visits.clear();
     for (const { x, floor, spot, state, elapsed } of residents) {
       if (spot !== 'closet' || state !== 'doing') continue;
-      const room = this.layout.roomAt(x, floor);
-      if (room) this.visits.set(room, Math.max(0, elapsed - STEP_SECONDS * (1 - progress)));
+      const closet = this.closets.find(({ room, x: at }) => room.floor === floor && Math.abs(room.left + room.width / 2 + at - x) < 1);
+      if (closet) this.visits.set(closet, Math.max(0, elapsed - STEP_SECONDS * (1 - progress)));
     }
     this.moving = false;
-    for (const [room, angle] of this.angles) {
-      const visit = this.visits.get(room);
+    for (const [closet, angle] of this.angles) {
+      const visit = this.visits.get(closet);
       const goal = visit === undefined ? 0 : closetOpening(visit);
       if (goal === angle) continue;
       this.moving = true;
       const next = visit === undefined ? angle * Math.exp(-delta / CLOSING) : goal;
-      this.angles.set(room, next < 0.01 ? 0 : next);
+      this.angles.set(closet, next < 0.01 ? 0 : next);
     }
   }
 
   /** Giro das folhas para fora, em radianos: 0 = fechadas. */
-  angle(room: Room): number {
-    return this.angles.get(room) ?? 0;
+  angle(closet: Closet): number {
+    return this.angles.get(closet) ?? 0;
   }
 }

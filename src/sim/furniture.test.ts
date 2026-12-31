@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AIR, AIR_OUTLET, BATTERY, BUNK, CHARGER, CLOSET, DINER, drinkSpotsOf, FOUNTAIN, DORMITORY, EXHAUST, exhaustWalls, GEARS, isStool, ledsOf, LOOSE_BATTERIES, COIL, WIRE_COILS, COIL_TALL, coilBottom, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, MATCHBOX, type Modules, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, SPARE_TUBE, SPARE_PARTS, TOILET, toiletSpotsOf, spotsOf, SPRINKLERS, STATION, TOWER_HALF, WATER, WATER_POSTS, WHEEL, WHEEL_AXLE, WHEEL_REACH, wheelsOf, workSpotsOf, KITCHEN, KITCHEN_POSTS, SHAKER, shakersOf, wallThingsOf, pathLength, pointAlong, STOOL_PATHS, stoolAt, STOOLS,
+  AIR, AIR_OUTLET, BATTERY, BUNK, bunksOf, CHARGER, CLOSET, closetsOf, ladderSide, DINER, drinkSpotsOf, FOUNTAIN, EXHAUST, exhaustWalls, GEARS, isStool, ledsOf, LOOSE_BATTERIES, COIL, WIRE_COILS, COIL_TALL, coilBottom, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, MATCHBOX, type Modules, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, SPARE_TUBE, SPARE_PARTS, TOILET, toiletSpotsOf, spotsOf, SPRINKLERS, STATION, TOWER_HALF, WATER, WATER_POSTS, WHEEL, WHEEL_AXLE, WHEEL_REACH, wheelsOf, workSpotsOf, KITCHEN, KITCHEN_POSTS, SHAKER, shakersOf, wallThingsOf, pathLength, pointAlong, STOOL_PATHS, stoolAt, STOOLS,
 } from './furniture';
 import { DOOR_HEIGHT, DOOR_HALF, ROOM_INNER } from '../game/rooms';
 import { BACK_WALL, CM, DOOR_DEPTH, FREE_DEPTH, MODULE_WIDTH, RED_HEIGHT_CM, WALL_WIDTH } from './map';
@@ -15,29 +15,40 @@ describe('Quarto', () => {
 
   it.each([1, 2, 3] as Modules[])('com %i módulo(s), um Red passa entre um beliche e outro, e na frente do armário', (modules) => {
     const items = [
-      ...DORMITORY[modules].bunks.map((x) => {
-        const [left, right] = x < 0 ? [BUNK.halfWidth, BUNK.ladderReach] : [BUNK.ladderReach, BUNK.halfWidth];
+      ...bunksOf(modules).map((x) => {
+        const [left, right] = ladderSide(x, modules) > 0 ? [BUNK.halfWidth, BUNK.ladderReach] : [BUNK.ladderReach, BUNK.halfWidth];
         return { from: x - left, to: x + right };
       }),
     ].sort((a, b) => a.from - b.from);
     for (let i = 1; i < items.length; i++) {
       const [before, after] = [items[i - 1]!.to, items[i]!.from];
       expect(after - before).toBeGreaterThan(RED_WIDTH);
-      if (before < 0 && after > 0) expect(Math.min(-before, after)).toBeGreaterThan(CLOSET.halfWidth);
+      const closet = closetsOf(modules).find((x) => x > before && x < after);
+      // Entre os dois beliches de um módulo fica o armário; entre dois módulos, nada
+      expect(closet !== undefined).toBe(i % 2 === 1);
+      if (closet !== undefined) expect(Math.min(closet - before, after - closet)).toBeGreaterThan(CLOSET.halfWidth);
     }
   });
 
-  it('cada módulo tem 4 camas, metade delas em cima', () => {
+  it('os quartos maiores são o pequeno repetido, móvel por móvel', () => {
+    const small = spotsOf(1);
+    for (const modules of [2, 3] as const) {
+      const copies = ledsOf(modules).flatMap((middle) => small.map(({ kind, x }) => `${kind} ${middle + x}`));
+      expect(spotsOf(modules).map(({ kind, x }) => `${kind} ${x}`).sort()).toEqual(copies.sort());
+    }
+  });
+
+  it('cada módulo tem 4 camas, metade delas em cima, e um armário', () => {
     for (const modules of [1, 2, 3] as const) {
       const count = (kind: string) => spotsOf(modules).filter((spot) => spot.kind === kind).length;
-      expect([count('lower'), count('upper'), count('closet')]).toEqual([modules * 2, modules * 2, 1]);
+      expect([count('lower'), count('upper'), count('closet')]).toEqual([modules * 2, modules * 2, modules]);
     }
   });
 
   it('os beliches da ponta encostam na parede, sem tapar a porta lateral', () => {
     for (const modules of [1, 2, 3] as const) {
       const wall = (modules * MODULE_WIDTH) / 2 - WALL_WIDTH;
-      const outer = Math.max(...DORMITORY[modules].bunks);
+      const outer = Math.max(...bunksOf(modules));
       const gap = wall - outer - BUNK.halfWidth;
       expect(gap).toBeGreaterThanOrEqual(0);
       expect(gap).toBeLessThan(3);
@@ -130,8 +141,8 @@ describe('Encanamento contra incêndio', () => {
   it('ninguém bate a cabeça no sprinkler nem na saída de ar: nem na escada do beliche, nem na roda', () => {
     const { ring, height } = WATER.sprinkler;
     for (const modules of [1, 2, 3] as const) {
-      for (const bunk of DORMITORY[modules].bunks) {
-        const ladder = bunk - Math.sign(bunk) * BUNK.ladder;
+      for (const bunk of bunksOf(modules)) {
+        const ladder = bunk + ladderSide(bunk, modules) * BUNK.ladder;
         for (const x of SPRINKLERS[modules].at) expect(Math.abs(x - ladder)).toBeGreaterThan(RED_WIDTH / 2 + ring);
         expect(Math.abs(AIR_OUTLET[modules] - ladder)).toBeGreaterThan(RED_WIDTH / 2 + AIR.main);
       }

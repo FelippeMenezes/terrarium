@@ -9,7 +9,7 @@ import {
   GLASS_THICKNESS, GRAVEL_HEIGHT,
   innerHalf, MAP_HEIGHT, MAP_WIDTH, ROOM_INNER, SHAFT_WIDTH, SIDE_MARGIN, STRIP_HALF, TOP_MARGIN, VIEW_RESOLUTION, WALL_WIDTH,
 } from './rooms';
-import { CLOSET_SHEET, closetBrands } from './closetBrand';
+import { brandsOf, CLOSET_SHEET } from './closetBrand';
 import { ClosetDrawings } from './ClosetDrawings';
 import type { ClosetDoors } from './ClosetDoors';
 import { isUnlit } from './roomLights';
@@ -353,13 +353,13 @@ export class AquariumMap {
   }
 
   /**
-   * Faz uma foto da sala com o armário fechado, por tamanho e par de marcas. Assim só as portas que estão se
+   * Faz uma foto da sala com os armários fechados, por tamanho e marcas. Assim só as portas que estão se
    * mexendo custam algo por quadro.
    */
   private addClosets(): void {
     const { scene, layout } = this;
     const canvasOf = (key: string) => (scene.textures.get(key) as Phaser.Textures.CanvasTexture).canvas;
-    const drawings = new ClosetDrawings(scene, layout, this.closetDoors, canvasOf(CLOSET_SHEET), (room) => canvasOf(flatName(room)));
+    const drawings = new ClosetDrawings(scene, this.closetDoors, canvasOf(CLOSET_SHEET), (room) => canvasOf(flatName(room)));
     const bedrooms = layout.rooms.filter(({ activity }) => hasCloset(activity));
     for (const room of bedrooms) {
       if (scene.textures.exists(closedName(room))) continue;
@@ -368,7 +368,7 @@ export class AquariumMap {
       if (!closed) throw new Error('Não foi possível criar a foto da sala');
       closed.context.drawImage(photo, 0, 0);
       closed.context.translate(photo.width / 2, ROOM_INNER.height);
-      drawings.paintDoors(closed.context, room, 0);
+      for (const closet of this.closetDoors.closets) if (closet.room === room) drawings.paintDoors(closed.context, closet, 0);
       closed.refresh();
     }
     this.closetDrawings = drawings;
@@ -547,7 +547,7 @@ const gapWidth = (modules: Modules) => innerHalf(modules) * (GAP.near - GAP.far)
 
 const flatName = ({ activity, modules }: Pick<Room, 'activity' | 'modules'>) => `${activity}-${modules}-flat`;
 /** A mesma foto, já com as portas do armário fechadas. */
-const closedName = (room: Room) => (hasCloset(room.activity) ? `${flatName(room)}-${closetBrands(room).join('-')}` : flatName(room));
+const closedName = (room: Room) => (hasCloset(room.activity) ? `${flatName(room)}-${brandsOf(room).flat().join('-')}` : flatName(room));
 /** A foto que vai para a tela: apagada, se for o caso. */
 const photoName = (room: Room) => (isUnlit(room) ? `${closedName(room)}-unlit` : closedName(room));
 /** Quanto da luz sobra em uma sala trancada. No 3D, varia com a profundidade (Scenery3D). */
