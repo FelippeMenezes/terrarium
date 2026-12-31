@@ -8,11 +8,11 @@ import { MAX_RESIDENTS } from '../sim/world/settings.ts';
 interface UrlOptions {
   /** `?renderer=canvas`: usa o modo sem placa de vídeo, mesmo que haja uma. */
   forceCanvas: boolean;
-  /** `?reds=100`: quantos Reds já estão no aquário ao abrir. */
+  /** `?reds=50`: quantos Reds já estão no aquário ao abrir. */
   population: number;
 }
 
-const DEFAULT_POPULATION = 200;
+const DEFAULT_POPULATION = 100;
 
 /** Lê as opções. `search`: a parte do endereço a partir do `?`. */
 export function readUrlOptions(search: string): UrlOptions {
