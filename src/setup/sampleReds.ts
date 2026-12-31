@@ -1,5 +1,6 @@
 // Os Reds que já estão no aquário quando o jogo abre: nome, personalidade e aparência variados, sem sorteio.
 
+import { ATTRIBUTE_IDS, type Attributes, MAX_STARTING } from '../sim/residents/attributes.ts';
 import { HAIRS, SKINS } from '../sim/residents/newResident.ts';
 import { BUILDS, clothesFor, type Gender, type Slot, WARDROBE, type Worn } from '../sim/residents/wardrobe.ts';
 import type { HairStyle, NewResident, Personality } from '../sim/types.ts';
@@ -23,6 +24,24 @@ function wear(slot: Slot, gender: Gender, index: number): Worn {
   return { item, color: pick(WARDROBE[item].colors, index + Math.floor(index / options.length)) };
 }
 
+/**
+ * VALORES que mudam de um Red para o outro. Todos têm um ponto em cada habilidade e mais um na mais forte. Na maioria, um
+ * ponto da mais fraca passa para uma segunda forte.
+ */
+function attributesOf(position: number): Attributes {
+  const attributes: Attributes = { vigor: 1, agility: 1, charm: 1, observation: 1, reasoning: 1, stamina: 1, luck: 1 };
+  const others = ATTRIBUTE_IDS.length - 1;
+  const second = pick([...ATTRIBUTE_IDS], position + 1 + (Math.floor(position / ATTRIBUTE_IDS.length) % others));
+  // Muda bem mais devagar que a segunda forte: no mesmo ritmo, as combinações logo se repetiriam
+  const weakest = pick([...ATTRIBUTE_IDS], position + 1 + (Math.floor(position / (ATTRIBUTE_IDS.length * others)) % others));
+  attributes[pick([...ATTRIBUTE_IDS], position)] = MAX_STARTING;
+  if (second !== weakest) {
+    attributes[second] = MAX_STARTING;
+    attributes[weakest] = 0;
+  }
+  return attributes;
+}
+
 /** Visuais iniciais diferentes. Cada um ocupa memória de imagem, por isso se repetem. */
 const SAMPLE_LOOKS = 24;
 
@@ -33,6 +52,7 @@ export function sampleRed(position: number): NewResident {
   return {
     name: pick(NAMES, position),
     personality: pick(PERSONALITIES, index),
+    attributes: attributesOf(position),
     look: {
       gender,
       build: pick(BUILDS, (index >> 1) + Math.floor(index / 6)),

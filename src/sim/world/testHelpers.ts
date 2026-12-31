@@ -9,6 +9,7 @@ import { World } from './World.ts';
 export const someone: NewResident = {
   name: 'Teste',
   personality: 'lazy',
+  attributes: { vigor: 2, agility: 1, charm: 1, observation: 1, reasoning: 1, stamina: 1, luck: 1 },
   look: {
     gender: 'female', build: 'slim', skin: '#ffffff', hair: '#000000', hairStyle: 'short',
     outfit: {

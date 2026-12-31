@@ -16,6 +16,7 @@ body {
 #ui { height: 100vh; overflow-y: auto; padding: 14px; background: #1a363d; }
 h1 { margin: 0 0 10px; font-size: 20px; }
 h2 { margin: 0 0 8px; font-size: 15px; color: #ffe27a; }
+h3 { margin: 12px 0 4px; font-size: 13px; color: #ffe27a; }
 p { margin: 0 0 8px; }
 section { margin-top: 16px; padding-top: 14px; border-top: 1px solid #34555d; }
 label { display: block; margin-bottom: 8px; }
@@ -33,6 +34,16 @@ fieldset { margin: 0 0 8px; padding: 0; border: 0; }
   width: 100%; margin-top: 4px; padding: 9px; border: 0; border-radius: 4px;
   background: #ffe27a; color: #23200f; font: inherit; font-weight: bold; cursor: pointer;
 }
+.primary:disabled { opacity: .5; cursor: not-allowed; }
+/* Uma linha dos VALORES: o nome ocupa o que sobra. */
+.attribute { display: flex; align-items: center; margin-bottom: 4px; }
+.attribute span:first-child { flex: 1; }
+.attribute output { width: 26px; text-align: center; font-variant-numeric: tabular-nums; }
+.attribute button {
+  width: 28px; height: 28px; padding: 0; border: 1px solid #4b7079; border-radius: 4px;
+  background: #0f2329; color: inherit; font: inherit; cursor: pointer;
+}
+.attribute button:disabled { opacity: .35; cursor: not-allowed; }
 .camera { display: flex; gap: 6px; }
 .camera button, .secondary {
   flex: 1; padding: 7px 4px; border: 1px solid #4b7079; border-radius: 4px;

@@ -37,7 +37,7 @@ Os dois mostram a mesma coisa, porque o que decide movimento e pose fica fora de
 
 - `aquarium/`: o prédio. `map.ts` tem as medidas; `layout.ts` lê a planta e calcula salas, portas e caminhos; `randomPlan.ts` sorteia uma planta; `glassFloor.ts` faz o andar de vidro; `readPlan.ts` lê plantas escritas como texto, para os testes
 - `furniture/`: o tamanho e o lugar de cada móvel, um arquivo por ambiente, em centímetros de verdade
-- `residents/`: o que um Red pode ser, vestir e comer, e os relógios da troca de roupa e do banheiro
+- `residents/`: o que um Red pode ser, vestir e comer, as habilidades dele (`attributes.ts`) e os relógios da troca de roupa e do banheiro
 - `world/`: a vida deles. `World.ts` é a porta de entrada; `settings.ts` tem os números que ditam o ritmo; os outros arquivos cuidam de um assunto cada (caminhada, quarto, cozinha, paradas rápidas...)
 - `random.ts`: o sorteio com semente
 
@@ -81,6 +81,7 @@ O jogo é pensado para computadores antigos. Estas são as regras que o mantêm 
 ## Vocabulário
 
 - **Red (`Resident`):** uma das pessoas encolhidas. No código o nome é `Resident`, porque `Red` se confundiria com a cor.
+- **VALORES (`Attributes`):** as sete habilidades de um Red: Vigor, Agilidade, Lábia, Observação, Raciocínio, Estamina e Sorte.
 - **Quadro (*frame*):** uma imagem da tela. **FPS** é quantas aparecem por segundo.
 - **Módulo:** o tamanho da menor sala. As salas têm 1, 2 ou 3.
 - **Casa (*cell*):** a menor divisão de um andar. Um elevador ocupa 1, e um módulo, 3.

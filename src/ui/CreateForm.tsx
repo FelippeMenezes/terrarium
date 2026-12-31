@@ -1,9 +1,11 @@
 import { type FormEvent, useState } from 'react';
 import { BUILD_LABELS, GENDER_LABELS, HAIR_STYLE_LABELS, PERSONALITY_LABELS } from '../labels.ts';
 import { session, world } from '../session.ts';
+import { type Attributes, NO_ATTRIBUTES, pointsLeft } from '../sim/residents/attributes.ts';
 import { HAIRS, MAX_NAME_LENGTH, SKINS } from '../sim/residents/newResident.ts';
 import { type Build, clothesFor, type DayOutfit, type Gender, type Slot, SLOTS, type Worn } from '../sim/residents/wardrobe.ts';
 import type { HairStyle, Personality } from '../sim/types.ts';
+import { AttributePoints } from './fields/AttributePoints.tsx';
 import { Choice } from './fields/Choice.tsx';
 import { ClothesChoice, firstColor } from './fields/ClothesChoice.tsx';
 import { Swatches } from './fields/Swatches.tsx';
@@ -20,6 +22,7 @@ export function CreateForm() {
   const [outfit, setOutfit] = useState<DayOutfit>({
     top: firstColor('tee-basic'), bottom: firstColor('pants'), shoes: firstColor('flats'),
   });
+  const [attributes, setAttributes] = useState<Attributes>(NO_ATTRIBUTES);
   const [full, setFull] = useState(false);
 
   /** Nem toda roupa serve nos dois gêneros. */
@@ -39,12 +42,13 @@ export function CreateForm() {
     const trimmed = name.trim();
     if (!trimmed) return;
     const look = { gender, build, skin, hair, hairStyle, outfit };
-    const resident = world.add({ name: trimmed, personality, look });
+    const resident = world.add({ name: trimmed, personality, attributes, look });
     setFull(!resident);
     if (!resident) return;
     session.selectedId = resident.id;
     session.cameraRequest = { follow: resident.id };
     setName('');
+    setAttributes(NO_ATTRIBUTES);
   }
 
   return (
@@ -66,7 +70,8 @@ export function CreateForm() {
           onChange={(worn) => setOutfit({ ...outfit, [slot]: worn })}
         />
       ))}
-      <button className="primary">Colocar no aquário</button>
+      <AttributePoints value={attributes} onChange={setAttributes} />
+      <button className="primary" disabled={pointsLeft(attributes) > 0}>Colocar no aquário</button>
       {full && <p role="alert">O aquário está cheio.</p>}
     </form>
   );

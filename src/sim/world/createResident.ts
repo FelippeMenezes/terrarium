@@ -1,5 +1,6 @@
 // A ficha completa de um Red que acabou de chegar: em pé, em uma sala aberta sorteada, com as necessidades pela metade.
 
+import { FIRST_LEVEL } from '../residents/attributes.ts';
 import type { NewResident, Resident } from '../types.ts';
 import { between, pick, randomX, type WorldState } from './WorldState.ts';
 
@@ -16,6 +17,9 @@ export function createResident(world: WorldState, id: number, data: NewResident)
   return {
     ...data,
     id,
+    // Uma cópia: os pontos vão crescer, e os do formulário não podem crescer junto
+    attributes: { ...data.attributes },
+    level: FIRST_LEVEL,
     needs: { food: need(), energy: need(), fun: need() },
     x,
     floor,

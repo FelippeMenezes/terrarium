@@ -26,6 +26,10 @@ describe('dados de um Red novo', () => {
     }
   });
 
+  it('recusa VALORES fora das regras', () => {
+    expect(problemWith({ ...good, attributes: { ...good.attributes, luck: 10 } })).not.toBeNull();
+  });
+
   it('o mundo não cria um Red com dados errados', () => {
     const world = new World(1);
     expect(() => world.add({ ...good, name: '' })).toThrow();

@@ -1,6 +1,7 @@
 // Os nomes que o jogador lê, em português. No código tudo tem nome em inglês, e aqui cada um ganha o seu texto. `Record` diz ao
 // TypeScript que a lista precisa estar completa: uma roupa nova sem nome aqui nem compila.
 
+import type { AttributeId } from './sim/residents/attributes.ts';
 import type { Build, ClothesId, Gender, Slot } from './sim/residents/wardrobe.ts';
 import type { Activity, HairStyle, Personality } from './sim/types.ts';
 
@@ -60,4 +61,15 @@ export const CLOTHES_LABELS: Record<ClothesId, string> = {
   sneakers: 'Tênis',
   flats: 'Sapatilha',
   'flip-flops': 'Chinelo',
+};
+
+/** As iniciais, nesta ordem, formam VALORES (há um teste). */
+export const ATTRIBUTE_LABELS: Record<AttributeId, string> = {
+  vigor: 'Vigor',
+  agility: 'Agilidade',
+  charm: 'Lábia',
+  observation: 'Observação',
+  reasoning: 'Raciocínio',
+  stamina: 'Estamina',
+  luck: 'Sorte',
 };

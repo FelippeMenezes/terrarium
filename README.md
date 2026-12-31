@@ -26,6 +26,14 @@ Depois, abra <http://localhost:5173>.
 - **Clicar em um Red:** mostra como ele está
 - **Arrastar um Red:** carrega uma imagem vermelha dele; solte-a em uma sala aberta, e ele larga o que está fazendo e vai para lá. Perto da borda da tela, o mapa anda sozinho. Esc desiste
 
+## VALORES
+
+Cada Red tem sete habilidades, inspiradas no S.P.E.C.I.A.L. do Fallout: **V**igor, **A**gilidade, **L**ábia, **O**bservação, **R**aciocínio, **E**stamina e **S**orte.
+
+- Ao criar um Red, você reparte 8 pontos: até 2 em cada habilidade, e só duas podem ter 2. Com o tempo, cada uma poderá chegar a 10.
+- Todo Red chega no nível 1, e o máximo é 99.
+- Por enquanto, os pontos e o nível só aparecem no painel: ainda não mudam o que o Red faz, e não há como subir de nível.
+
 ## Decisões técnicas
 
 - **As regras não conhecem o desenho.** A simulação (`src/sim`) é TypeScript puro, sem nada do navegador. Por isso dá para testá-la sozinha e, um dia, rodá-la em um servidor.

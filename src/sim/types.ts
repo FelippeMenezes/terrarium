@@ -1,6 +1,7 @@
 // Tipos da simulação. Nada aqui (nem em src/sim) conhece Phaser ou React.
 
 import type { SpotKind, StoolKind } from './furniture/index.ts';
+import type { Attributes } from './residents/attributes.ts';
 import type { Food } from './residents/food.ts';
 import type { Build, Gender, Outfit } from './residents/wardrobe.ts';
 
@@ -56,6 +57,10 @@ export interface Resident {
   personality: Personality;
   look: Look;
   needs: Needs;
+  /** Os VALORES: as sete habilidades. */
+  attributes: Attributes;
+  /** De 1 a 99. */
+  level: number;
   /** Posição horizontal, em unidades do mundo. */
   x: number;
   /** Andar: 0 é o de cima. Fica fracionado dentro do elevador. */
@@ -129,4 +134,4 @@ export interface Resident {
 /** Uma viagem de elevador: em qual entrar e em que andar sair. */
 export interface Stop { x: number; floor: number }
 
-export type NewResident = Pick<Resident, 'name' | 'personality' | 'look'>;
+export type NewResident = Pick<Resident, 'name' | 'personality' | 'look' | 'attributes'>;
