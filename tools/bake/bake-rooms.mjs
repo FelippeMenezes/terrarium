@@ -8,7 +8,7 @@ import * as layout from '../../src/game/scenery/rooms.ts';
 import { lightingOf } from '../../src/game/scenery/roomLights.ts';
 import {
   AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, bunksOf, CHARGER, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
-  SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_TUBE, SPARE_PARTS, TOILET, SPRINKLERS, STATION, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH,
+  SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_TUBE, SPARE_PARTS, TOILET, SPRINKLERS, STATION, STORAGE, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH,
 } from '../../src/sim/furniture/index.ts';
 import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/aquarium/map.ts';
 import { aroundHole } from '../../src/game/scenery/hatchWall.ts';
@@ -22,6 +22,7 @@ import { paintCharger } from './paint-charger.js';
 import { paintExhaust } from './paint-exhaust.js';
 import { paintMatchboxes } from './paint-matchbox.js';
 import { paintMotherboards } from './paint-motherboard.js';
+import { paintDays, paintTin } from './paint-storage.js';
 import { paintWatch } from './paint-watch.js';
 import { paintWater } from './paint-water.js';
 
@@ -36,6 +37,10 @@ const MARKS = { y: 10.5, z: 38 };
 const MATCHBOX_SHEET = { width: 720, deep: 336, tall: 144 };
 /** Placas-mãe da sala de energia: duas por módulo, em 4 versões. Aqui, uma placa de 24 cm é cortada em 23. */
 const MOTHERBOARDS = { width: MODULE_WIDTH / 2, height: layout.ROOM_INNER.height, cm: CM, count: 4 };
+
+/** A tampa de uma das latas de sardinha do depósito, em pé, e a folha dos dias da semana dos porta-comprimidos, em pixels. */
+const TIN_SHEET = { width: 640, height: 1003 };
+const DAYS_SHEET = { width: 896, height: 160 };
 
 /** Folha dos rótulos da sala de água, na ordem que o shader espera (waterPrint). */
 const WATER_SHEET = { width: 160, height: 40 };
@@ -77,6 +82,20 @@ const kitchenNumbers = () => {
     calendar.y, calendar.half, calendar.tall, calendar.thick,
     shelves.low, shelves.high, shelves.half, shelves.deep, shelves.thick,
     badge.ratio, badge.y, badge.half, cord,
+  ];
+};
+
+/** Na ordem dos #define de DRAWERS_AT em diante, em rooms.glsl. */
+const storageNumbers = () => {
+  const { drawers, tins, pills, desk, chair, peg, hooks } = STORAGE;
+  const z = (depth) => layout.AISLE + layout.FLOOR_LIP - depth;
+  return [
+    drawers.x, drawers.halfWidth, drawers.height, drawers.deep,
+    tins.x, tins.halfWidth, tins.height, tins.deep, tins.lid, tins.gap,
+    pills.x, pills.halfWidth, pills.strip, pills.deep,
+    desk.x, z(desk.depth), desk.halfWidth, desk.halfDepth,
+    chair.x, z(chair.depth), chair.turn, chair.height,
+    peg, hooks.y, hooks.first, hooks.reach, drawers.rows,
   ];
 };
 
@@ -266,6 +285,9 @@ try {
     gl.uniform4f(at('uExhaustSize'), ...l.exhaust);
     gl.uniform2f(at('uExhaustAt'), ...l.exhaustAt);
     gl.uniform1fv(at('uKitchen'), l.kitchen);
+    gl.uniform1fv(at('uStorage'), l.storage);
+    gl.uniform1i(at('uTin'), 10);
+    gl.uniform1i(at('uDays'), 11);
     gl.uniform1i(at('uWatch'), 5);
     gl.uniform1i(at('uCalendar'), 6);
     gl.uniform1i(at('uBadge'), 7);
@@ -348,6 +370,7 @@ try {
     gear: [GEARS.gear.radius, GEARS.gear.teeth, GEARS.gear.thick, GEAR_REACH],
     prints: printPlaces(WATER_PRINTS, WATER_SHEET),
     kitchen: kitchenNumbers(),
+    storage: storageNumbers(),
     exhaust: [EXHAUST.y, EXHAUST.half, EXHAUST.thick, EXHAUST.frame],
     exhaustAt: [EXHAUST.x, layout.AISLE + layout.FLOOR_LIP - EXHAUST.depth],
     motherboards: MOTHERBOARDS.width * MOTHERBOARDS.count,
@@ -373,6 +396,11 @@ try {
   await page.evaluate((image) => window.usePainting(8, image), boxes);
   const matchboxes = await page.evaluate(paintMatchboxes, MATCHBOX_SHEET);
   await page.evaluate((image) => window.usePainting(9, image), matchboxes);
+
+  const tin = await page.evaluate(paintTin, TIN_SHEET);
+  await page.evaluate((image) => window.usePainting(10, image), tin);
+  const days = await page.evaluate(paintDays, DAYS_SHEET);
+  await page.evaluate((image) => window.usePainting(11, image), days);
 
   await mkdir(output, { recursive: true });
   // Peças avulsas: os números são os de rooms.glsl, a partir de LOOSE.
@@ -493,7 +521,7 @@ function furnitureOf(activity, modules) {
   const list = (items, size) => Array.from({ length: size }, (_, i) => items[i] ?? AWAY);
   const places = () => {
     // Os beliches do quarto; nas outras, só os furos do canudo de ar, nos mesmos lugares. O resto fica em volta de cada LED.
-    if (['bedroom', 'idle', 'generate', 'water', 'cook'].includes(activity)) return airHolesOf(modules);
+    if (['bedroom', 'idle', 'generate', 'water', 'cook', 'storage'].includes(activity)) return airHolesOf(modules);
     // Só o vidro
     if (isAllGlass(activity)) return [];
     throw new Error(`Faltam os móveis do ambiente ${activity}`);
@@ -570,6 +598,23 @@ function kitchenPiece(x, y, depth, modules) {
   if (Math.abs(from - stove.x) < badge.half + 1 && Math.abs(y - badge.y) < badge.half / badge.ratio + 1
     && Math.abs(depth - stove.front + 1) < 1.4) return `badge${module}`;
   if (Math.abs(from - stove.x) < stove.halfWidth + 1) return `${y > stove.height + 4 && depth > stove.back - 18 ? 'lid' : 'stove'}${module}`;
+  return null;
+}
+
+/** O mesmo, no depósito: cada móvel à parte. */
+function storagePiece(x, y, depth, modules) {
+  const leds = ledsOf(modules);
+  const module = leds.reduce((near, led, i) => (Math.abs(x - led) < Math.abs(x - leds[near]) ? i : near), 0);
+  const from = x - leds[module];
+  const { drawers, tins, pills, hooks, desk, chair } = STORAGE;
+  // O escritório: mesa e cadeira
+  if (depth > layout.DOOR_DEPTH + layout.DOOR_HALF + 4 && depth < chair.depth + chair.reach + 2 && Math.abs(from - desk.x) < desk.halfWidth + 2) {
+    return depth > desk.depth + desk.halfDepth + 0.5 || y > desk.height + 3 ? `chair${module}` : `desk${module}`;
+  }
+  if (y > hooks.y - 8 && from < pills.x - pills.halfWidth - 1) return `hooks${module}`;
+  if (Math.abs(from - drawers.x) < drawers.halfWidth + 3) return `drawers${module}`;
+  if (Math.abs(from - tins.x) < tins.halfWidth * 2 + 6) return `tins${module}`;
+  if (Math.abs(from - pills.x) < pills.halfWidth + 3) return `pills${module}`;
   return null;
 }
 
@@ -675,6 +720,7 @@ async function buildMesh(page, scene) {
     if (sprinkler >= 0 && y > H - 40 && Math.abs(z - (edge - depth)) < 8) piece = `sprinkler${sprinkler}`;
     if (scene.activity === 'water' && y < H - 32) piece = waterPiece(x, y, edge - z, scene.modules) ?? 'furniture';
     if (scene.activity === 'cook' && y < H - 32) piece = kitchenPiece(x, y, edge - z, scene.modules) ?? 'furniture';
+    if (scene.activity === 'storage' && y < H - 32) piece = storagePiece(x, y, edge - z, scene.modules) ?? 'furniture';
     // O exaustor tem letras e avisos
     if (Math.abs(y - EXHAUST.y) < EXHAUST.half + 1) {
       const module = ledsOf(scene.modules).findIndex((led) => Math.abs(x - led - EXHAUST.x) < EXHAUST.half + 1);
@@ -691,7 +737,7 @@ async function buildMesh(page, scene) {
   }
   const furniture = [...pieces].flatMap(([piece, triangles]) =>
     cutCharts({ positions: light.positions, triangles })
-      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge)/.test(piece) ? 8 : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear)/.test(piece) ? 3 : piece.startsWith('closet') ? 1.2 : /^(pump|part)/.test(piece) ? 1.5 : 2 })));
+      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge)/.test(piece) ? 8 : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('tins') ? 2.6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear)/.test(piece) ? 3 : piece.startsWith('closet') ? 1.2 : /^(pump|part)/.test(piece) ? 1.5 : 2 })));
   const mesh = unwrap([...shell, ...furniture], ...layout.atlasSize(scene.activity, scene.modules), layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];

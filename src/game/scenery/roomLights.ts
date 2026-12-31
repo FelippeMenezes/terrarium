@@ -66,6 +66,7 @@ const ROOM_LIGHTS: Partial<Record<Activity, (modules: Modules) => Lighting>> = {
   }),
   // Também neutra: os azulejos já são claros
   water: plain,
+  storage: plain,
   // Penumbra azulada, com um pouco de luz quente e baixa, como a de um abajur, perto do armário
   bedroom: (modules) => ({
     ambient: [0.2, 0.25, 0.46],
