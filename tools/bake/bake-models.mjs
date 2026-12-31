@@ -644,6 +644,16 @@ function board(level) {
   return layers.map(([bone, material, shape, triangles]) => dressed(sculpt(shape, bounds, [triangles, triangles])[level], solid(bone, material)));
 }
 
+/** O controle remoto do drone: uma caixinha branca, com duas alavancas e uma antena. Fica deitado, com a frente para +z. */
+function remote(level) {
+  const layers = [
+    [M.SOLE, (p) => box(p, [0, 0, 0], [5, 0.9, 3], 0.8), 160],
+    [M.METAL, (p) => Math.min(stick(p, [-2.6, 0.8, 0.4], [-2.6, 2.4, 0.4], 0.55), stick(p, [2.6, 0.8, 0.4], [2.6, 2.4, 0.4], 0.55), stick(p, [3.4, 0.3, 2.8], [3.4, 1.2, 7.4], 0.32)), 160],
+  ];
+  const bounds = { min: [-6.4, -2, -4.4], max: [6.4, 3.6, 8.4], cell: 0.18 };
+  return layers.map(([material, shape, triangles]) => dressed(sculpt(shape, bounds, both(triangles))[level], solid('remote', material)));
+}
+
 // ---------- Montagem ----------
 
 function residents() {
@@ -672,6 +682,7 @@ function residents() {
   push('spatula', spatula);
   push('pan', pan);
   push('board', board);
+  push('remote', remote);
   return parts;
 }
 

@@ -19,6 +19,7 @@ import { Elevators3D } from './Elevators3D.ts';
 import { FarPhoto } from './FarPhoto.ts';
 import { Hatch3D } from './Hatch3D.ts';
 import { House3D } from './House3D.ts';
+import { LabMachines3D } from './LabMachines3D.ts';
 import { Machinery3D } from './Machinery3D.ts';
 import { RoomMeshes } from './RoomMeshes.ts';
 import { Shadows } from './Shadows.ts';
@@ -56,6 +57,7 @@ export class Scenery3D {
   private toilets!: Toilets3D;
   private curtains!: Curtains3D;
   private storage!: Storage3D;
+  private lab!: LabMachines3D;
   private hatch!: Hatch3D;
   private readonly stoves: Stove[];
   private readonly panPose = restingPan();
@@ -131,6 +133,7 @@ export class Scenery3D {
     this.machinery3D.draw(view, visible);
     this.curtains.draw(view, visible);
     this.storage.draw(view, visible);
+    this.lab.draw(view, visible);
     this.hatch.draw(view);
     this.tank.drawFrame(view);
     this.walls.draw(view);
@@ -174,6 +177,7 @@ export class Scenery3D {
       // Um pouco acima do piso, para os dois não disputarem o mesmo lugar.
       shadows.add(x, y - 0.8, depth, 21 * CHARACTER_SCALE, 17 * CHARACTER_SCALE);
     }
+    this.lab.addShadows(shadows, this.visible);
     gl.depthMask(false);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -285,6 +289,7 @@ export class Scenery3D {
     this.toilets = new Toilets3D(gl, this.machinery.toilets, refresh);
     this.curtains = new Curtains3D(gl, this.machinery.curtains);
     this.storage = new Storage3D(gl, this.machinery.storage, refresh);
+    this.lab = new LabMachines3D(gl, this.machinery.lab);
     this.hatch = new Hatch3D(gl, this.machinery.lid);
     this.elevators = new Elevators3D(gl, this.layout, this.doors);
     this.shadows = new Shadows(gl);

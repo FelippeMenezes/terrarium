@@ -3,6 +3,7 @@
 import type { Activity } from '../types.ts';
 import { BUNK, bunksOf } from './bedroom.ts';
 import { CLINIC } from './clinic.ts';
+import { LAB } from './lab.ts';
 import { type BySize, middlesOf, type Modules } from './modules.ts';
 import { STORAGE } from './storage.ts';
 
@@ -28,10 +29,20 @@ const gurneys = (modules: Modules): Obstacle[] => {
   return middlesOf(modules).map((middle) => ({ x: middle + (left + right) / 2, halfWidth: (right - left) / 2 + BODY, freeDepth }));
 };
 
+/** Diante do robô e do drone do laboratório, cada um junto de uma porta. */
+const besideLabDoors = (modules: Modules): Obstacle[] => {
+  const { drone, robot } = LAB;
+  return middlesOf(modules).flatMap((middle) => [
+    { x: middle + robot.x + (robot.front - robot.back) / 2, halfWidth: (robot.front + robot.back) / 2 + BODY, freeDepth: robot.depth - robot.halfWidth - BODY },
+    { x: middle + drone.x, halfWidth: drone.pad + BODY, freeDepth: drone.depth - drone.pad - BODY },
+  ]);
+};
+
 const OBSTACLES: Partial<Record<Activity, BySize<Obstacle[]>>> = {
   bedroom: { 1: besideBunks(1), 2: besideBunks(2), 3: besideBunks(3) },
   storage: { 1: offices(1), 2: offices(2), 3: offices(3) },
   clinic: { 1: [...gurneys(1), ...offices(1)], 2: [...gurneys(2), ...offices(2)], 3: [...gurneys(3), ...offices(3)] },
+  lab: { 1: besideLabDoors(1), 2: besideLabDoors(2), 3: besideLabDoors(3) },
 };
 
 /** O que ninguém atravessa em uma sala deste tipo e tamanho. */

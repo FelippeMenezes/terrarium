@@ -10,7 +10,7 @@ import { WORK_YAW } from './workYaw.ts';
 // O ambiente clínico: olhar as cartelas, uma por uma, e pensar diante do relógio e do esqueleto.
 
 /** Quanto a cabeça gira para olhar um ponto do módulo, de quem está neste lugar. Positivo: para a esquerda dele. */
-const turnTo = (post: { x: number; depth: number }, yaw: number, { x, depth }: { x: number; depth: number }): number => {
+export const turnTo = (post: { x: number; depth: number }, yaw: number, { x, depth }: { x: number; depth: number }): number => {
   const [aside, ahead] = seenFrom(post, yaw, x, depth);
   return Math.atan2(aside, ahead);
 };

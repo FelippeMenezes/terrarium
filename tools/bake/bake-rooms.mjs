@@ -7,7 +7,7 @@ import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/scenery/closetBrand.
 import * as layout from '../../src/game/scenery/rooms.ts';
 import { lightingOf } from '../../src/game/scenery/roomLights.ts';
 import {
-  AIR, AIR_OUTLET, airHolesOf, BATTERY, BLISTER_LEAN, blisterReach, BLISTERS, BUNK, bunksOf, CHARGER, CLINIC, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PILLS_ON_FLOOR, PINION_HEIGHT, POWER, ROOMS,
+  AIR, AIR_OUTLET, airHolesOf, BATTERY, BLISTER_LEAN, blisterReach, BLISTERS, BUNK, bunksOf, CHARGER, CLINIC, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, KITCHEN, LAB, ledsOf, middlesOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PILLS_ON_FLOOR, PINION_HEIGHT, POWER, ROOMS,
   SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_TUBE, SPARE_PARTS, TOILET, SPRINKLERS, STATION, STORAGE, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH,
 } from '../../src/sim/furniture/index.ts';
 import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/aquarium/map.ts';
@@ -25,6 +25,7 @@ import { paintCalendar } from './paint-calendar.js';
 import { paintCharger } from './paint-charger.js';
 import { paintClinic } from './paint-clinic.js';
 import { paintExhaust } from './paint-exhaust.js';
+import { paintLab } from './paint-lab.js';
 import { paintMatchboxes } from './paint-matchbox.js';
 import { paintMotherboards } from './paint-motherboard.js';
 import { paintDays, paintTin } from './paint-storage.js';
@@ -49,6 +50,9 @@ const DAYS_SHEET = { width: 896, height: 160 };
 
 /** O que vai impresso nos objetos do ambiente clínico, em pixels. Os lugares estão em paint-clinic.js e no shader. */
 const CLINIC_SHEET = { width: 1024, height: 800 };
+
+/** O que vai impresso nos objetos do laboratório, em pixels. Os lugares estão em paint-lab.js e no shader. */
+const LAB_SHEET = { width: 1024, height: 1024 };
 
 /** Folha dos rótulos da sala de água, na ordem que o shader espera (waterPrint). */
 const WATER_SHEET = { width: 160, height: 40 };
@@ -129,6 +133,19 @@ const clinicNumbers = () => {
     torch.radius, watch.strap,
     ...[torch.head, torch.tail, ...torch.links].flatMap((point) => [point.x, point.y, z(point.depth)]),
     skeleton.x, z(skeleton.depth), skeleton.base.radius, skeleton.base.height, ...skeletonNumbers(),
+  ];
+};
+
+/** Na ordem dos #define de PHONE_AT em diante, em rooms.glsl. */
+const labNumbers = () => {
+  const { phone, console: panel, quantum, printer, drone } = LAB;
+  const z = (depth) => layout.AISLE + layout.FLOOR_LIP - depth;
+  return [
+    phone.x, phone.y, phone.halfWidth, phone.halfTall, phone.thick,
+    panel.x, z(panel.depth), panel.halfWidth, panel.halfLong, panel.height, panel.tilt,
+    quantum.x, z(quantum.depth), quantum.radius, quantum.top, quantum.gap, ...quantum.coins, quantum.thimble,
+    printer.x, z(printer.depth), printer.halfWidth, printer.halfDepth, printer.thick, printer.height,
+    drone.x, z(drone.depth), drone.pad,
   ];
 };
 
@@ -321,6 +338,8 @@ try {
     gl.uniform1fv(at('uKitchen'), l.kitchen);
     gl.uniform1fv(at('uStorage'), l.storage);
     gl.uniform1fv(at('uClinic'), l.clinic);
+    gl.uniform1fv(at('uLab'), l.lab);
+    gl.uniform1i(at('uLabPrints'), 13);
     gl.uniform1fv(at('uBlister'), l.blisters);
     gl.uniform4fv(at('uTablet'), l.tablets);
     gl.uniform1i(at('uClinicPrints'), 12);
@@ -410,6 +429,7 @@ try {
     kitchen: kitchenNumbers(),
     storage: storageNumbers(),
     clinic: clinicNumbers(),
+    lab: labNumbers(),
     blisters: BLISTERS.flatMap((one) => [one.x, blisterReach(one).tall, one.halfWidth, one.halfTall, one.turn, BLISTER_LEAN]),
     // De cada comprimido: o lugar na cartela, o raio (0: já usado) e a cartela
     tablets: BLISTERS.flatMap((one, i) => one.tablets.flatMap(({ x, y, used }) => [x, y, used ? 0 : one.tablet, i])),
@@ -445,6 +465,8 @@ try {
   await page.evaluate((image) => window.usePainting(11, image), days);
   const clinicPrints = await page.evaluate(paintClinic, { ...CLINIC_SHEET, blisters: BLISTERS });
   await page.evaluate((image) => window.usePainting(12, image), clinicPrints);
+  const labPrints = await page.evaluate(paintLab, { ...LAB_SHEET, phone: LAB.phone, panel: LAB.console });
+  await page.evaluate((image) => window.usePainting(13, image), labPrints);
 
   await mkdir(output, { recursive: true });
   // Peças avulsas: os números são os de rooms.glsl, a partir de LOOSE.
@@ -595,7 +617,7 @@ function furnitureOf(activity, modules) {
   const list = (items, size) => Array.from({ length: size }, (_, i) => items[i] ?? AWAY);
   const places = () => {
     // Os beliches do quarto; nas outras, só os furos do canudo de ar, nos mesmos lugares. O resto fica em volta de cada LED.
-    if (['bedroom', 'idle', 'generate', 'water', 'cook', 'storage', 'clinic'].includes(activity)) return airHolesOf(modules);
+    if (['bedroom', 'idle', 'generate', 'water', 'cook', 'storage', 'clinic', 'lab'].includes(activity)) return airHolesOf(modules);
     // Só o vidro
     if (isAllGlass(activity)) return [];
     throw new Error(`Faltam os móveis do ambiente ${activity}`);
@@ -729,6 +751,18 @@ function clinicPiece(x, y, depth, modules) {
   return null;
 }
 
+/** O mesmo, no laboratório: cada objeto à parte. */
+function labPiece(at, y, depth, modules) {
+  const module = Math.min(modules - 1, Math.floor(at / MODULE_WIDTH + modules / 2));
+  const x = at - middlesOf(modules)[module];
+  const { phone, console: panel, quantum, printer } = LAB;
+  if (Math.abs(x - phone.x) < phone.halfWidth + 1 && Math.abs(y - phone.y) < phone.halfTall + 1 && depth > BACK_WALL - phone.thick - 4) return `phone${module}`;
+  if (Math.abs(x - panel.x) < panel.halfWidth + 2 && Math.abs(depth - panel.depth) < panel.halfLong + 3 && y < 72) return `${y > 24 ? 'panel' : 'eraser'}${module}`;
+  if (Math.hypot(x - quantum.x, depth - quantum.depth) < quantum.radius + 2 && y > 45) return `quantum${module}`;
+  if (Math.abs(x - printer.x) < printer.halfWidth + 2 && Math.abs(depth - printer.depth) < printer.halfDepth + 2) return `printer${module}`;
+  return null;
+}
+
 /** Casca (paredes, piso, teto e batentes) mais os móveis simplificados. */
 async function buildMesh(page, scene) {
   const { height: H, depth } = layout.ROOM_INNER;
@@ -834,6 +868,7 @@ async function buildMesh(page, scene) {
     if (scene.activity === 'cook' && y < H - 32) piece = kitchenPiece(x, y, edge - z, scene.modules) ?? 'furniture';
     if (scene.activity === 'storage' && y < H - 32) piece = storagePiece(x, y, edge - z, scene.modules) ?? 'furniture';
     if (scene.activity === 'clinic' && y < H - 32) piece = clinicPiece(x, y, edge - z, scene.modules) ?? 'furniture';
+    if (scene.activity === 'lab' && y < H - 14) piece = labPiece(x, y, edge - z, scene.modules) ?? piece;
     // O exaustor tem letras e avisos
     if (Math.abs(y - EXHAUST.y) < EXHAUST.half + 1) {
       const module = ledsOf(scene.modules).findIndex((led) => Math.abs(x - led - EXHAUST.x) < EXHAUST.half + 1);
@@ -850,7 +885,7 @@ async function buildMesh(page, scene) {
   }
   const furniture = [...pieces].flatMap(([piece, triangles]) =>
     cutCharts({ positions: light.positions, triangles })
-      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge)/.test(piece) ? (piece.startsWith('watch-face') ? 4 : 8) : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('tins') ? 2.6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear|jar|torch|blister)/.test(piece) ? 3 : piece.startsWith('closet') ? 1.2 : /^(pump|part|gurney)/.test(piece) ? 1.5 : 2 })));
+      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge)/.test(piece) ? (piece.startsWith('watch-face') ? 4 : 8) : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('tins') ? 2.6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear|jar|torch|blister|phone|panel)/.test(piece) ? 3 : piece.startsWith('closet') ? 1.2 : /^(pump|part|gurney)/.test(piece) ? 1.5 : 2 })));
   const mesh = unwrap([...shell, ...furniture], ...layout.atlasSize(scene.activity, scene.modules), layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];

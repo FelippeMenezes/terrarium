@@ -29,6 +29,10 @@ export const WORK_YAW = {
   // Diante das cartelas, de costas; e entre o relógio, à esquerda, e o esqueleto, à direita, sem esconder o rosto de quem pensa
   browse: 2.75,
   ponder: 2.15,
+  // De frente para o robô, à esquerda; para o telão, no fundo; e para o drone, à direita, com o rosto à mostra
+  spar: -1.42,
+  compute: 2.7,
+  fly: 1.4,
   // Um pouco virado, como a cadeira
   settle: Math.PI - STORAGE.chair.turn,
   write: Math.PI - STORAGE.chair.turn,

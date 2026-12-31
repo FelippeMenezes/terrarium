@@ -44,6 +44,8 @@ export const BONES = [
   'board', 'pencil',
   // A frigideira. Nunca está com um Red: fica na chapa (restingPan).
   'pan',
+  // O controle remoto do drone. Também só aparece em uma animação.
+  'remote',
 ] as const;
 type Bone = (typeof BONES)[number];
 /** Posição de um osso nessa lista. */
@@ -170,6 +172,8 @@ export function toBones(pose: Solved, rest: Vec3[], size: number): Float32Array<
   else if (pose.tool) set('pencil', mul(pose.body, arc([0, 1, 0], pose.tool.way)), [0, 0, 0], apply(pose.body, pose.tool.at));
   else hide('pencil', hands);
   hide('pan', hands);
+  if (pose.remote) set('remote', mul(pose.body, pose.remote.turn), [0, 0, 0], apply(pose.body, pose.remote.at));
+  else hide('remote', hands);
   out.set([pose.eyeOpen, pose.smile, pose.mouthOpen, ...pose.gaze], FACE);
   return out;
 }
@@ -219,6 +223,9 @@ const FORWARD: ModelClip[] = [
   'write',
   'browse',
   'ponder',
+  'spar',
+  'compute',
+  'fly',
 ];
 const tables = new Map<string, Float32Array[]>();
 

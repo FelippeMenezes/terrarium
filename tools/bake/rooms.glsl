@@ -8,7 +8,7 @@ precision highp float;
 uniform vec2 uSize;      // tamanho da imagem, em unidades do jogo
 uniform float uScale;    // pixels por unidade
 uniform vec2 uOffset;    // canto do ladrilho, em pixels
-uniform int uPiece;      // ambiente (0 = quarto, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água, 5 = cozinha, 6 = entrada, 7 = depósito e 8 = ambiente clínico, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
+uniform int uPiece;      // ambiente (0 = quarto, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água, 5 = cozinha, 6 = entrada, 7 = depósito, 8 = ambiente clínico e 9 = laboratório, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
 uniform float uHalf;     // salas: do meio até o lado de dentro da parede
 uniform float uAt[12];   // onde fica cada beliche e furo do canudo de ar: ver furnitureOf, em bake-rooms.mjs
 uniform vec3 uAmbient;   // luz da sala: ver roomLights.ts
@@ -72,6 +72,8 @@ uniform float uBlister[18]; // de cada cartela: x, metade da altura em pé, meta
 uniform vec4 uTablet[19]; // de cada comprimido: x e y na cartela, raio (0: já usado) e qual cartela
 uniform float uClinic[59]; // ambiente clínico: ver os #define de GURNEY_AT em diante, e CLINIC (sim/furniture/)
 uniform sampler2D uClinicPrints; // o que vai impresso nos objetos dele (paint-clinic.js)
+uniform float uLab[30]; // laboratório: ver os #define de PHONE_AT em diante, e LAB (sim/furniture/)
+uniform sampler2D uLabPrints; // o que vai impresso nos objetos dele (paint-lab.js)
 uniform vec2 uBunk;      // profundidade do travesseiro, a partir do vidro; e o meio da escada, a partir do meio do beliche
 uniform float uAisle;    // piso livre na frente dos móveis (0 nas peças avulsas)
 uniform vec2 uEye;       // posição da câmera: lado e altura
@@ -107,7 +109,8 @@ const float WALL = 1., FLOOR = 2., SLABM = 3., WOOD = 4., CARD = 5., PENCIL = 6.
   CARTON = 87., GARMENT = 88., SPOOL = 17., THREAD = 18., CORK = 19., TOOTHPICK = 93., FOLDED = 94., SHOE = 95., BASIN = 96., DRY = 97., COG = 98., PINION = 99., BOOTH = 9.,
   DRAWER = 10., TIN = 11., PILLS = 12., BRICK = 20.,
   GAUZE = 16., TAPE = 22., JAR = 23., BLISTER = 24., SKELETON = 29., SMARTWATCH = 32., DRIP = 33.,
-  CAPSULE = 39., TORCH = 64., GURNEY = 69.;
+  CAPSULE = 39., TORCH = 64., GURNEY = 69.,
+  PHONE = 25., CONSOLE = 26., PRINTED = 31., PLASTIC = 38., ERASER = 72., COIN = 90., SSD = 91.;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) {
@@ -1618,6 +1621,127 @@ void clinic(inout vec2 m, vec3 p) {
   }
 }
 
+// ---------- Laboratório de tecnologia ----------
+// Na ordem de labNumbers, em bake-rooms.mjs: telão, mesa de comando, computador quântico, impressora 3D e drone, que é do jogo: aqui, só o bloquinho dele.
+#define PHONE_AT vec3(uLab[0], uLab[1], BACK)
+#define PHONE_SIZE vec3(uLab[2], uLab[3], uLab[4])
+#define PANEL_AT vec3(uLab[5], uLab[9], uLab[6])
+#define PANEL_HALF vec2(uLab[7], uLab[8])
+#define QUANTUM_AT vec3(uLab[11], 0., uLab[12])
+#define QUANTUM_TOP uLab[14]
+#define QUANTUM_GAP uLab[15]
+#define PRINTER_AT vec3(uLab[21], 0., uLab[22])
+#define PRINTER_HALF vec2(uLab[23], uLab[24])
+#define PRINTER_BASE uLab[25]
+#define PRINTER_TOP uLab[26]
+#define DRONE_AT vec3(uLab[27], 0., uLab[28])
+#define DRONE_PAD uLab[29]
+/** Onde o bico da impressora está: a peça já feita acaba logo embaixo dele. */
+const float NOZZLE = 43.;
+
+/** Um ponto visto pela calculadora: x para o lado, y para fora da frente dela, z descendo até quem a usa. */
+vec3 fromPanel(vec3 p) {
+  vec3 q = p - PANEL_AT;
+  float c = cos(uLab[10]), s = sin(uLab[10]);
+  return vec3(q.x, q.y * c + q.z * s, q.z * c - q.y * s);
+}
+/** A peça que a impressora está fazendo: um vaso torcido. `q`: a partir da mesa dela. */
+float printedVase(vec3 q, float tall) {
+  float a = atan(q.x, q.z) + q.y * .045, r = 10. + 2.6 * sin(q.y * .16 - .4) + 1.6 * cos(a * 6.);
+  return max((length(q.xz) - r) * .7, abs(q.y - tall * .5) - tall * .5);
+}
+void lab(inout vec2 m, vec3 p) {
+  p.x = inModule(p.x);
+
+  // O telão, apoiado em dois percevejos
+  vec3 q = p - PHONE_AT;
+  vec3 screen = PHONE_SIZE;
+  add(m, roundedSlab(q - vec3(0, 0, screen.z * .5 + 1.), vec3(screen.xy, screen.z * .5), 7.), PHONE);
+  add(m, cylz(vec3(abs(q.x) - screen.x * .6, q.y + screen.y + 3., q.z - 5.), 5., 3.2, .9), GOLD);
+  // O cabo dele, que sobe pela frente do cano de água e entra por cima na tampa do computador quântico (pedido do dono)
+  vec3 lid = QUANTUM_AT + vec3(0, QUANTUM_TOP, 0) - PHONE_AT;
+  vec3 plug = vec3(-screen.x - 5., 0, screen.z * .5 + 1.);
+  add(m, box(q - plug, vec3(5.5, 2.8, 2.2), 1.), PLASTIC);
+  vec3 start = plug - vec3(5., 0, 0), from_ = start;
+  for (float i = 1.; i < 13.; i++) {
+    float t = i / 12., s = 1. - t;
+    vec3 to_ = s * s * s * start + 3. * s * s * t * vec3(lid.x + 22., start.y - 2., lid.z - 20.) + 3. * s * t * t * (lid + vec3(34., 40., 2.)) + t * t * t * (lid + vec3(12., 1., 0));
+    add(m, cap(q, from_, to_, 1.6), PLASTIC);
+    from_ = to_;
+  }
+
+  // A mesa de comando: a calculadora, com 18 teclas, em cima da borracha em pé
+  q = fromPanel(p);
+  add(m, box(q, vec3(PANEL_HALF.x, 2.6, PANEL_HALF.y), 1.6), CONSOLE);
+  vec2 button = vec2(clamp(floor(q.x / 11.4 + .5 + .5), -2., 3.) - .5, clamp(floor((q.z - 2.5) / 8. + .5), 0., 2.));
+  add(m, box(q - vec3(button.x * 11.4, 2.8, 2.5 + button.y * 8.), vec3(4.6, 1.3, 3.2), .6), CONSOLE);
+  q = p - vec3(PANEL_AT.x, 0, PANEL_AT.z - 2.);
+  add(m, box(q - vec3(0, PANEL_AT.y * .5 - 1., 0), vec3(11., PANEL_AT.y * .5 - 1., 6.), 1.4), ERASER);
+
+  // O computador quântico: a tampa, as moedas, os fios de cobre, com as voltas deles, e o dedal na ponta
+  q = p - QUANTUM_AT;
+  float around = box(q - vec3(0, 122., 0), vec3(uLab[13] + 2., 74., uLab[13] + 2.), 0.);
+  if (around > 8.) add(m, around, GOLD);
+  else {
+    add(m, cyl(q - vec3(0, QUANTUM_TOP, 0), 3., uLab[13], 1.2), GOLD);
+    float low = QUANTUM_TOP - 4. * QUANTUM_GAP;
+    for (int i = 0; i < 4; i++) add(m, cyl(q - vec3(0, QUANTUM_TOP - float(i + 1) * QUANTUM_GAP, 0), 1.3, uLab[16 + i], .4), COIN);
+    // Quatro hastes, do teto até a última moeda
+    vec2 rod = abs(q.xz) - 4.6;
+    add(m, max(length(rod) - 1.4, max(low - q.y, q.y - H - 1.)), GOLD);
+    add(m, max(length(abs(q.xz) - 10.5) - 1.5, max(QUANTUM_TOP - q.y, q.y - H - 1.)), GOLD);
+    // Seis voltas de fio entre um andar e o seguinte
+    float turn = (floor(atan(q.z, q.x) / 1.0472) + .5) * 1.0472;
+    vec2 way = vec2(cos(turn), sin(turn));
+    vec3 k = vec3(dot(q.xz, way), 0., dot(q.xz, vec2(-way.y, way.x)));
+    float step_ = clamp(floor((QUANTUM_TOP - q.y) / QUANTUM_GAP), 0., 3.);
+    k.y = q.y - QUANTUM_TOP + (step_ + .5) * QUANTUM_GAP;
+    vec2 bow = k.xy - vec2(8., 0);
+    float loop_ = length(vec2(length(bow / vec2(.8, 1.)) - QUANTUM_GAP * .46, k.z)) - 1.4;
+    add(m, max(loop_, -bow.x) * .8, COPPER);
+    float tall = uLab[20];
+    add(m, turnedPart(q - vec3(0, low - 2. - tall, 0), 0., tall, 7.6, 3.), COIN);
+  }
+  // Os dois fios que o ligam à eletricidade
+  float cord = uMode == 1 ? max(uPower[0], 1.45) : uPower[0];
+  for (float side = -1.; side < 2.; side += 2.) {
+    vec3 bend = vec3(QUANTUM_AT.x + side * 3., H - uPower[2], QUANTUM_AT.z - 14.);
+    add(m, cap(p, vec3(bend.xy, BACK + 7.), bend, cord), WIRE);
+    add(m, cap(p, bend, vec3(bend.x, QUANTUM_TOP + 2., bend.z), cord), WIRE);
+  }
+
+  // A impressora 3D
+  q = p - PRINTER_AT;
+  vec2 half_ = PRINTER_HALF;
+  around = box(q - vec3(0, 62., 0), vec3(half_.x, 66., half_.y), 0.);
+  if (around > 8.) add(m, around, SSD);
+  else {
+    add(m, box(q - vec3(0, PRINTER_BASE * .5, 0), vec3(half_.x, PRINTER_BASE * .5, half_.y), .8), SSD);
+    // Quatro pregos, com a cabeça para cima, e as barras que os ligam
+    vec3 k = vec3(abs(q.x) - half_.x + 6., q.y, abs(q.z) - half_.y + 6.);
+    add(m, cyl(k - vec3(0, PRINTER_TOP * .5, 0), PRINTER_TOP * .5, 2.2, .3), METAL);
+    add(m, cyl(k - vec3(0, PRINTER_TOP, 0), 1.1, 4.4, .4), METAL);
+    add(m, max(length(vec2(k.y - PRINTER_TOP + 5., k.z)) - 1.6, k.x), METAL);
+    add(m, max(length(vec2(k.y - PRINTER_TOP + 5., k.x)) - 1.6, k.z), METAL);
+    // Os trilhos do bico, e o bico: um bloco de montar com a ponteira de uma lapiseira
+    add(m, max(length(vec2(abs(q.y - NOZZLE - 16.) - 3.5, q.z)) - 1.4, k.x), METAL);
+    add(m, max(length(vec2(k.x, q.y - NOZZLE - 16.)) - 3.4, abs(q.z) - half_.y + 6.), PLASTIC);
+    vec3 head_ = q - vec3(-4., NOZZLE, 0);
+    add(m, box(head_ - vec3(0, 16., 0), vec3(7.6, 6.8, 7.6), .6), PRINTED);
+    add(m, max(length(head_.xz) - clamp(head_.y * .42 + .9, .9, 4.4), abs(head_.y - 5.) - 5.) * .85, METAL);
+    // A mesa, de espelho, e a peça pela metade
+    add(m, box(q - vec3(-4., PRINTER_BASE + 1., 0), vec3(24., 1., 19.), .3), METAL);
+    float made = NOZZLE - PRINTER_BASE - 2.6;
+    add(m, printedVase(q - vec3(-4., PRINTER_BASE + 2., 0), made), PRINTED);
+    // O carretel, deitado nas barras de cima, e a linha até o bico
+    k = (q - vec3(-4., PRINTER_TOP + 8., 0)).yxz;
+    add(m, min(cyl(vec3(k.x, abs(k.y) - 13., k.z), 1.8, 13., .6), cyl(k, 13., 4., .3)), SPOOL);
+    add(m, cyl(k, 11.4, 10.4, 1.4), PRINTED);
+    add(m, cap(q, vec3(-4., PRINTER_TOP + 8., 10.), vec3(-4., NOZZLE + 22., 2.), 1.35), PRINTED);
+  }
+
+}
+
 vec2 map(vec3 p) {
   vec2 m = vec2(1e4, 0.);
   if (uPiece == SHAFT) { shaft(m, p); return m; }
@@ -1639,13 +1763,14 @@ vec2 map(vec3 p) {
   }
   if (uMode != 1) shell(m, p);
   if (room == 0) bedroom(m, p);
-  if (room == 1 || room == 2 || room == 4 || room == 5 || room == 7 || room == 8) airAndPower(m, p);
+  if (room == 1 || room == 2 || room == 4 || room == 5 || room == 7 || room == 8 || room == 9) airAndPower(m, p);
   if (!ALL_GLASS) exhaust(m, p);
   if (room == 5) kitchen(m, p);
   if (room == 4) { waterworks(m, p); spareParts(m, p); toilet(m, p); }
   if (room == 2) generator(m, p);
   if (room == 7) storage(m, p);
   if (room == 8) clinic(m, p);
+  if (room == 9) lab(m, p);
   return m;
 }
 
@@ -2078,17 +2203,61 @@ vec3 vinyl(vec2 u, float worn, out float gloss) {
   gloss = mix(.5, .14, path);
   return c;
 }
-/** O que cobre a parede do fundo de cada ambiente. */
-vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : room == 7 ? pegboard(u) : room == 8 ? cardiogram(u) : cardboard(u); }
 /**
- * Teto, só pintado (pedido do dono): nas salas de energia e de água e no ambiente clínico, igual ao piso, sem o caminho gasto; na cozinha,
+ * Parede do laboratório: células de painel solar, de 15,6 x 7,8 cm, no tamanho real. Azul-escuras, com os fios de prata que
+ * juntam a eletricidade: finos deitados e cinco fitas em pé.
+ */
+vec3 solar(vec2 u) {
+  vec2 size = vec2(15.6, 7.8) * uCm, cell = floor((u + vec2(900., 0)) / size), k = u + vec2(900., 0) - cell * size;
+  vec3 c = vec3(.03, .075, .2) * (.85 + .3 * hash(cell)) * (.9 + .2 * fbm(u * .03 + cell * 7.));
+  // O brilho muda de leve de um lado ao outro de cada célula
+  c *= mix(.85, 1.25, fract(k.x / size.x * .5 + k.y / size.y * .5));
+  c = mix(c, vec3(.2, .28, .4), .1 * smoothstep(.55, .15, abs(mod(k.y, 4.3) - 2.15)));
+  float bar = abs(mod(k.x, size.x / 5.) - size.x / 10.);
+  c = mix(c, vec3(.28, .33, .42), .7 * smoothstep(1., .5, bar));
+  // Os cantos cortados e o vão entre uma célula e outra
+  vec2 edge = min(k, size - k);
+  float gap = min(min(edge.x, edge.y), (edge.x + edge.y - 7.) * .7);
+  return mix(vec3(.3, .34, .4), c, smoothstep(.7, 1.3, gap));
+}
+/**
+ * Piso do laboratório: base de corte cinza, dessas de artesanato e de bancada de eletrônica, com um quadrado a cada centímetro e um
+ * traço mais forte a cada cinco. Tem riscos de estilete, e está gasta no caminho das portas. `worn`: como em rubber.
+ */
+vec3 cuttingMat(vec2 u, float worn, out float gloss) {
+  vec3 c = vec3(.15, .19, .21) * (.93 + .12 * fbm(u * .04));
+  vec2 at = u + vec2(20. * uCm, 0), small = abs(fract(at / uCm + .5) - .5) * uCm, big = abs(fract(at / (5. * uCm) + .5) - .5) * 5. * uCm;
+  vec3 ruled = vec3(.56, .64, .66);
+  c = mix(c, ruled, .16 * smoothstep(.7, .2, min(small.x, small.y)));
+  c = mix(c, ruled, .5 * smoothstep(1., .4, min(big.x, big.y)));
+  float cut_ = abs(fract((u.x * .8 + u.y * .33) / 97. + .13 * fbm(u * .01)) - .5) * 97.;
+  c = mix(c, vec3(.07, .09, .1), .5 * worn * smoothstep(.7, .2, cut_) * step(.45, noise(u * .02 + 40.)));
+  float off = abs(u.y - 44.) + (fbm(u * vec2(.018, .05) + 21.) - .5) * 34.;
+  float path = smoothstep(40., 16., off) * worn;
+  c = mix(c, vec3(.2, .22, .22) * (.65 + .6 * noise(u * vec2(.05, .6) + 150.)), path * .5);
+  gloss = mix(.35, .1, path);
+  if (worn < .5) return c;
+  // O bloquinho de recado em que o drone pousa, com um H a caneta
+  vec2 k = vec2(inModule(u.x), u.y) - DRONE_AT.xz;
+  float side = max(abs(k.x), abs(k.y));
+  if (side > DRONE_PAD) return c * mix(.6, 1., smoothstep(DRONE_PAD, DRONE_PAD + 5., side));
+  vec3 note = vec3(.86, .68, .1) * (.95 + .08 * noise(k * .1));
+  float ink = min(abs(abs(length(k) - 27.)), min(max(abs(abs(k.x) - 9.) - .6, abs(k.y) - 14.), max(abs(k.y) - .6, abs(k.x) - 9.)));
+  gloss = .05;
+  return mix(note, vec3(.02, .05, .3), smoothstep(1.5, .8, ink + .5 * noise(k * .5)));
+}
+/** O que cobre a parede do fundo de cada ambiente. */
+vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : room == 7 ? pegboard(u) : room == 8 ? cardiogram(u) : room == 9 ? solar(u) : cardboard(u); }
+/**
+ * Teto, só pintado (pedido do dono): nas salas de energia e de água, no ambiente clínico e no laboratório, igual ao piso, sem o caminho gasto; na cozinha,
  * igual às paredes, com as fileiras a partir da quina do fundo. `u`: x e z.
  */
-bool paintedCeiling() { return room == 2 || room == 4 || room == 5 || room == 8; }
+bool paintedCeiling() { return room == 2 || room == 4 || room == 5 || room == 8 || room == 9; }
 vec3 ceilingColor(vec2 u, out float gloss) {
   if (room == 2) return rubber(u, 0., gloss);
   if (room == 4) return blueTiles(u, 0., gloss);
   if (room == 8) return vinyl(u, 0., gloss);
+  if (room == 9) return cuttingMat(u, 0., gloss);
   gloss = .75;
   return metro(vec2(u.x, u.y - BACK));
 }
@@ -2469,6 +2638,74 @@ vec3 clinicColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirror
   }
   return vec3(.5);
 }
+/** Uma parte da folha de paint-lab.js, como em clinicPrint. */
+vec3 labPrint(vec4 at, vec2 u) {
+  u = clamp(u, .01, .99);
+  vec2 sheet = vec2(textureSize(uLabPrints, 0));
+  return pow(textureLod(uLabPrints, vec2(at.x + u.x * at.z, sheet.y - at.y - (1. - u.y) * at.w) / sheet, .6).rgb, vec3(2.2));
+}
+vec3 labColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirror, inout vec3 glow) {
+  if (id == PHONE) {
+    vec3 q = p - PHONE_AT, size = PHONE_SIZE;
+    gloss = .9;
+    vec2 u = q.xy / (size.xy - 2.4);
+    if (n.z > .6 && q.z > size.z && max(abs(u.x), abs(u.y)) < 1. && length(max(abs(q.xy) - size.xy + 8., 0.)) < 5.6) {
+      // A tela é acesa, com a câmera em um furo, na ponta
+      if (length(q.xy - vec2(size.x - 7., 0)) < 1.8) return vec3(.004);
+      glow = labPrint(vec4(0, 0, 1000, 480), u * .5 + .5) * 1.5;
+      // Sem reflexo: a luz da sala lavaria a tela
+      gloss = 0.;
+      return vec3(.004);
+    }
+    return n.z > .6 ? vec3(.008) : vec3(.34, .36, .4);
+  }
+  if (id == CONSOLE) {
+    vec3 q = fromPanel(p);
+    gloss = .35;
+    float face_ = dot(n, vec3(0, cos(uLab[10]), sin(uLab[10])));
+    vec2 u = vec2(q.x, -q.z) / PANEL_HALF * .5 + .5;
+    return face_ > .6 && u == clamp(u, 0., 1.) ? labPrint(vec4(0, 500, 584.8, 371.5), u) : vec3(.5, .54, .58);
+  }
+  if (id == ERASER) {
+    gloss = .06;
+    vec3 q = p - vec3(PANEL_AT.x, 0, 0);
+    vec2 u = vec2(q.x / 22. + .5, q.y / (PANEL_AT.y - 2.));
+    return n.z > .5 ? labPrint(vec4(620, 700, 200, 320), u) : u.y < .28 ? vec3(.02, .08, .27) : vec3(.47, .02, .025);
+  }
+  if (id == COIN) {
+    vec3 q = p - QUANTUM_AT;
+    gloss = .9; mirror = .2;
+    float r = length(q.xz), floor_ = floor((QUANTUM_TOP - q.y) / QUANTUM_GAP + .5);
+    vec3 gold = vec3(.8, .5, .13);
+    // O dedal, com as covinhas em fileiras
+    if (q.y < QUANTUM_TOP - 4. * QUANTUM_GAP - 1.8) {
+      vec2 u = vec2(atan(q.x, q.z) * 7.6, q.y) / 2.4;
+      u.x += mod(floor(u.y), 2.) * .5;
+      return gold * (abs(n.y) < .5 ? mix(.45, 1., smoothstep(.2, .34, length(fract(u) - .5))) : 1.);
+    }
+    // A de 1 real tem o miolo prateado, e a de 50 centavos é toda prateada; a serrilha fica na beirada
+    vec3 c = floor_ == 3. || (floor_ == 1. && r < uLab[16] * .68) ? vec3(.6, .6, .58) : gold;
+    return abs(n.y) < .5 ? c * (.8 + .25 * cos(atan(q.x, q.z) * 60.)) : c * (1. - .4 * smoothstep(1.4, .4, abs(r - uLab[15 + int(clamp(floor_, 1., 4.))] + 2.)));
+  }
+  if (id == SSD) {
+    vec3 q = p - PRINTER_AT;
+    gloss = .5; mirror = .04;
+    // Os contatos dourados, na beirada da frente, e um filete vermelho
+    if (n.z > .5) return abs(q.x) < 20. && abs(q.y - 3.) < 1.6 ? vec3(.7, .48, .16) * step(.3, fract(q.x * .5)) : vec3(.09, .095, .105);
+    return n.y > .5 && abs(q.x + 34.) < 1.6 ? vec3(.7, .015, .02) : vec3(.09, .095, .105);
+  }
+  if (id == PRINTED) {
+    vec3 q = p - PRINTER_AT;
+    gloss = .4;
+    vec3 c = vec3(.74, .02, .025);
+    if (q.y > PRINTER_TOP - 6.) return c * (.7 + .4 * cos(q.x * 4.2));
+    // As camadas da impressão, e o fundo do vaso, que é oco
+    if (q.y < NOZZLE) return n.y > .7 && length(q.xz + vec2(4., 0)) < 8.4 ? vec3(.12, .004, .006) : c * (.74 + .32 * cos(q.y * 3.1));
+    return c;
+  }
+  gloss = .5;
+  return vec3(.78, .79, .8);
+}
 vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out vec3 glow) {
   gloss = .08; mirror = 0.; glow = vec3(0);
   if (id == STRIPE + 200.) { gloss = .55; return pipeColor(p) * .8; }
@@ -2506,6 +2743,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
       gloss = .2;
       return pegboard(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y));
     }
+    if (room == 9) { gloss = .7; return solar(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y)); }
     if (room == 8) return cardiogram(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
     return cardboard(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
   }
@@ -2522,6 +2760,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     if (room == 4) { c = blueTiles(p.xz, 1., gloss); mirror = 0.; }
     if (room == 5) { c = shards(p.xz, gloss); mirror = 0.; }
     if (room == 8) { c = vinyl(p.xz, 1., gloss); mirror = 0.; }
+    if (room == 9) { c = cuttingMat(p.xz, 1., gloss); mirror = 0.; }
     if (room == 2) {
       c = rubber(p.xz, 1., gloss);
       mirror = 0.;
@@ -2573,6 +2812,9 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     float seam = smoothstep(.04, .12, abs(fract(u.x / 15.7 + u.y / 15.7) - .5)) * smoothstep(.04, .12, abs(fract(u.x / 15.7 - u.y / 15.7) - .5));
     return c * mix(.6, 1., seam);
   }
+  // Antes das roupas do armário, que usam os mesmos números que COIN e SSD
+  if (room == 9 && (id == PHONE || id == CONSOLE || id == PRINTED || id == PLASTIC || id == ERASER || id == COIN || id == SSD))
+    return labColor(id, vec3(inModule(p.x), p.yz), n, gloss, mirror, glow);
   if (id == CARTON) return cartonColor(vec3(inModule(p.x), p.y, p.z - BACK), n, gloss);
   if (id >= GARMENT && id < TOOTHPICK) return garmentColor(fromHanger(vec3(inModule(p.x), p.y, p.z - BACK), id - GARMENT), id - GARMENT);
   if (id == TOOTHPICK) return vec3(.72, .52, .3) * (.88 + .2 * noise(p.xy * vec2(.2, 2.)));

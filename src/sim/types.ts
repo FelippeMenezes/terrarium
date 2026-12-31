@@ -1,6 +1,6 @@
 // Tipos da simulação. Nada aqui (nem em src/sim) conhece Phaser ou React.
 
-import type { ClinicTask, SeatKind, SpotKind, StorageTask } from './furniture/index.ts';
+import type { ClinicTask, LabTask, SeatKind, SpotKind, StorageTask } from './furniture/index.ts';
 import type { Attributes } from './residents/attributes.ts';
 import type { Food } from './residents/food.ts';
 import type { Build, Gender, Outfit } from './residents/wardrobe.ts';
@@ -17,6 +17,8 @@ export type Activity =
   | 'storage'
   /** Olhar as cartelas, pensar diante do relógio e do esqueleto e escrever, à mesa, no ambiente clínico. O que a pesquisa rende ainda não existe. */
   | 'clinic'
+  /** Lutar com o robô, pensar diante do telão e pilotar o drone, no laboratório. O que a pesquisa rende ainda não existe. */
+  | 'lab'
   /** Ficar à toa no quarto, sem sair dele, por ordem do jogador. Quem só passa pelo quarto continua `idle`. */
   | 'bedroom'
   /** Correr nas rodas de hamster, para gerar energia elétrica. Não confundir com `Resident.energy`, a disposição dele. */
@@ -76,8 +78,8 @@ export interface Resident {
   tableAt: number;
   /** Meio do módulo em que trabalha em dupla, no mapa. Só vale enquanto cozinha, cuida do depósito ou pesquisa. */
   moduleAt: number;
-  /** O que faz, ou vai fazer, no depósito ou no ambiente clínico. Só vale lá. */
-  task: StorageTask | ClinicTask;
+  /** O que faz, ou vai fazer, no depósito, no ambiente clínico ou no laboratório. Só vale lá. */
+  task: StorageTask | ClinicTask | LabTask;
   /** O encontro no quarto: o `id` do par, o meio do beliche deles no mapa e o lado em que fica (-1 = esquerda). null: sem par. */
   romance: { partner: number; bunk: number; side: -1 | 1 } | null;
   /** Vem direto do lugar anterior para este (arrivalPath). false: já chegou a ela, e o caminho que vale é o da saída (SEAT_PATHS). */
@@ -102,6 +104,8 @@ export interface Resident {
   targetDepth: number;
   /** Profundidade em que atravessa as salas nesta viagem. */
   lane: number;
+  /** Vai em linha reta até o destino, sem passar pela faixa de travessia. Só onde não há nada no meio. */
+  direct: boolean;
   /** Já saiu do lugar da atividade anterior e está na faixa de travessia. */
   onLane: boolean;
   /** Sala para onde o jogador o mandou, enquanto ele ainda sai do banheiro ou da cama. Nos outros casos parte na hora, e fica null. */

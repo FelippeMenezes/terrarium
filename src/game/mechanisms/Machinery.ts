@@ -2,11 +2,12 @@ import type { Layout } from '../../sim/aquarium/layout.ts';
 import type { SpotKind } from '../../sim/furniture/index.ts';
 import type { Resident } from '../../sim/types.ts';
 import type { Hatch } from '../../sim/world/WorldState.ts';
-import { FRIDGE_SECONDS, SEARCH_SECONDS } from '../../sim/world/settings.ts';
+import { FLY_SECONDS, FRIDGE_SECONDS, SEARCH_SECONDS, SPAR_SECONDS } from '../../sim/world/settings.ts';
 import { type Curtain, curtainsOf, drawCurtains } from './curtains.ts';
 import { HatchLid } from './hatch.ts';
 import { type Fountain, fountainsOf, runFountains } from './fountains.ts';
 import { type FridgeDoor, fridgesOf, swingFridges } from './fridgeDoor.ts';
+import { type LabUnit, labUnitsOf, moveLab } from './labMachines.ts';
 import { moveStorage, type StorageUnit, storageUnitsOf } from './storageDoors.ts';
 import { slideToilets, type Toilet, toiletsOf } from './toilets.ts';
 import { turnValves, type Valve, valvesOf } from './valves.ts';
@@ -16,13 +17,13 @@ import { spinWheels, type Wheel, wheelsIn } from './wheels.ts';
 export type Operator = Pick<Resident, 'id' | 'spot' | 'state' | 'targetX' | 'targetFloor' | 'remaining' | 'elapsed' | 'energy' | 'romance' | 'look'>;
 
 /** Lugares em que há uma peça que se mexe. */
-const MOVED_BY: ReadonlySet<SpotKind> = new Set<SpotKind>(['wheel', 'valve', 'fridge', 'fountain', 'toilet', 'bedside', 'drawer', 'tin', 'pills']);
+const MOVED_BY: ReadonlySet<SpotKind> = new Set<SpotKind>(['wheel', 'valve', 'fridge', 'fountain', 'toilet', 'bedside', 'drawer', 'tin', 'pills', 'spar', 'fly']);
 /** Depois de uma travada longa, em milissegundos, não tenta recuperar tudo. */
 const LONGEST_FRAME = 250;
 
 /**
  * Tudo o que se mexe nas salas de trabalho: rodas, volantes, geladeiras, bebedouros e banheiros, os
- * móveis do depósito, as cortinas do quarto e a tampa da entrada. É só visual, como as portas: a simulação decide quem usa o quê, e aqui se calcula o que o jogador vê. Os dois modos de desenho leem daqui.
+ * móveis do depósito, o robô e o drone do laboratório, as cortinas do quarto e a tampa da entrada. É só visual, como as portas: a simulação decide quem usa o quê, e aqui se calcula o que o jogador vê. Os dois modos de desenho leem daqui.
  */
 export class Machinery {
   readonly wheels: Wheel[];
@@ -32,6 +33,7 @@ export class Machinery {
   readonly toilets: Toilet[];
   readonly curtains: Curtain[];
   readonly storage: StorageUnit[];
+  readonly lab: LabUnit[];
   readonly lid: HatchLid;
   /** Algo se mexeu neste quadro. Se nada se mexe em lugar nenhum, o desenho nem é refeito. */
   moving = false;
@@ -46,6 +48,7 @@ export class Machinery {
     this.toilets = toiletsOf(layout);
     this.curtains = curtainsOf(layout);
     this.storage = storageUnitsOf(layout);
+    this.lab = labUnitsOf(layout);
     this.lid = new HatchLid(layout, hatch);
   }
 
@@ -70,6 +73,7 @@ export class Machinery {
       slideToilets(this.toilets, operators, time),
       drawCurtains(this.curtains, operators, time),
       moveStorage(this.storage, operators, time, SEARCH_SECONDS),
+      moveLab(this.lab, operators, time, SPAR_SECONDS, FLY_SECONDS),
     ];
     this.lid.update(progress);
     this.moving = this.lid.moving || changes.includes(true);

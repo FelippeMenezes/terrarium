@@ -7,7 +7,7 @@ import { MODULE_WIDTH } from '../aquarium/map.ts';
 import type { Activity } from '../types.ts';
 
 /** Ambientes que já existem. Para criar outro, comece por aqui. */
-export const ROOMS: Activity[] = ['bedroom', 'idle', 'generate', 'glass', 'water', 'cook', 'entrance', 'storage', 'clinic'];
+export const ROOMS: Activity[] = ['bedroom', 'idle', 'generate', 'glass', 'water', 'cook', 'entrance', 'storage', 'clinic', 'lab'];
 
 /** Feita só de vidro: sem madeira, canudos, fios, luz nem canetas. */
 export const isAllGlass = (activity: Activity): boolean => activity === 'glass' || activity === 'entrance';

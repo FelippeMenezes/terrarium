@@ -1,6 +1,6 @@
 import type { Room } from '../../sim/aquarium/layout.ts';
 import { MODULE_WIDTH } from '../../sim/aquarium/map.ts';
-import { CLINIC, isAllGlass, ledsOf, type Modules, POWER, ROOMS } from '../../sim/furniture/index.ts';
+import { CLINIC, isAllGlass, LAB, ledsOf, type Modules, POWER, ROOMS } from '../../sim/furniture/index.ts';
 import type { Activity } from '../../sim/types.ts';
 import { ROOM_INNER } from './rooms.ts';
 
@@ -78,6 +78,13 @@ const ROOM_LIGHTS: Partial<Record<Activity, (modules: Modules) => Lighting>> = {
   clinic: (modules) => ({
     ambient: [0.32, 0.34, 0.36],
     lamps: withFill(modules, leds(modules, [0.9, 0.97, 1], 1.02), (x) => (x < 0 ? torchLight : lamp([x, 150, 110], [0.94, 1, 0.98], 0.55, 185))),
+  }),
+  // Branca e fria. Uma das luzes de enchimento é o brilho azulado do telão
+  lab: (modules) => ({
+    ambient: [0.29, 0.31, 0.36],
+    lamps: withFill(modules, leds(modules, [0.88, 0.96, 1], 1.05), (x) => (x < 0
+      ? lamp([LAB.phone.x, LAB.phone.y, 195], [0.45, 0.8, 1], 0.6, 110)
+      : lamp([x, 150, 110], [0.9, 0.95, 1], 0.6, 185))),
   }),
   // Penumbra azulada, com um pouco de luz quente e baixa, como a de um abajur, perto do armário
   bedroom: (modules) => ({

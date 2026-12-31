@@ -8,6 +8,7 @@ import { browse, ponder } from './clinicWork.ts';
 import { carry, cook, fetch, pan, serve, take } from './cooking.ts';
 import { eat, sit } from './eating.ts';
 import { wave } from './curves.ts';
+import { compute, fly, spar } from './labWork.ts';
 import { type Act, type Body, ELBOW, type Solved } from './pose.ts';
 import { chat, climb, kiss } from './romance.ts';
 import { withBelly } from './pregnancy.ts';
@@ -29,7 +30,7 @@ const ACTS: Record<Clip, Act> = {
   dangle, inspect, valve, drink, fetch, cook, pan, serve, take, carry, carryAway: carry, carryToward: carry,
   eatAway: eat, sit, sitAway: sit,
   chat, kiss, climb,
-  drawer, tin, pills, settle, write, browse, ponder,
+  drawer, tin, pills, settle, write, browse, ponder, spar, compute, fly,
   walk, away: walk, toward: walk, run, runAway: run, runToward: run, ride, eat,
 };
 /** Para onde o corpo aponta quando o jogo não diz. */
@@ -51,7 +52,7 @@ const YAW: Record<Clip, number> = {
 /** Animações de quem trabalha: as mãos estão ocupadas, e o jeito aparece só no rosto e na cabeça. */
 const WORKING: ReadonlySet<Clip> = new Set<Clip>([
   'inspect', 'valve', 'fetch', 'cook', 'pan', 'serve', 'carry', 'carryAway', 'carryToward',
-  'drawer', 'tin', 'pills', 'write', 'browse', 'ponder',
+  'drawer', 'tin', 'pills', 'write', 'browse', 'ponder', 'spar', 'compute', 'fly',
 ]);
 /** O que o jeito soma à cabeça de quem trabalha. Começa e termina em zero, para emendar com a animação seguinte. */
 function attitude(mood: Mood, t: number): Vec3 {
@@ -133,6 +134,7 @@ export function solve(clip: Clip, t: number, mood: Mood, figure: FigureId, yaw =
     board: pose.board,
     tool: pose.tool,
     pencil: pose.pencil,
+    remote: pose.remote,
     foodAt: pose.foodAt,
     joints: joints.map((point) => apply(turn, point)),
     body: turn,

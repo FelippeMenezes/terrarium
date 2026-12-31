@@ -12,7 +12,7 @@ import { WORK_YAW } from './workYaw.ts';
 // O depósito: abrir a gaveta, a lata e a tampinha, olhar dentro e fechar; sentar-se à mesa e escrever.
 
 /** Um ponto do módulo, visto por quem está neste lugar. */
-const seen = (post: { x: number; depth: number }, yaw: number, { x, y, depth }: Spot3): Vec3 => {
+export const seen = (post: { x: number; depth: number }, yaw: number, { x, y, depth }: Spot3): Vec3 => {
   const [aside, ahead] = seenFrom(post, yaw, x, depth);
   return [aside, y / CHARACTER_SCALE, ahead];
 };

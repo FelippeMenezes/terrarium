@@ -33,9 +33,10 @@ export interface Sheets {
   dissatisfied: string | null;
   /** A do casal no quarto. Também só chega quando é preciso. */
   romance: string | null;
-  /** As de quem trabalha no depósito ou no ambiente clínico, e a da mesa dos dois, também. */
+  /** As de quem trabalha no depósito, no ambiente clínico ou no laboratório, e a da mesa dos dois primeiros, também. */
   storage: string | null;
   clinic: string | null;
+  lab: string | null;
   desk: string | null;
 }
 
@@ -111,7 +112,7 @@ export class ResidentSprite {
     this.face(now);
     const turning = now - this.turnedAt < TURN;
     let clip = (turning && FACING[motion.clip]) || motion.clip;
-    // Até a folha do casal, do depósito, do ambiente clínico ou da mesa chegar, espera em pé
+    // Até a folha do casal, do depósito, do ambiente clínico, do laboratório ou da mesa chegar, espera em pé
     const wanted = this.partFor(clip);
     if (isExtra(wanted) && !this.sheets[wanted]) clip = 'ride';
     const frame = CLIPS[clip].start + frameAt(clip, motion.cycle);

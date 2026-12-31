@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { Layout } from '../aquarium/layout.ts';
 import { readPlan } from '../aquarium/readPlan.ts';
-import { CLINIC, CLINIC_PATHS, type ClinicTask, STORAGE, STORAGE_POSTS } from '../furniture/index.ts';
+import { CLINIC, CLINIC_PATHS, type ClinicTask, LAB, LAB_POSTS, type LabTask, STORAGE, STORAGE_POSTS } from '../furniture/index.ts';
 import type { Resident } from '../types.ts';
 import { run, someone } from './testHelpers.ts';
 import { World } from './World.ts';
 
-/** Um depósito ou um ambiente clínico deste tamanho e quem o jogador manda para ele. */
-function workroom(letter: 'd' | 'h', modules: 1 | 2 | 3) {
+const ROOM = { d: 'storage', h: 'clinic', l: 'lab' } as const;
+/** Uma sala de trabalho em dupla deste tamanho, e quem o jogador manda para ela. */
+function workroom(letter: keyof typeof ROOM, modules: 1 | 2 | 3) {
   const world = new World(17, new Layout(readPlan([`i${letter.repeat(modules)}|i`])));
-  const room = world.layout.rooms.find(({ activity }) => activity === (letter === 'd' ? 'storage' : 'clinic'))!;
+  const room = world.layout.rooms.find(({ activity }) => activity === ROOM[letter])!;
   return {
     world, room, middles: world.layout.modulesOf(room),
     send: ({ id }: Resident) => expect(world.send(id, room.left + room.width / 2, room.floor)).toBe(true),
@@ -234,5 +235,111 @@ describe('pesquisar no ambiente clínico', () => {
       world.step();
       expect(world.residents.some(({ activity }) => activity === 'clinic')).toBe(false);
     }
+  });
+});
+
+describe('pesquisar no laboratório', () => {
+  const AFTER: Record<LabTask, LabTask> = { spar: 'compute', compute: 'fly', fly: 'spar' };
+  const { robot, drone } = LAB;
+  /** Dentro do robô ou do bloquinho do drone, com uma folga para o corpo? */
+  const hitsAny = ({ x, depth, moduleAt }: Resident) => [
+    { x: robot.x + (robot.front - robot.back) / 2, depth: robot.depth, wide: (robot.front + robot.back) / 2, deep: robot.halfWidth },
+    { ...drone, wide: drone.pad, deep: drone.pad },
+  ].some((thing) => Math.abs(x - moduleAt - thing.x) < thing.wide + 8 && Math.abs(depth - thing.depth) < thing.deep + 8);
+
+  it('dois Reds em ciclo: robô, telão e drone, sem um esperar o outro nem atravessar nada', () => {
+    const { world, send, add } = workroom('l', 1);
+    // Todas as combinações de ritmo de `add`, em duplas
+    for (const pair of [[0, 1], [2, 3], [1, 3], [0, 2]] as const) {
+      const workers = pair.map(add);
+      workers.forEach(send);
+      run(world, 1500);
+      const last = new Map<number, LabTask>();
+      const flights = new Map<number, number>();
+      for (let i = 0; i < 5000; i++) {
+        world.step();
+        workers.forEach((worker, at) => {
+          const { id, state, activity, x, depth, moduleAt } = worker;
+          const spot = worker.spot as LabTask;
+          expect(activity).toBe('lab');
+          expect([isWaiting(worker), hitsAny(worker)]).toEqual([false, false]);
+          expect(spot).not.toBe(workers[at ^ 1]!.spot);
+          if (state !== 'doing' || last.get(id) === spot) return;
+          if (last.has(id)) expect(spot).toBe(AFTER[last.get(id)!]);
+          last.set(id, spot);
+          expect(x - moduleAt).toBeCloseTo(LAB_POSTS[spot].x, 5);
+          expect(depth).toBeCloseTo(LAB_POSTS[spot].depth, 5);
+          if (spot === 'fly') flights.set(id, (flights.get(id) ?? 0) + 1);
+        });
+      }
+      for (const { id } of workers) expect(flights.get(id)).toBeGreaterThan(5);
+      for (const { id } of workers) world.send(id, 100, 0);
+      run(world, 600);
+    }
+  });
+
+  it('de uma tarefa à seguinte, anda em linha reta', () => {
+    const { world, send, add } = workroom('l', 1);
+    const worker = add(1);
+    send(worker);
+    let steps = 0;
+    for (let i = 0; i < 3000; i++) {
+      const { state, spot } = worker;
+      world.step();
+      const { x, depth, moduleAt, task } = worker;
+      if (state !== 'moving' || worker.state !== 'moving' || !spot || !worker.direct) continue;
+      const to = LAB_POSTS[task as LabTask];
+      const from = LAB_POSTS[(Object.keys(AFTER) as LabTask[]).find((one) => AFTER[one] === task)!];
+      const [wide, deep] = [to.x - from.x, to.depth - from.depth];
+      // Distância do Red até a reta entre os dois lugares
+      expect(Math.abs((x - moduleAt - from.x) * deep - (depth - from.depth) * wide) / Math.hypot(wide, deep)).toBeLessThan(1e-6);
+      steps++;
+    }
+    expect(steps).toBeGreaterThan(100);
+  });
+
+  it.each([2, 3] as const)('com %i módulos: dois Reds em cada um, sem sair dele nem esperar', (modules) => {
+    const { world, middles, send, add } = workroom('l', modules);
+    const workers = Array.from({ length: modules * 2 }, (_, i) => add(i));
+    workers.forEach(send);
+    expect(workers.map(({ moduleAt }) => moduleAt)).toEqual(middles.flatMap((middle) => [middle, middle]));
+    run(world, 1500);
+    const flights = new Map<number, number>();
+    for (let i = 0; i < 4000; i++) {
+      world.step();
+      workers.forEach((worker, at) => {
+        expect([worker.activity, isWaiting(worker), hitsAny(worker)]).toEqual(['lab', false, false]);
+        expect(worker.moduleAt).toBe(middles[at >> 1]);
+        expect(worker.spot).not.toBe(workers[at ^ 1]!.spot);
+        if (worker.state === 'doing' && worker.spot === 'fly' && worker.elapsed < 0.05) flights.set(worker.id, (flights.get(worker.id) ?? 0) + 1);
+      });
+    }
+    for (const { id } of workers) expect(flights.get(id)).toBeGreaterThan(5);
+  });
+
+  it('sozinho, começa pelo robô e repete o ciclo sem parar', () => {
+    const { world, send, add } = workroom('l', 1);
+    const worker = add(0);
+    send(worker);
+    const seen: LabTask[] = [];
+    for (let i = 0; i < 3000; i++) {
+      world.step();
+      if (worker.state === 'doing' && worker.spot && seen.at(-1) !== worker.spot) seen.push(worker.spot as LabTask);
+    }
+    expect(seen[0]).toBe('spar');
+    expect(seen.length).toBeGreaterThan(12);
+    seen.slice(1).forEach((spot, i) => expect(spot).toBe(AFTER[seen[i]!]));
+  });
+
+  it('com a sala cheia, um terceiro toma a vez de alguém, e ninguém vai para lá por conta própria', () => {
+    const { world, send, add } = workroom('l', 1);
+    const three = [add(0), add(1), add(2)];
+    for (let i = 0; i < 2000; i++) {
+      world.step();
+      expect(world.residents.some(({ activity }) => activity === 'lab')).toBe(false);
+    }
+    three.forEach(send);
+    expect(three.filter(({ activity }) => activity === 'lab')).toHaveLength(2);
+    expect(three[2]!.activity).toBe('lab');
   });
 });
