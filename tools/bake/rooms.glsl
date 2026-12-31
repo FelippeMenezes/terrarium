@@ -40,25 +40,25 @@ uniform vec3 uLoose[4];   // pilhas soltas no chão: x, z e giro (9 = em pé)
 uniform sampler2D uLabel; // o que vai impresso no carregador e nas pilhas, visto de frente
 uniform sampler2D uMotherboard; // placas-mãe das paredes da sala de energia, lado a lado
 uniform float uMotherboards;    // largura de todas juntas
-uniform float uStation[32]; // tratamento de água: ver os #define de PUMP_AT em diante, e STATION (sim/furniture.ts)
-uniform vec4 uParts[19];   // peças de reposição: x, z, giro e tipo (0 = nenhuma): ver PART_KINDS (sim/furniture.ts)
-uniform vec4 uCoils[17];   // rolos de fio: x, z, giro e altura de baixo (-1 = nenhum): ver WIRE_COILS (sim/furniture.ts)
-uniform vec2 uGears[3];   // engrenagens de reserva, deitadas no chão: x e z: ver SPARE_GEARS (sim/furniture.ts)
+uniform float uStation[32]; // tratamento de água: ver os #define de PUMP_AT em diante, e STATION (sim/furniture/)
+uniform vec4 uParts[19];   // peças de reposição: x, z, giro e tipo (0 = nenhuma): ver PART_KINDS (sim/furniture/)
+uniform vec4 uCoils[17];   // rolos de fio: x, z, giro e altura de baixo (-1 = nenhum): ver WIRE_COILS (sim/furniture/)
+uniform vec2 uGears[3];   // engrenagens de reserva, deitadas no chão: x e z: ver SPARE_GEARS (sim/furniture/)
 uniform vec4 uGear;       // raio até o meio dos dentes, quantos são, grossura e raio até a ponta deles
-uniform vec4 uMotors[3];  // motorzinhos de reserva: x, z, giro e altura em que se apoiam: ver SPARE_MOTORS (sim/furniture.ts)
+uniform vec4 uMotors[3];  // motorzinhos de reserva: x, z, giro e altura em que se apoiam: ver SPARE_MOTORS (sim/furniture/)
 uniform vec3 uPinion;     // pinhão deles: raio até o meio dos dentes, quantos são e grossura
 uniform vec2 uCoil;       // raio até a volta de fora e comprimento da ponta solta
-uniform float uToilet[12]; // banheiro (x a partir do meio do módulo, z, raio e altura), vão da porta, cano (x, altura), se a porta está fechada e placa dela (altura do meio e metade dos lados): ver TOILET (sim/furniture.ts)
+uniform float uToilet[12]; // banheiro (x a partir do meio do módulo, z, raio e altura), vão da porta, cano (x, altura), se a porta está fechada e placa dela (altura do meio e metade dos lados): ver TOILET (sim/furniture/)
 uniform float uSpareTube; // comprimento de um tubo de reposição
 uniform sampler2D uWaterPrints; // rótulos da sala de água (paint-water.js)
 uniform vec4 uPrints[4];  // lugar de cada um na folha, de 0 a 1: canto de baixo e tamanho
-uniform float uKitchen[39]; // cozinha: ver os #define de FRIDGE_AT em diante, e KITCHEN (sim/furniture.ts)
+uniform float uKitchen[39]; // cozinha: ver os #define de FRIDGE_AT em diante, e KITCHEN (sim/furniture/)
 uniform sampler2D uMatchbox; // as caixas de fósforo da bancada do buffet (paint-matchbox.js)
-uniform vec4 uTable; // mesa da cozinha, uma por módulo: x, z, raio e altura (DINER, em sim/furniture.ts)
+uniform vec4 uTable; // mesa da cozinha, uma por módulo: x, z, raio e altura (DINER, em sim/furniture/)
 uniform vec2 uDiner[2]; // as duas cadeiras dela, a do lado do vidro primeiro: x e z
 uniform vec2 uStool; // raio e altura da cadeira
 uniform sampler2D uExhaust; // a frente do exaustor (paint-exhaust.js)
-uniform vec4 uExhaustSize; // altura do meio, metade do lado, grossura e moldura: ver EXHAUST (sim/furniture.ts)
+uniform vec4 uExhaustSize; // altura do meio, metade do lado, grossura e moldura: ver EXHAUST (sim/furniture/)
 uniform vec2 uExhaustAt; // x dos do fundo, a partir do meio do módulo; e z dos das paredes laterais
 uniform vec3 uWall;       // enfeites da parede da cozinha: x do relógio, do calendário e das prateleiras
 uniform sampler2D uWatch; // a frente do relógio (paint-watch.js)
@@ -95,7 +95,6 @@ const float WALL = 1., FLOOR = 2., SLABM = 3., WOOD = 4., CARD = 5., PENCIL = 6.
   CARTON = 87., GARMENT = 88., SPOOL = 17., THREAD = 18., CORK = 19., TOOTHPICK = 93., FOLDED = 94., SHOE = 95., BASIN = 96., DRY = 97., COG = 98., PINION = 99., BOOTH = 9.;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float hash3(vec3 p) { return hash(p.xy + p.z * 17.17); }
 float noise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3. - 2. * f);
@@ -272,7 +271,7 @@ vec4 straw(vec3 p, float R, float turn, vec2 ends, float r) {
   float middle = length(vec2(d, p.z));
   return vec4(max(middle - r - bend * fold, max(ends.x - s, s - ends.y)) * .85, atan(p.z, d), ends.y - s, middle / r);
 }
-/** O canudo mais próximo, com o mesmo resultado de `straw`. Medidas em AIR (sim/furniture.ts). */
+/** O canudo mais próximo, com o mesmo resultado de `straw`. Medidas em AIR (sim/furniture/). */
 vec4 straws(vec3 p) {
   // O principal: pela quina do fundo, entrando nas duas paredes laterais
   vec3 k = vec3(p.x, p.y - H + uAir[2], p.z - BACK - uAir[2]);
@@ -283,7 +282,7 @@ vec4 straws(vec3 p) {
   return one.x < best.x ? one : best;
 }
 
-/** Dois fios por cima dos canudos, com um ramal até cada LED. Medidas em POWER (sim/furniture.ts). */
+/** Dois fios por cima dos canudos, com um ramal até cada LED. Medidas em POWER (sim/furniture/). */
 void power(inout vec2 m, vec3 p) {
   float r = uPower[0], y = H - uPower[2], z = uPower[5];
   // Tudo a partir da lâmpada mais próxima
@@ -404,7 +403,7 @@ void spareMotor(inout vec2 m, vec3 p, vec4 motor) {
 }
 /**
  * Sala de gerar energia: o suporte e o motorzinho de cada roda, os fios e o carregador. A roda e as
- * engrenagens, que giram, são desenhadas pelo jogo (Wheels3D.ts). Medidas em WHEEL, MOTOR, CHARGER e BATTERY (sim/furniture.ts).
+ * engrenagens, que giram, são desenhadas pelo jogo (Machinery3D.ts). Medidas em WHEEL, MOTOR, CHARGER e BATTERY (sim/furniture/).
  */
 void generator(inout vec2 m, vec3 p) {
   vec3 whole = p;
@@ -548,7 +547,7 @@ float hose(vec3 p, vec3 a, vec3 b, vec3 c, vec3 d) {
 }
 /**
  * Tratamento de água: uma estação por módulo. A bomba ligada ao cano da casa, o filtro na torre de palitos, a
- * garrafa de água tratada e a torneira dela. O volante, que gira, é desenhado pelo jogo (Wheels3D.ts).
+ * garrafa de água tratada e a torneira dela. O volante, que gira, é desenhado pelo jogo (Machinery3D.ts).
  */
 void waterworks(inout vec2 m, vec3 p) {
   p.x = inModule(p.x);
@@ -673,7 +672,7 @@ void sprinkler(inout vec2 m, vec3 s) {
   vec3 hole = s - vec3(0, tip + tall * .5, uWater[8]);
   add(m, uMode == 1 ? button : max(button, -cylz(hole, 1., 1.7, .1)), SPRAY);
 }
-/** Canos de água e sprinklers. Medidas em WATER (sim/furniture.ts). */
+/** Canos de água e sprinklers. Medidas em WATER (sim/furniture/). */
 void water(inout vec2 m, vec3 p) {
   float r = uWater[0], joint = uWater[1], y = H - uWater[2], z = BACK + uWater[3], low = H - uWater[5], out_ = BACK + uWater[4];
   float bound = max(y - joint - 3. - p.y, 0.);
@@ -712,7 +711,7 @@ float sleeveOf(vec3 q, float half_, float r) {
   float d = cyl(q, half_, r, .8);
   return uMode == 1 ? d : max(d, -cyl(q, half_ + 2., r - 1.4, .1));
 }
-/** Peças de reposição do encanamento (SPARE_PARTS, em sim/furniture.ts). */
+/** Peças de reposição do encanamento (SPARE_PARTS, em sim/furniture/). */
 void spareParts(inout vec2 m, vec3 p) {
   if (uParts[0].w < .5) return;
   float bound = p.y - uSpareTube - 4.;
@@ -762,7 +761,7 @@ void spareParts(inout vec2 m, vec3 p) {
 /** Um ponto a partir do meio do relógio, na parede. */
 vec3 fromWatch(vec3 p) { return p - vec3(uWall.x, uKitchen[22], BACK); }
 #define BUFFET_AT vec3(uKitchen[13], 0., uKitchen[16])
-/** Uma caixa de fósforos, da largura do balcão: são 2, uma atrás da outra, em 3 camadas (MATCHBOX, em sim/furniture.ts). */
+/** Uma caixa de fósforos, da largura do balcão: são 2, uma atrás da outra, em 3 camadas (MATCHBOX, em sim/furniture/). */
 #define MATCHBOX_SIZE vec3(uKitchen[14] * 2., uKitchen[15] / 3., uKitchen[17])
 /** Travessas do buffet: x = fileira (0 = a da frente, 1 = a da parede) e y = coluna, 0 ou 1, a cada 32 unidades. */
 #define DISH_WIDE 12.9
@@ -818,7 +817,7 @@ float popcorn(vec3 q) {
 }
 /**
  * Cozinha: uma estação por módulo. O mini cooler, a sanduicheira aberta e o balcão de buffet.
- * A porta do cooler e a frigideira são do jogo (Kitchen.ts).
+ * A porta do cooler e a frigideira são do jogo (kitchen.ts).
  */
 /** Um ponto a partir da cadeira mais perto dele. */
 vec3 fromStool(vec3 p) {
@@ -1036,7 +1035,7 @@ void kitchen(inout vec2 m, vec3 p) {
           // A travessa em que os Reds põem a comida: só a cama de alface
           add(m, (ell(d - vec3(0, 2., 0), vec3(9.6, 3.2, 9.6)) + .5 * sin(d.x * 1.4) * sin(d.z * 1.5)) * .7, LETTUCE);
         } else if (id == 3.) {
-          // As mesmas comidas da geladeira, no mesmo tamanho (FOOD_SIZE, em sim/food.ts), já prontas
+          // As mesmas comidas da geladeira, no mesmo tamanho (FOOD_SIZE, em sim/residents/food.ts), já prontas
           for (int i = 0; i < 4; i++) add(m, cylz(flatAt(d, float(i)), 2.6, 8.1, .8), SAUSAGE);
         } else if (id == 1.) {
           for (int i = 0; i < 3; i++) {
@@ -1413,7 +1412,7 @@ vec3 strawColor(vec3 p, out float gloss) {
   if (at.z < .7 && at.w < .84) { gloss = 0.; return mix(vec3(.05, .012, .016), vec3(.3, .1, .12), smoothstep(.35, .84, at.w)); }
   float stripe = abs(fract(at.y / 6.28318 * 5. + .25) - .5);
   vec3 c = mix(vec3(.62, .035, .09), vec3(.93, .74, .74), smoothstep(.1, .17, stripe));
-  // Os furos (airHolesOf, em furniture.ts), virados para a frente e um pouco para baixo. É só pintado.
+  // Os furos (airHolesOf, em sim/furniture/), virados para a frente e um pouco para baixo. É só pintado.
   vec3 k = vec3(p.x - uAt[BED], p.y - H + uAir[2], p.z - BACK - uAir[2]);
   k.yz = rot(.4) * k.yz;
   if (k.z > 0. && k.z < uAir[0] + 2.) {
@@ -1910,7 +1909,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     return s.z > 0. && hole < 1.75 ? vec3(.03) : vec3(.78, .8, .84);
   }
   if (id == PINION) {
-    // Latão, com a ponta do eixo de aço no meio: as cores de GEAR_COLORS, em Wheels.ts
+    // Latão, com a ponta do eixo de aço no meio: as cores de GEAR_COLORS, em wheels.ts
     gloss = .7; mirror = .12;
     vec3 q = vec3(99.);
     for (int i = 0; i < 3; i++) {
@@ -1920,7 +1919,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     return length(q.xy) < 1.2 ? vec3(.26, .29, .31) : vec3(.645, .323, .045);
   }
   if (id == COG) {
-    // As mesmas cores e os mesmos 6 furos das que giram (GEAR_COLORS e GEAR_HOLES, em Wheels.ts)
+    // As mesmas cores e os mesmos 6 furos das que giram (GEAR_COLORS e GEAR_HOLES, em wheels.ts)
     gloss = .4;
     vec3 q = vec3(99.);
     for (int i = 0; i < 3; i++) {
@@ -2128,7 +2127,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
       float dot_ = length(u - k - .3 - .4 * vec2(hash(k), hash(k + 5.)));
       return mix(vec3(.03, .12, .36), vec3(.7, .76, .8), smoothstep(.2, .12, dot_) * step(.45, hash(k + 9.)));
     }
-    // As comidas do buffet têm a cor de prontas (FOOD_COLORS, em game/Kitchen.ts); as da geladeira, a de cruas
+    // As comidas do buffet têm a cor de prontas (FOOD_COLORS, em game/mechanisms/fridgeDoor.ts); as da geladeira, a de cruas
     vec3 served = q - BUFFET_AT - vec3(0, uKitchen[15], 0);
     bool cooked = served.x > -uKitchen[14] - 2. && q.y < SHELF_LOW - 2.;
     vec2 servedCell = dishCell(served);

@@ -1,0 +1,97 @@
+# Guia da arquitetura
+
+Este guia explica como o Terrarium funciona por dentro. Não é preciso saber programar jogos para lê-lo: os termos técnicos estão explicados no [vocabulário](#vocabulário), no fim.
+
+## A ideia central
+
+O jogo é dividido em três partes que quase não se conhecem:
+
+- **Simulação (`src/sim`):** as regras. Decide quem dorme, quem cozinha e por onde cada Red anda. Não sabe que existe uma tela.
+- **Desenho (`src/game`):** olha para a simulação e mostra o que está acontecendo. Não decide nada.
+- **Painel (`src/ui`):** os botões e o formulário ao lado do jogo.
+
+O arquivo `src/session.ts` é o ponto de encontro. O desenho e o painel leem o mesmo `world` (o mundo) e trocam recados pela `session`: por exemplo, o painel escreve ali "siga este Red", e a câmera atende no próximo quadro.
+
+**Por que separar?** Regras sem tela podem ser testadas em segundos, sem abrir o navegador. E, se um dia o jogo tiver servidor, a simulação roda lá sem mudar nada.
+
+## O que acontece a cada quadro
+
+A tela é redesenhada umas 60 vezes por segundo. Em cada uma, `AquariumScene.update` faz, nesta ordem:
+
+1. **Avança a simulação** (`world.step`), sempre em passos de 0,1 segundo. Um computador lento mostra menos quadros, mas as regras são as mesmas.
+2. **Move a câmera** (`CameraControl`) e quem estiver na ponta do cursor (`Hand`).
+3. **Calcula onde cada Red aparece** (`ResidentMotion`). Como a simulação dá só 10 passos por segundo, o desenho mostra um ponto entre o passo anterior e o atual. É por isso que os campos têm um par, como `x` e `previousX`.
+4. **Mexe portas e máquinas** (`Doors`, `ClosetDoors` e `Machinery`).
+5. **Desenha**, em um dos dois modos.
+
+## Os dois modos de desenho
+
+- **3D (`game/world3d`):** o normal, com a placa de vídeo.
+- **Imagens (`game/images`):** para computadores sem placa de vídeo. O cenário são fotos prontas, e cada Red é fotografado, já vestido, quando o jogo abre.
+
+Os dois mostram a mesma coisa, porque o que decide movimento e pose fica fora deles, em `game/mechanisms` e `game/residents`. `AquariumMap` escolhe o modo, e o resto do jogo não precisa saber qual está valendo.
+
+## Pastas
+
+### `src/sim`: as regras
+
+- `aquarium/`: o prédio. `map.ts` tem as medidas; `layout.ts` lê a planta e calcula salas, portas e caminhos; `randomPlan.ts` sorteia uma planta; `glassFloor.ts` faz o andar de vidro; `readPlan.ts` lê plantas escritas como texto, para os testes
+- `furniture/`: o tamanho e o lugar de cada móvel, um arquivo por ambiente, em centímetros de verdade
+- `residents/`: o que um Red pode ser, vestir e comer, e os relógios da troca de roupa e do banheiro
+- `world/`: a vida deles. `World.ts` é a porta de entrada; `settings.ts` tem os números que ditam o ritmo; os outros arquivos cuidam de um assunto cada (caminhada, quarto, cozinha, paradas rápidas...)
+- `random.ts`: o sorteio com semente
+
+### `src/game`: o desenho
+
+- `scene/`: o laço do jogo, a câmera e a mão do jogador
+- `residents/`: o corpo, as animações (`poses/`, um arquivo por assunto), o esqueleto e as roupas
+- `mechanisms/`: o que se mexe no cenário, só na aparência: portas, rodas, volantes, geladeiras
+- `scenery/`: medidas e cores do cenário que os dois modos dividem
+- `world3d/`: cada parte do mundo em 3D
+- `images/`: cada parte do mundo em fotos
+- `webgl/`: as ferramentas básicas para falar com a placa de vídeo
+
+### O resto
+
+- `src/ui/`: um arquivo por seção do painel, e os campos do formulário em `fields/`
+- `src/setup/`: o aquário e os Reds que já estão lá ao abrir, e as opções do endereço
+- `src/labels.ts`: todos os nomes que o jogador lê
+- `tools/bake/`: programas que geram a arte de `public/`. Não vão para o site
+- `public/`: a arte pronta e o `.htaccess`, com a segurança do servidor
+
+## Onde mexer para...
+
+- **mudar o ritmo do jogo:** `src/sim/world/settings.ts`
+- **mudar a decisão do que cada Red faz:** `src/sim/world/chooseActivity.ts`
+- **criar uma roupa:** veja o README
+- **mudar um texto do painel:** `src/labels.ts` ou `src/ui/`
+- **mudar o tamanho de um móvel:** `src/sim/furniture/`, e depois `npm run bake:rooms`
+
+## Decisões de desempenho
+
+O jogo é pensado para computadores antigos. Estas são as regras que o mantêm leve:
+
+- **A luz das salas vem gravada na imagem.** Nenhuma sombra de cenário é calculada durante o jogo.
+- **O que está fora da tela não é desenhado nem animado.**
+- **Nada de criar objetos a cada quadro.** O navegador precisa parar para jogar fora o que não se usa mais, e isso causa engasgos. Listas e imagens são reaproveitadas (veja `ImagePool`).
+- **De longe, as salas viram uma foto** enquanto a câmera está parada (`FarPhoto`).
+- **Roupas são baixadas só quando alguém as veste.**
+- **As bibliotecas ficam em arquivos à parte.** Quem já abriu o jogo não as baixa de novo a cada atualização.
+
+## Vocabulário
+
+- **Red (`Resident`):** uma das pessoas encolhidas. No código o nome é `Resident`, porque `Red` se confundiria com a cor.
+- **Quadro (*frame*):** uma imagem da tela. **FPS** é quantas aparecem por segundo.
+- **Módulo:** o tamanho da menor sala. As salas têm 1, 2 ou 3.
+- **Casa (*cell*):** a menor divisão de um andar. Um elevador ocupa 1, e um módulo, 3.
+- **Lugar (*spot*):** o que só um Red usa por vez, como uma cama ou uma roda.
+- **Planta (*plan*):** a lista de peças do aquário. O **`Layout`** é a planta já entendida, com portas e caminhos.
+- **Semente (*seed*):** o número de que todo sorteio sai. A mesma semente dá sempre a mesma história.
+- **Malha (*mesh*):** uma forma 3D feita de triângulos. **Vértice** é cada canto deles.
+- **Textura:** uma imagem guardada na placa de vídeo, colada em cima de uma malha.
+- **Shader:** um programa pequeno que roda na placa de vídeo e decide o lugar e a cor de cada ponto.
+- **WebGL:** o jeito de o navegador falar com a placa de vídeo.
+- **Skin:** a imagem de uma roupa, vestida no corpo pelo shader.
+- **Folha (*sheet*):** uma imagem com muitas fotos lado a lado, uma para cada momento de uma animação.
+- **Bake:** preparar a arte antes, com calma, para o jogo só ter de mostrá-la.
+- **CSP (política de conteúdo):** a lista do que o navegador pode carregar em uma página. O que não está nela é recusado.

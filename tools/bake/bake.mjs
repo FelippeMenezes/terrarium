@@ -1,13 +1,13 @@
 // Fotos de reserva em public/characters: um Red de cada corpo, com uma roupa só. Só são usadas em
 // navegadores sem WebGL nenhum, nem o imitado pelo processador. Nos outros, o próprio jogo
-// fotografa os Reds já vestidos (src/game/photoStudio.ts). Aqui roda o mesmo estúdio.
+// fotografa os Reds já vestidos (src/game/images/photoStudio.ts). Aqui roda o mesmo estúdio.
 // Uso: npm run bake                   (todos)
 //      npm run bake -- female-slim    (só um)
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import { FIGURE_IDS } from '../../src/game/poses.ts';
-import { clothesFor, WARDROBE } from '../../src/sim/wardrobe.ts';
+import { FIGURE_IDS } from '../../src/game/residents/poses/index.ts';
+import { clothesFor, WARDROBE } from '../../src/sim/residents/wardrobe.ts';
 import { openBrowser } from './browser.mjs';
 
 const at = (path) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
@@ -16,7 +16,7 @@ if (only && !FIGURE_IDS.includes(only)) throw new Error(`Não conheço "${only}"
 
 const [{ output }] = await build({
   root: at('.'), configFile: false, logLevel: 'warn', publicDir: false,
-  build: { write: false, lib: { entry: at('src/game/photoStudio.ts'), formats: ['iife'], name: 'Studio' } },
+  build: { write: false, lib: { entry: at('src/game/images/photoStudio.ts'), formats: ['iife'], name: 'Studio' } },
 });
 const { code } = output[0];
 

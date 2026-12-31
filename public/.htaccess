@@ -1,0 +1,63 @@
+# Configuração do servidor (Apache ou LiteSpeed, os que a Hostinger usa). O Vite copia este arquivo para dist/, e ele precisa
+# subir junto com o jogo: é um arquivo oculto, e alguns programas de envio só o mostram se você pedir.
+
+# Sem lista de arquivos nas pastas que não têm página.
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Sempre pela conexão segura: quem digita http:// é levado para https://.
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+
+  # Arquivos ocultos (.git, .env...) nunca são servidos, mesmo que subam por engano. A exceção é a pasta que renova o
+  # certificado do HTTPS.
+  RewriteRule "(^|/)\.(?!well-known/)" - [F]
+</IfModule>
+
+<IfModule mod_headers.c>
+  # Política de conteúdo (CSP): o navegador só aceita o que vem deste site. Se alguém conseguisse injetar um script na
+  # página, ele não rodaria. O que está liberado além disso:
+  #   img-src data: blob:  o Phaser guarda imagens pequenas dentro do código, e o ícone da página é vazio (data:,)
+  #   style-src-attr       o Phaser e o React escrevem tamanho e cor direto nos elementos
+  Header always set Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
+
+  # O navegador não tenta adivinhar o tipo de um arquivo: um texto nunca é executado como script.
+  Header always set X-Content-Type-Options "nosniff"
+  # Nenhum outro site pode mostrar o jogo dentro do dele. O CSP já diz isso; este é para navegadores antigos.
+  Header always set X-Frame-Options "DENY"
+  # Links para fora não contam de onde a pessoa veio.
+  Header always set Referrer-Policy "no-referrer"
+  # O jogo não usa nada disto, e por isso ninguém pode pedir.
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+  # Isola a página de outras abas e impede outros sites de usarem os arquivos dela.
+  Header always set Cross-Origin-Opener-Policy "same-origin"
+  Header always set Cross-Origin-Resource-Policy "same-origin"
+  # Nos próximos 6 meses, o navegador nem tenta a conexão sem segurança. Só vale quando recebido por https://.
+  Header always set Strict-Transport-Security "max-age=15552000"
+  Header always unset X-Powered-By
+</IfModule>
+
+# Tipos que o servidor não conhece.
+AddType application/octet-stream .bin .mesh
+AddType image/webp .webp
+
+# Comprime ao enviar: os modelos 3D caem para quase a metade. As imagens .webp já são comprimidas.
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/octet-stream
+</IfModule>
+
+# Por quanto tempo o navegador guarda cada arquivo.
+<IfModule mod_headers.c>
+  # O código tem no nome um resumo do conteúdo. Mudou o conteúdo, muda o nome: pode ser guardado por um ano.
+  <FilesMatch "-[A-Za-z0-9_-]{8}\.(js|css)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+  # A página e a arte têm sempre o mesmo nome. O navegador guarda, mas antes de usar pergunta se mudou, e a resposta "não"
+  # tem poucos bytes. Sem isso, logo depois de uma atualização, o código novo poderia encontrar um modelo 3D antigo.
+  <FilesMatch "\.(html|webp|bin|mesh)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

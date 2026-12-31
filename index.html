@@ -3,12 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Cuide dos Reds, pessoas de 10 cm que moram em um aquário na parede de uma casa." />
+    <!-- Ícone vazio: sem isto, o navegador pediria um favicon.ico que não existe -->
     <link rel="icon" href="data:," />
     <title>Terrarium</title>
   </head>
   <body>
+    <!-- O Phaser desenha o jogo no primeiro, e o React monta o painel no segundo -->
     <main id="game"></main>
     <aside id="ui"></aside>
+    <noscript>O Terrarium precisa de JavaScript para funcionar.</noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

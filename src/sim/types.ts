@@ -1,18 +1,33 @@
 // Tipos da simulação. Nada aqui (nem em src/sim) conhece Phaser ou React.
 
-import type { Food } from './food.ts';
-import type { SpotKind, StoolKind } from './furniture.ts';
-import type { Build, Gender, Outfit } from './wardrobe.ts';
+import type { SpotKind, StoolKind } from './furniture/index.ts';
+import type { Food } from './residents/food.ts';
+import type { Build, Gender, Outfit } from './residents/wardrobe.ts';
 
+/** Guloso, preguiçoso, sociável ou ranzinza. Muda o rosto e o jeito de se mexer. */
 export type Personality = 'glutton' | 'lazy' | 'social' | 'grumpy';
-/**
- * O que se faz em uma sala, e também o tipo dela. `idle`: a sala vazia, onde se fica à toa. `generate`: correr
- * nas rodas de hamster, para gerar energia elétrica. `water`: cuidar do filtro ou do
- * registro, para tratar a água. `cook`: a cozinha, onde se pega comida na geladeira, se cozinha e se põe no buffet.
- * `eat`: comer à mesa da cozinha, e por isso não tem sala própria. `drink`: beber água no bebedouro, que fica na sala de água, e por isso também não. `toilet`: ir ao banheiro, que fica na sala de água maior. `party` ainda não tem nenhuma. `glass`: sala vazia só de vidro; é só tipo de sala, e quem está
- * nela fica à toa (`idle`). Não confundir com `Needs.energy`, o descanso do Red.
- */
-export type Activity = 'eat' | 'sleep' | 'party' | 'idle' | 'generate' | 'glass' | 'water' | 'cook' | 'drink' | 'toilet';
+/** O que um Red faz. Quase todas são também o tipo da sala em que se faz aquilo (`ROOMS`, em furniture/modules.ts). */
+export type Activity =
+  /** Dormir, no quarto. */
+  | 'sleep'
+  /** Ficar à toa, em pé, na sala vazia. */
+  | 'idle'
+  /** Só tipo de sala: a vazia feita de vidro. Quem está nela fica à toa (`idle`). */
+  | 'glass'
+  /** Correr nas rodas de hamster, para gerar energia elétrica. Não confundir com `Needs.energy`, o descanso do Red. */
+  | 'generate'
+  /** Cuidar do filtro ou do registro, para tratar a água. */
+  | 'water'
+  /** Beber no bebedouro, que fica na sala de água. */
+  | 'drink'
+  /** Ir ao banheiro, que também fica na sala de água. */
+  | 'toilet'
+  /** Pegar comida na geladeira, cozinhar e pôr no buffet, na cozinha. */
+  | 'cook'
+  /** Comer à mesa da cozinha. */
+  | 'eat'
+  /** Festejar. Ainda não há sala para isso. */
+  | 'party';
 
 /** Satisfação de 0 a 100: 100 = ótimo, 0 = situação crítica. */
 export interface Needs {
@@ -21,8 +36,10 @@ export interface Needs {
   fun: number;
 }
 
+/** Curto, comprido, cacheado ou coque. */
 export type HairStyle = 'short' | 'long' | 'curly' | 'bun';
 
+/** A aparência de um Red. As cores são textos no formato #rrggbb. */
 export interface Look {
   gender: Gender;
   build: Build;

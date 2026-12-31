@@ -37,7 +37,7 @@ Depois, abra <http://localhost:5173>.
 
 ## Tamanho das coisas
 
-Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `CM`, em `src/sim/map.ts`: quantas unidades do mundo valem 1 cm. Para criar um objeto, meça o de verdade e multiplique.
+Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `CM`, em `src/sim/aquarium/map.ts`: quantas unidades do mundo valem 1 cm. Para criar um objeto, meça o de verdade e multiplique.
 
 - **Beliche:** caixa de smartphone, de 16 x 8,7 x 2,6 cm; o fundo é a cama de baixo e a tampa, a de cima
 - **Armário do quarto, um por módulo, entre dois beliches:** caixas de creme dental achatadas, de 8,7 x 16 x 5 cm no total e uns 3 mm de grossura, com um palito de dente como cabideiro, cabides de clipe de papel e cabeças de alfinete como puxadores
@@ -66,12 +66,12 @@ Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `C
 
 ## Criar uma roupa
 
-1. Em `src/sim/wardrobe.ts`, dê um nome à peça, diga onde ela vai (em cima, embaixo ou nos pés) e escolha 3 cores.
-2. Em `src/game/garments.ts`, defina o corte: folga, manga, barra, gola e estampa.
+1. Em `src/sim/residents/wardrobe.ts`, dê um nome à peça, diga onde ela vai (em cima, embaixo ou nos pés) e escolha 3 cores.
+2. Em `src/game/residents/garments.ts`, defina o corte: folga, manga, barra, gola e estampa.
 3. Em `src/labels.ts`, escreva o nome que aparece no painel.
 4. Rode `npm run bake:skins -- nome-da-peca` (calçado: `bake:models`).
 
-A manga, a barra e a perna só terminam nas alturas listadas em `HEMS` (`src/game/skinLayout.ts`), onde o modelo consegue formar a dobra. Para uma altura nova, acrescente o valor lá e rode também `npm run bake:models`.
+A manga, a barra e a perna só terminam nas alturas listadas em `HEMS` (`src/game/residents/skinLayout.ts`), onde o modelo consegue formar a dobra. Para uma altura nova, acrescente o valor lá e rode também `npm run bake:models`.
 
 Uma estampa ou um detalhe novo é pintado em `tools/bake/paint-skins.js`. Uma peça que não acompanha o corpo, como um vestido ou um chapéu, precisaria de um modelo próprio, como os calçados.
 
@@ -94,37 +94,34 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
 - `?renderer=canvas`: força o modo sem placa de vídeo
 - `?reds=100`: muda a população inicial (padrão de 200, máximo de 400)
 
+## Publicar em uma hospedagem (Hostinger e parecidas)
+
+O jogo é um site estático: só arquivos, sem banco de dados nem programa rodando no servidor.
+
+1. Rode `npm test` e `npm run build`.
+2. Envie **o conteúdo** da pasta `dist/` (e não a pasta) para `public_html`.
+3. Confira se o arquivo oculto `.htaccess` foi junto. É ele que liga a segurança, a compressão e o cache.
+4. Ative o certificado SSL no painel da hospedagem **antes** de publicar: o `.htaccess` leva todo mundo para `https://`.
+5. Abra o site com as ferramentas do navegador (F12) e veja se o Console não mostra erros.
+
+O jogo precisa ficar na raiz de um domínio ou subdomínio. Para uma subpasta, como `site.com/jogo/`, use `npm run build -- --base=/jogo/`.
+
+## Segurança
+
+- **Nada de fora:** todo script, imagem e modelo vem do próprio site. A política de conteúdo (CSP), no `public/.htaccess`, faz o navegador recusar o resto.
+- **O que vem de fora do código é conferido:** as opções do endereço (`src/setup/urlOptions.ts`) e os dados de um Red novo (`src/sim/residents/newResident.ts`) só passam se forem válidos.
+- **Sem segredos:** tudo o que vai para o navegador é público. O projeto não usa senha nem chave de API, e não coleta nenhum dado de quem joga.
+- **Dependências:** `npm audit` avisa se alguma tiver falha conhecida.
+
 ## Organização
 
-- `src/sim`: regras do jogo
-  - `map.ts`: a régua do jogo e as medidas da grade de andares e casas
-  - `layout.ts`: a planta do aquário; funde salas iguais e vizinhas (até 3 módulos), liga as portas e calcula os caminhos
-  - `glassFloor.ts`: desce o último andar e põe em cima outro igual, de salas de vidro
-  - `randomPlan.ts`: sorteia o aquário de demonstração, com um quarto de cada tamanho nos cantos, uma sala de energia de cada tamanho e salas vazias no resto, e tranca parte delas sem isolar nenhuma sala aberta; também troca salas vazias pelas de água e pelas cozinhas
-  - `changing.ts`: o relógio da troca de roupa diante do armário
-  - `toiletVisit.ts`: o relógio da ida ao banheiro
-  - `food.ts`: as comidas e o tamanho real de cada uma
-  - `wardrobe.ts`: corpos e roupas que existem, quem pode vestir e as cores
-  - `furniture.ts`: os ambientes que existem, e o tamanho e o lugar de cada móvel
-- `src/game`: desenho e cliques. O mundo 3D (`Scenery3D.ts`) usa WebGL direto; o Phaser 3 cuida da câmera, do mouse e do modo sem placa de vídeo
-  - `House3D.ts`: parede da casa
-  - `Tank3D.ts`: moldura, cascalho e o vidro entre os andares (`glass.ts` diz onde ficam as emendas)
-  - `Walls3D.ts` e `Elevators3D.ts`: paredes com portas e elevadores
-  - `Doors.ts`: quando cada porta abre e fecha
-  - `pipeBrand.ts` e `PipePrints.ts`: a marca impressa nos canos
-  - `ClosetDoors.ts`: quando as portas do armário (`closet` no código) abrem; `closetVisit.ts`: o salto, o giro e as portas no mesmo relógio; `Closets3D.ts` e `ClosetDrawings.ts` as desenham em 3D e em imagens; `closetBrand.ts` sorteia a marca de cada folha
-  - `Wheels.ts`: o giro das rodas de hamster e das engrenagens; `Wheels3D.ts` e `WheelDrawings.ts` as desenham em 3D e em imagens
-  - `Valves.ts`: o giro dos volantes da sala de água, no mesmo ritmo das mãos de quem os gira
-  - `Fountain.ts`: o jato do bebedouro, que corre enquanto um Red aperta o botão
-  - `Toilet.ts` e `toiletDoor.ts`: a porta do banheiro e quem está nele; `Toilets3D.ts` e `ToiletDrawings.ts` a desenham em 3D e em imagens
-  - `Kitchen.ts`: a porta das geladeiras, a frigideira e a cor das comidas; `work.ts`: para que lado se vira quem usa cada lugar
-  - `ResidentMotion.ts`: onde cada Red está e o que faz no quadro atual
-  - `Carry.ts`: a imagem vermelha do Red que o cursor carrega, e o balanço dela
-  - `Actor.ts` e `ResidentModels.ts`: o Red em 3D (`poses.ts` descreve os movimentos, e `skeleton.ts` é o esqueleto de 28 ossos)
-  - `garments.ts`: o corte de cada roupa; `skinLayout.ts`: o molde, que diz que ponto da imagem veste que ponto do corpo
-  - `ResidentSprites.ts` e `photoStudio.ts`: o Red em imagens, para PCs sem placa de vídeo, e o estúdio que as fotografa; `hands.ts` diz onde pôr a comida em cada foto
-- `src/ui`: painel lateral, com React
-- `src/session.ts`: liga as três partes
+O [guia da arquitetura](docs/ARQUITETURA.md) explica cada pasta, o caminho de um quadro na tela e o vocabulário do código, para quem nunca viu um jogo por dentro.
+
+- `src/sim`: as regras do jogo
+- `src/game`: o desenho e os cliques
+- `src/ui`: o painel lateral, com React
+- `src/setup`: o que já está pronto quando o jogo abre
+- `src/session.ts`: liga as partes
 - `tools/bake`: ferramentas que geram a arte de `public/`
 
 No código, um Red se chama `Resident`.

@@ -1,7 +1,7 @@
 // O que vai impresso no carregador de pilhas da sala de gerar energia, visto de frente. Roda dentro do Chrome,
 // e o shader das salas (rooms.glsl) aplica por cima da forma. Transparente = o plástico preto do carregador.
 
-/** As medidas são as de CHARGER e BATTERY (sim/furniture.ts). */
+/** As medidas são as de CHARGER e BATTERY (sim/furniture/powerRoom.ts). */
 export async function paintCharger({ charger, battery }) {
   const scale = 16;
   const width = charger.halfWidth * 2;

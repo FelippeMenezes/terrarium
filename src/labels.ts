@@ -1,5 +1,8 @@
-import type { Activity, HairStyle, Personality } from './sim/types';
-import type { Build, ClothesId, Gender, Slot } from './sim/wardrobe';
+// Os nomes que o jogador lê, em português. No código tudo tem nome em inglês, e aqui cada um ganha o seu texto. `Record` diz ao
+// TypeScript que a lista precisa estar completa: uma roupa nova sem nome aqui nem compila.
+
+import type { Build, ClothesId, Gender, Slot } from './sim/residents/wardrobe.ts';
+import type { Activity, HairStyle, Personality } from './sim/types.ts';
 
 export const PERSONALITY_LABELS: Record<Personality, string> = {
   glutton: 'Guloso',
