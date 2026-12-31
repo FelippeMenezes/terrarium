@@ -151,10 +151,10 @@ function lockRooms(plan: Placement[], random: () => number): Placement[] {
 }
 
 /**
- * Troca três salas vazias e abertas por salas de trabalho (energia, água ou cozinha), uma de cada tamanho. Cada uma em um
+ * Troca três salas vazias e abertas por salas de trabalho (energia, água ou cozinha), ou pelo depósito, uma de cada tamanho. Cada uma em um
  * andar: vizinhas, elas se fundiriam. Se não houver sala vazia do tamanho exato, usa um pedaço de uma maior.
  */
-export function addWorkRooms(plan: Placement[], random: () => number, kind: 'generate' | 'water' | 'cook'): Placement[] {
+export function addWorkRooms(plan: Placement[], random: () => number, kind: 'generate' | 'water' | 'cook' | 'storage'): Placement[] {
   let current = plan;
   const floors = new Set<number>();
   // Da maior para a menor, que é a mais fácil de encaixar

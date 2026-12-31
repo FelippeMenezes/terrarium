@@ -36,6 +36,15 @@ describe('trabalhar ou ficar à toa', () => {
     expect(finished.size).toBeGreaterThan(6);
   });
 
+  it('quem vai ao depósito fica à toa: os itens ainda não existem', () => {
+    const world = new World(1, new Layout(readPlan(['i|d'])));
+    const { id } = world.add(someone)!;
+    const storage = world.layout.rooms.find(({ activity }) => activity === 'storage')!;
+    expect(world.send(id, storage.left + storage.width / 2, 0)).toBe(true);
+    expect(world.residents[0]).toMatchObject({ activity: 'idle', spot: null });
+    expect(world.layout.roomAt(world.residents[0]!.targetX, 0)).toBe(storage);
+  });
+
   it('quem vai a uma sala de vidro fica à toa, em pé', () => {
     const world = new World(1, new Layout(readPlan(['v'])));
     const resident = world.add(someone)!;

@@ -15,5 +15,6 @@ export * from './powerRoom.ts';
 export * from './waterRoom.ts';
 export * from './kitchen.ts';
 export * from './entrance.ts';
+export * from './storage.ts';
 export * from './workSpots.ts';
 export * from './obstacles.ts';

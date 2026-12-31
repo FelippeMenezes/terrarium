@@ -60,7 +60,7 @@ export const atlasSize = (activity: Activity, modules: Modules) =>
 /** Lado máximo de uma textura, em pontos: placas antigas não aceitam mais. */
 export const MAX_TEXTURE = 2048;
 /** Triângulos por módulo, fora a casca da sala. Na vazia, são só os canudos, os fios, a LED, o encanamento e o exaustor. */
-const TRIANGLES: Partial<Record<Activity, number>> = { bedroom: 7300, idle: 1250, generate: 3600, water: 5700, cook: 11400 };
+const TRIANGLES: Partial<Record<Activity, number>> = { bedroom: 7300, idle: 1250, generate: 3600, water: 5700, cook: 11400, storage: 8000 };
 /** Quantos triângulos a malha desta sala pode ter. */
 export const furnitureTriangles = (activity: Activity, modules: Modules) => (TRIANGLES[activity] ?? 3900) * modules;
 /** Pixels por unidade nas imagens gravadas. */

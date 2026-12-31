@@ -13,6 +13,8 @@ export type Activity =
   | 'glass'
   /** Só tipo de sala: a de vidro com a tampa por onde chegam os Reds. Quem está nela também fica à toa. */
   | 'entrance'
+  /** Só tipo de sala: o depósito, com armários e gavetas. Os itens ainda não existem, e quem está nele fica à toa. */
+  | 'storage'
   /** Ficar à toa no quarto, sem sair dele, por ordem do jogador. Quem só passa pelo quarto continua `idle`. */
   | 'bedroom'
   /** Correr nas rodas de hamster, para gerar energia elétrica. Não confundir com `Resident.energy`, a disposição dele. */
