@@ -1,5 +1,5 @@
 import type { Room } from '../sim/layout.ts';
-import { CELL_WIDTH } from '../sim/map.ts';
+import { CELL_WIDTH, MODULE_WIDTH } from '../sim/map.ts';
 import { createRandom } from '../sim/random.ts';
 
 /** Caixas de creme dental que servem de porta do closet, na ordem das colunas de CLOSET_SHEET. */
@@ -10,7 +10,7 @@ export type ClosetBrand = (typeof CLOSET_BRANDS)[number];
 export const CLOSET_SHEET = 'closet-boxes';
 
 /**
- * A caixa de cada folha, da esquerda para a direita. É um sorteio fixo por lugar, só de aparência,
+ * A caixa de cada folha de um armário, da esquerda para a direita. `left`: onde começa o módulo dele. É um sorteio fixo por lugar, só de aparência,
  * como o dos canos (pipeSide): não muda ao reabrir o jogo. As duas folhas são sempre de marcas
  * diferentes, e nenhuma repete a que está no mesmo lado do andar de cima.
  */
@@ -27,3 +27,7 @@ export function closetBrands({ left, floor }: Pick<Room, 'left' | 'floor'>): [le
   }
   return pair!;
 }
+
+/** As caixas de cada armário de um quarto: um por módulo, da esquerda para a direita. */
+export const brandsOf = ({ left, floor, modules }: Pick<Room, 'left' | 'floor' | 'modules'>): [left: ClosetBrand, right: ClosetBrand][] =>
+  Array.from({ length: modules }, (_, i) => closetBrands({ left: left + i * MODULE_WIDTH, floor }));

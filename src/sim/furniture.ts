@@ -18,21 +18,25 @@ type BySize<T> = Record<Modules, T>;
  */
 export const PHONE_BOX = { length: 16 * CM, width: 8.7 * CM, height: 2.6 * CM };
 
+/** Uma peça no meio de cada módulo: ficam sempre simétricas, e só há uma no centro se o número for ímpar. */
+const middlesOf = (modules: Modules): number[] =>
+  Array.from({ length: modules }, (_, i) => (i - (modules - 1) / 2) * MODULE_WIDTH);
+
+/** Do meio do módulo até o meio de cada beliche: assim, os das pontas da sala encostam na parede lateral. */
+const BUNK_SPREAD = 126;
 /**
- * Os beliches ficam com a ponta virada para o vidro: o primeiro encostado na parede lateral, e
- * os outros com um vão entre eles, por onde um Red passa. No meio da parede do fundo, o armário.
+ * O quarto é o mesmo módulo, repetido 1, 2 ou 3 vezes (pedido do dono): um armário no meio da parede do fundo e um
+ * beliche de cada lado, com a ponta virada para o vidro. Entre dois módulos sobra um vão, por onde um Red passa.
  */
-export const DORMITORY: BySize<{ bunks: number[]; stamps?: number; photo?: number }> = {
-  1: { bunks: [-126, 126] },
-  2: { bunks: [-324, -145, 145, 324], stamps: -232, photo: 232 },
-  3: { bunks: [-522, -346, -172, 172, 346, 522], stamps: -434, photo: 434 },
-};
+export const bunksOf = (modules: Modules): number[] =>
+  middlesOf(modules).flatMap((middle) => [middle - BUNK_SPREAD, middle + BUNK_SPREAD]);
+export const closetsOf = middlesOf;
 
 /**
  * Onde ficam os furos do canudo de ar (AIR). No quarto, em cima de cada beliche; nas outras salas,
  * nos mesmos lugares, para o encanamento ser igual no aquário todo.
  */
-export const airHolesOf = (modules: Modules): number[] => DORMITORY[modules].bunks;
+export const airHolesOf = bunksOf;
 
 const BED_DEPTH = 173;
 /** Medidas de um beliche. Em profundidade: a ponta da frente, o meio e onde se fica de pé. */
@@ -45,7 +49,7 @@ export const BUNK = {
   /** Altura do colchão de baixo, e quanto o de cima está acima dele. */
   height: 22,
   rise: 95,
-  /** Meio da escada, a partir do meio do beliche. Fica do lado do meio da sala: ver ladderSide. */
+  /** Meio da escada, a partir do meio do beliche. Fica do lado do armário: ver ladderSide. */
   ladder: 30,
   /** Degraus até a cama de cima. O último fica na altura `rise`. */
   rungs: 7,
@@ -55,8 +59,8 @@ export const BUNK = {
 };
 
 /**
- * Armário do quarto, onde os Reds trocam de roupa: encostado no meio da parede do fundo e feito de caixas de creme dental
- * achatadas. As duas portas abrem para fora. Medidas a partir do meio da sala, do piso e, em `reach` e `clear`, do vidro.
+ * Armário do quarto, onde os Reds trocam de roupa: um por módulo (closetsOf), encostado na parede do fundo e feito de caixas
+ * de creme dental achatadas. As duas portas abrem para fora. Medidas a partir do meio do módulo, do piso e, em `reach` e `clear`, do vidro.
  */
 export const CLOSET = {
   halfWidth: PHONE_BOX.width / 2, height: PHONE_BOX.length, deep: 5 * CM,
@@ -103,9 +107,8 @@ export const POWER = {
   /** LED redonda de 10 mm, com a ponta para baixo: raio, altura e profundidade. Fica entre o vidro e a saída de ar. */
   led: { radius: 0.5 * CM, height: 1.2 * CM, depth: 70 },
 };
-/** Uma lâmpada no meio de cada módulo: ficam sempre simétricas, e só há uma no centro se o número for ímpar. */
-export const ledsOf = (modules: Modules): number[] =>
-  Array.from({ length: modules }, (_, i) => (i - (modules - 1) / 2) * MODULE_WIDTH);
+/** Uma lâmpada no meio de cada módulo. */
+export const ledsOf = middlesOf;
 
 /**
  * Roda de hamster de arame, de 16 cm por dentro: um Red corre em pé nela sem bater a cabeça. O eixo fica só atrás,
@@ -159,11 +162,11 @@ export const WATER = {
 /**
  * Onde ficam os sprinklers (escolha do dono): na sala menor, do outro lado da LED, espelhando a saída de ar; na média, um
  * entre cada LED e a saída de ar; na maior, um entre cada duas LEDs, alinhado com elas. Na média, o meio exato também
- * daria na escada do beliche. `tube`: de uma emenda do cano principal à outra. Uma caneta tem uns 14 cm.
+ * daria na escada do beliche: ficam à mesma distância da LED que o da sala menor. `tube`: de uma emenda do cano principal à outra. Uma caneta tem uns 14 cm.
  */
 export const SPRINKLERS: BySize<{ at: number[]; depth: number; tube: number }> = {
   1: { at: [-AIR_OUTLET[1]], depth: 88, tube: 99 },
-  2: { at: [-80, 80], depth: 88, tube: 80 },
+  2: { at: [-138, 138], depth: 88, tube: 92 },
   3: { at: [-MODULE_WIDTH / 2, MODULE_WIDTH / 2], depth: POWER.led.depth, tube: MODULE_WIDTH / 4 },
 };
 
@@ -571,8 +574,10 @@ export function workSpotsOf(activity: Activity, modules: Modules): (Spot & { dep
   ]);
 }
 
-/** Para que lado do beliche fica a escada: 1 = direita, -1 = esquerda. `x`: a partir do meio da sala. */
-export const ladderSide = (x: number): 1 | -1 => (x < 0 ? 1 : -1);
+/** Para que lado do beliche fica a escada, sempre o do armário do módulo: 1 = direita, -1 = esquerda. `x`: a partir do meio da sala. */
+export const ladderSide = (x: number, modules: Modules): 1 | -1 => (x < nearestTo(x, closetsOf(modules)) ? 1 : -1);
+export const nearestTo = (x: number, places: number[]): number =>
+  places.reduce((near, place) => (Math.abs(place - x) < Math.abs(near - x) ? place : near));
 
 /** Lugar que um Red reserva só para si: a cama de baixo, a de cima, o armário, uma roda, o filtro ou o registro da água, um da cozinha, uma cadeira da mesa, o bebedouro ou o banheiro. */
 export type SpotKind = 'lower' | 'upper' | 'closet' | 'wheel' | 'filter' | 'valve' | 'fridge' | 'stove' | 'buffet' | 'stoolFront' | 'stoolBack' | 'fountain' | 'toilet';
@@ -580,18 +585,18 @@ export interface Spot { kind: SpotKind; /** Onde se para para usá-lo. */ x: num
 
 /** Lugares de um quarto, a partir do meio dele. */
 export const spotsOf = (modules: Modules): Spot[] => [
-  ...DORMITORY[modules].bunks.flatMap((x): Spot[] => [
+  ...bunksOf(modules).flatMap((x): Spot[] => [
     { kind: 'lower', x },
-    { kind: 'upper', x: x + ladderSide(x) * BUNK.ladder },
+    { kind: 'upper', x: x + ladderSide(x, modules) * BUNK.ladder },
   ]),
-  { kind: 'closet', x: 0 },
+  ...closetsOf(modules).map((x): Spot => ({ kind: 'closet', x })),
 ];
 
 /** Móvel que avança para a frente: até onde se caminha diante dele. */
 export interface Obstacle { x: number; halfWidth: number; freeDepth: number }
 
 const besideBunks = (modules: Modules): Obstacle[] =>
-  DORMITORY[modules].bunks.map((x) => ({ x, halfWidth: BUNK.ladderReach, freeDepth: BUNK.standing }));
+  bunksOf(modules).map((x) => ({ x, halfWidth: BUNK.ladderReach, freeDepth: BUNK.standing }));
 
 const OBSTACLES: Partial<Record<Activity, BySize<Obstacle[]>>> = {
   sleep: { 1: besideBunks(1), 2: besideBunks(2), 3: besideBunks(3) },

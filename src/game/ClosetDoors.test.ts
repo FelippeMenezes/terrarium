@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CHANGE, changingDepth } from '../sim/changing';
-import { BUNK, CLOSET, DORMITORY, type Modules } from '../sim/furniture';
+import { BUNK, bunksOf, CLOSET, closetsOf, type Modules, nearestTo } from '../sim/furniture';
 import { Layout, readPlan } from '../sim/layout';
 import { CHARACTER_SCALE } from './characters';
 import { ClosetDoors } from './ClosetDoors';
@@ -9,18 +9,23 @@ import { FIGURE_IDS, solve } from './poses';
 
 const layout = new Layout(readPlan(['s|ss']));
 const [small, large] = [layout.rooms[0]!, layout.rooms[1]!];
+/** Ângulo das portas de cada armário: o do quarto pequeno e os dois do médio. */
+const anglesOf = (doors: ClosetDoors) => doors.closets.map((closet) => doors.angle(closet));
 const visitor = (elapsed: number) => ({ x: small.width / 2, floor: 0, spot: 'closet', state: 'doing', elapsed }) as const;
 /** Instantes da troca, de 0,05 em 0,05 s. */
 const times = Array.from({ length: CHANGE.seconds * 20 + 1 }, (_, i) => i / 20);
 
 describe('Portas do armário', () => {
-  it('só abrem com alguém trocando de roupa, e só as do quarto dele', () => {
+  it('só abrem com alguém trocando de roupa, e só as do armário dele', () => {
     const doors = new ClosetDoors(layout);
     doors.update(16, 1, [{ ...visitor(1.5), state: 'moving' }]);
-    expect(doors.angle(small)).toBe(0);
-    doors.update(16, 1, [visitor(1.5)]);
-    expect(doors.angle(small)).toBeGreaterThan(Math.PI / 2);
-    expect(doors.angle(large)).toBe(0);
+    expect(anglesOf(doors)).toEqual([0, 0, 0]);
+    const inLarge = closetsOf(large.modules).map((x) => large.left + large.width / 2 + x);
+    [small.width / 2, ...inLarge].forEach((x, used) => {
+      const only = new ClosetDoors(layout);
+      only.update(16, 1, [{ ...visitor(1.5), x }]);
+      expect(anglesOf(only).map((angle) => angle > Math.PI / 2)).toEqual([0, 1, 2].map((i) => i === used));
+    });
   });
 
   it('terminam fechadas, e também se fecham quando quem trocava de roupa é chamado', () => {
@@ -29,7 +34,7 @@ describe('Portas do armário', () => {
     const doors = new ClosetDoors(layout);
     doors.update(16, 1, [visitor(1.5)]);
     for (let i = 0; i < 100; i++) doors.update(16, 1, []);
-    expect(doors.angle(small)).toBe(0);
+    expect(anglesOf(doors)).toEqual([0, 0, 0]);
     doors.update(16, 1, []);
     expect(doors.moving).toBe(false);
   });
@@ -40,7 +45,7 @@ describe('Portas do armário', () => {
       // O corpo tem uns 11 para a frente e 15 para cada lado
       if (tip.x < 15) expect(changingDepth(seconds) + 11).toBeLessThan(tip.depth);
       for (const modules of [1, 2, 3] as Modules[]) {
-        for (const bunk of DORMITORY[modules].bunks) expect(tip.x).toBeLessThan(Math.abs(bunk) - BUNK.ladderReach);
+        for (const bunk of bunksOf(modules)) expect(tip.x).toBeLessThan(Math.abs(bunk - nearestTo(bunk, closetsOf(modules))) - BUNK.ladderReach);
       }
     }
   });

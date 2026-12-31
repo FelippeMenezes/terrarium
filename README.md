@@ -40,7 +40,7 @@ Depois, abra <http://localhost:5173>.
 Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `CM`, em `src/sim/map.ts`: quantas unidades do mundo valem 1 cm. Para criar um objeto, meça o de verdade e multiplique.
 
 - **Beliche:** caixa de smartphone, de 16 x 8,7 x 2,6 cm; o fundo é a cama de baixo e a tampa, a de cima
-- **Armário do quarto:** caixas de creme dental achatadas, de 8,7 x 16 x 5 cm no total e uns 3 mm de grossura, com um palito de dente como cabideiro, cabides de clipe de papel e cabeças de alfinete como puxadores
+- **Armário do quarto, um por módulo, entre dois beliches:** caixas de creme dental achatadas, de 8,7 x 16 x 5 cm no total e uns 3 mm de grossura, com um palito de dente como cabideiro, cabides de clipe de papel e cabeças de alfinete como puxadores
 - **Elevador:** cano de PVC de 100 mm
 - **Roda de hamster:** 16 cm por dentro e 7 cm de largura, com engrenagens de 4 e 1 cm no meio, que giram um motorzinho de brinquedo
 - **Carregador de pilhas:** 7 x 11,5 x 2,8 cm, com 4 pilhas AA de 5 cm; é mais alto que um Red

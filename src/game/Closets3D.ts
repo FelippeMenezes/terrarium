@@ -1,6 +1,6 @@
-import { CLOSET, hasCloset } from '../sim/furniture';
+import { CLOSET } from '../sim/furniture';
 import type { Room } from '../sim/layout';
-import { CLOSET_BRANDS, CLOSET_SHEET, closetBrands } from './closetBrand';
+import { CLOSET_BRANDS, CLOSET_SHEET } from './closetBrand';
 import { CARDBOARD, cardboardLight, CLOSET_FRONT } from './closetVisit';
 import type { ClosetDoors } from './ClosetDoors';
 import { type Color, hex } from './ColorMesh';
@@ -17,7 +17,7 @@ const VERTEX = `
   attribute vec4 aPoint;   // distância da dobradiça, altura, grossura e lado (-1 ou 1)
   attribute vec2 aUv;
   attribute vec4 aColor;   // opacidade 0 = usa a imagem
-  uniform vec2 uPlace;     // meio da sala e altura do piso
+  uniform vec2 uPlace;     // meio do armário e altura do piso
   uniform vec2 uTurn;      // cosseno e seno do giro
   uniform vec2 uBoxes;     // coluna da caixa de cada folha: esquerda e direita
   varying vec2 vUv;
@@ -92,12 +92,12 @@ export class Closets3D {
       [4, gl.FLOAT, false, 0], [2, gl.FLOAT, false, 16], [4, gl.UNSIGNED_BYTE, true, 24],
     ]);
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    for (const room of rooms) {
-      if (!hasCloset(room.activity)) continue;
-      const angle = this.doors.angle(room);
-      const [left, right] = closetBrands(room);
+    for (const closet of this.doors.closets) {
+      const { room, x, brands: [left, right] } = closet;
+      if (!rooms.includes(room)) continue;
+      const angle = this.doors.angle(closet);
       gl.uniform2f(uniforms.uBoxes!, CLOSET_BRANDS.indexOf(left), CLOSET_BRANDS.indexOf(right));
-      gl.uniform2f(uniforms.uPlace!, room.left + room.width / 2, floorY(room.floor));
+      gl.uniform2f(uniforms.uPlace!, room.left + room.width / 2 + x, floorY(room.floor));
       gl.uniform2f(uniforms.uTurn!, Math.cos(angle), Math.sin(angle));
       gl.drawElements(gl.TRIANGLES, this.triangles.length, gl.UNSIGNED_SHORT, 0);
     }

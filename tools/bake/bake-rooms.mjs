@@ -7,7 +7,7 @@ import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/closetBrand.ts';
 import * as layout from '../../src/game/rooms.ts';
 import { lightingOf } from '../../src/game/roomLights.ts';
 import {
-  AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, CHARGER, CLOSET, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, DORMITORY, EXHAUST, exhaustWalls, FOUNTAIN, GEARS, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
+  AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, bunksOf, CHARGER, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FOUNTAIN, GEARS, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
   SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_TUBE, SPARE_PARTS, TOILET, SPRINKLERS, STATION, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH,
 } from '../../src/sim/furniture.ts';
 import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/map.ts';
@@ -489,12 +489,8 @@ function roomOf(activity, modules) {
 function furnitureOf(activity, modules) {
   const list = (items, size) => Array.from({ length: size }, (_, i) => items[i] ?? AWAY);
   const places = () => {
-    if (activity === 'sleep') {
-      const { bunks, stamps, photo } = DORMITORY[modules];
-      return [...list(bunks, 6), stamps, photo];
-    }
-    // Só os furos do canudo de ar, na mesma posição da lista dos beliches. O resto fica em volta de cada LED.
-    if (['idle', 'generate', 'water', 'cook'].includes(activity)) return airHolesOf(modules);
+    // Os beliches do quarto; nas outras, só os furos do canudo de ar, nos mesmos lugares. O resto fica em volta de cada LED.
+    if (['sleep', 'idle', 'generate', 'water', 'cook'].includes(activity)) return airHolesOf(modules);
     // Só o vidro
     if (activity === 'glass') return [];
     throw new Error(`Faltam os móveis do ambiente ${activity}`);
@@ -510,7 +506,7 @@ function boxMarks(modules, edge, quad) {
   const LIFT = 0.5;
   const middle = edge - BUNK.depth;
   const front = middle + PHONE_BOX.length / 2 + LIFT;
-  return DORMITORY[modules].bunks.flatMap((bunk) => {
+  return bunksOf(modules).flatMap((bunk) => {
     const [left, right] = [bunk - 19, bunk + 19];
     const ends = [0, BUNK.rise].map((y) => quad(
       [[left, y + 2, front], [right, y + 2, front], [right, y + 19, front], [left, y + 19, front]], [0, 0, 1], 4,
@@ -679,14 +675,15 @@ async function buildMesh(page, scene) {
         if (wall === 'sides' && Math.abs(x) > W - EXHAUST.thick - 2 && Math.abs(z - edge + EXHAUST.depth) < EXHAUST.half + 1) piece = `exhaust-side${Math.sign(x)}`;
       }
     }
-    // O armário, com as roupas: as estampas são miúdas
-    if (scene.activity === 'sleep' && Math.abs(x) < CLOSET.halfWidth + 1 && y < CLOSET.height + 1 && z < back + CLOSET.deep + 1) piece = 'closet';
+    // Os armários, com as roupas: as estampas são miúdas
+    const closet = closetsOf(scene.modules).findIndex((at) => Math.abs(x - at) < CLOSET.halfWidth + 1);
+    if (scene.activity === 'sleep' && closet >= 0 && y < CLOSET.height + 1 && z < back + CLOSET.deep + 1) piece = `closet${closet}`;
     if (!pieces.has(piece)) pieces.set(piece, []);
     pieces.get(piece).push(t);
   }
   const furniture = [...pieces].flatMap(([piece, triangles]) =>
     cutCharts({ positions: light.positions, triangles })
-      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge)/.test(piece) ? 8 : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear)/.test(piece) ? 3 : piece === 'closet' ? 1.2 : /^(pump|part)/.test(piece) ? 1.5 : 2 })));
+      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge)/.test(piece) ? 8 : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear)/.test(piece) ? 3 : piece.startsWith('closet') ? 1.2 : /^(pump|part)/.test(piece) ? 1.5 : 2 })));
   const mesh = unwrap([...shell, ...furniture], ...layout.atlasSize(scene.activity, scene.modules), layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];

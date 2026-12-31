@@ -2,7 +2,7 @@ import { CHANGE, changingDepth } from './changing';
 import { chooseActivity } from './chooseActivity';
 import { FOOD_IDS } from './food';
 import {
-  BUNK, CLOSET, drinkSpotsOf, hasCloset, hasDiner, isStool, ladderSide, pathLength, pointAlong, type Spot, type SpotKind, spotsOf,
+  BUNK, CLOSET, closetsOf, drinkSpotsOf, hasCloset, hasDiner, isStool, ladderSide, nearestTo, pathLength, pointAlong, type Spot, type SpotKind, spotsOf,
   STOOL_PATHS, type StoolKind, STOOLS, toiletSpotsOf, workSpotsOf,
 } from './furniture';
 import { FLOOR_COST, Layout, type Room } from './layout';
@@ -569,10 +569,16 @@ export class World {
     return this.pickRoom(resident, resident.activity === 'eat' && (before === 'cook' || before === 'eat'));
   }
 
-  /** Vai para perto do armário. Quem o usa, e quando, é com `takeCloset`. */
+  /** Vai para perto do armário com menos gente e, no empate, do mais próximo. Quem o usa, e quando, é com `takeCloset`. */
   private goToCloset(resident: Resident, room: Room, changing: 'nightwear' | 'daywear'): void {
+    const middle = room.left + room.width / 2;
+    const closets = closetsOf(room.modules).map((at) => {
+      const x = middle + at;
+      const queue = this.residents.filter((other) => other !== resident && other.changing && this.isAtCloset(room, x, other.targetX, other.targetFloor));
+      return { x, queue: queue.length, away: Math.abs(x - resident.x) };
+    }).sort((a, b) => a.queue - b.queue || a.away - b.away);
     const side = this.random() < 0.5 ? -1 : 1;
-    const x = room.left + room.width / 2 + side * this.between(QUEUE.from, QUEUE.to);
+    const x = closets[0]!.x + side * this.between(QUEUE.from, QUEUE.to);
     resident.changing = changing;
     resident.waited = 0;
     this.travel(resident, room, x, this.between(QUEUE.near, QUEUE.deep));
@@ -587,22 +593,30 @@ export class World {
     this.travel(resident, room, x, bed ? deepest : this.between(RUG.from, RUG.to), bed?.kind);
   }
 
-  /** Se já está no quarto, o armário está livre e é a vez dele, reserva e vai até as portas. */
+  /** Este ponto fica no pedaço do quarto que é deste armário? `closet`: o x dele no mapa. */
+  private isAtCloset(room: Room, closet: number, x: number, floor: number): boolean {
+    const middle = room.left + room.width / 2;
+    return this.layout.roomAt(x, floor) === room && middle + nearestTo(x - middle, closetsOf(room.modules)) === closet;
+  }
+
+  /** Se já está no quarto, o armário em que espera está livre e é a vez dele, reserva e vai até as portas. */
   private takeCloset(resident: Resident): void {
     const { x, floor, targetX, targetFloor, leavingBed, route } = resident;
     if (leavingBed || route.length > 0 || floor !== targetFloor) return;
     const room = this.layout.roomAt(targetX, targetFloor)!;
     if (this.layout.roomAt(x, floor) !== room) return;
-    const here = (other: Resident) => other !== resident && other.targetFloor === floor
-      && this.layout.roomAt(other.targetX, floor) === room;
+    // Cada armário tem a sua fila: a dos vizinhos não conta.
+    const middle = room.left + room.width / 2;
+    const closet = middle + nearestTo(targetX - middle, closetsOf(room.modules));
+    const here = (other: Resident) => this.isAtCloset(room, closet, other.targetX, other.targetFloor);
     for (const other of this.residents) {
       if (other === resident || other.floor !== floor) continue;
       // Quem acabou de se trocar ainda está saindo: entre os beliches e o armário não cabem dois.
-      const inside = other.depth > BUNK.standing && this.layout.roomAt(other.x, floor) === room;
+      const inside = other.depth > BUNK.standing && this.isAtCloset(room, closet, other.x, floor);
       if (inside || (other.changing && here(other) && (other.spot === 'closet' || other.waited > resident.waited))) return;
     }
     resident.spot = 'closet';
-    resident.targetX = room.left + room.width / 2;
+    resident.targetX = closet;
     resident.targetDepth = CLOSET.reach;
     if (resident.state === 'waiting') {
       // Sai de onde está parado, sem voltar antes para a faixa de travessia.
@@ -694,8 +708,8 @@ export class World {
   }
 
   private sideAt({ x, floor }: Resident): 1 | -1 {
-    const { left, width } = this.layout.roomAt(x, floor)!;
-    return ladderSide(x - left - width / 2);
+    const { left, width, modules } = this.layout.roomAt(x, floor)!;
+    return ladderSide(x - left - width / 2, modules);
   }
 
   private randomX(room: Room): number {

@@ -1,4 +1,4 @@
-import { CLOSET, hasCloset, type Modules, type Obstacle, obstaclesOf, workSpotsOf } from './furniture.ts';
+import { CLOSET, closetsOf, hasCloset, type Modules, type Obstacle, obstaclesOf, workSpotsOf } from './furniture.ts';
 import {
   CELL_WIDTH, CELLS, DOOR_DEPTH, FLOORS, FREE_DEPTH, MODULE_CELLS, MODULE_WIDTH, SHAFT_WIDTH,
   UNFURNISHED_DEPTH, WALL_WIDTH,
@@ -111,8 +111,8 @@ export class Layout {
       const away = Math.max(0, Math.abs(inside - room.width / 2 - center) - halfWidth);
       deepest = Math.min(deepest, freeDepth + away);
     }
-    // Na linha do armário, o caminho segue até as portas dele.
-    if (hasCloset(room.activity) && Math.abs(inside - room.width / 2) < 1) deepest = CLOSET.reach;
+    // Na linha de um armário, o caminho segue até as portas dele.
+    if (hasCloset(room.activity) && closetsOf(room.modules).some((at) => Math.abs(inside - room.width / 2 - at) < 1)) deepest = CLOSET.reach;
     // E na de um lugar de trabalho, até ele: a roda, o filtro ou o registro.
     const work = this.workSpots(room).find((spot) => Math.abs(inside - room.width / 2 - spot.x) < 1);
     if (work) deepest = work.depth;

@@ -10,7 +10,7 @@ uniform float uScale;    // pixels por unidade
 uniform vec2 uOffset;    // canto do ladrilho, em pixels
 uniform int uPiece;      // ambiente (0 = dormitório, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água e 5 = cozinha, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
 uniform float uHalf;     // salas: do meio até o lado de dentro da parede
-uniform float uAt[12];   // onde fica cada móvel: ver furnitureOf, em bake-rooms.mjs
+uniform float uAt[12];   // onde fica cada beliche e furo do canudo de ar: ver furnitureOf, em bake-rooms.mjs
 uniform vec3 uAmbient;   // luz da sala: ver roomLights.ts
 uniform vec3 uLampAt[3];
 uniform vec3 uLampTint[3];
@@ -22,7 +22,7 @@ uniform float uBedDepth; // meio do beliche, a partir do vidro
 uniform float uRise;     // quanto a cama de cima está acima da de baixo
 uniform float uRungs;    // degraus até ela
 uniform vec2 uMarks;     // meio das marcas da caixa: altura, na ponta; e z, embaixo da tampa
-uniform vec4 uCloset;    // armário no meio da parede do fundo do quarto: meia largura, altura, fundura e grossura das caixas
+uniform vec4 uCloset;    // armário no meio de cada módulo, na parede do fundo do quarto: meia largura, altura, fundura e grossura das caixas
 uniform sampler2D uBoxes; // as caixas de creme dental, lado a lado (paint-boxes.js)
 uniform float uAir[4];   // canudos de ar: raio, raio dos furos, distância da quina e z da saída do teto
 uniform float uPower[6]; // fios e LED: raio do fio e do cobre, distância do teto; raio, altura e z da LED
@@ -87,7 +87,7 @@ const float EYE_Z = 600.;
 const vec3 DOOR_AT = vec3(44., 34., 98.);
 
 const float WALL = 1., FLOOR = 2., SLABM = 3., WOOD = 4., CARD = 5., PENCIL = 6., COTTON = 7.,
-  CLOTH = 8., PAPER = 12., METAL = 13., BLACK = 14., MATCH = 15.,
+  CLOTH = 8., METAL = 13., BLACK = 14., MATCH = 15.,
   MAT = 27., GRAVEL = 30., STRIPE = 34., DOOR = 35., GLASS = 36., STRAW = 40., WIRE = 41., COPPER = 42., LED = 43., CHARGER = 44., BATTERY = 45., CHARGING = 46., PEN = 47., CAP = 48., GOLD = 49., SPRAY = 50., LOOSE_BATTERY = 51.,
   PUMP = 52., FILTER = 53., HOSE = 54., STICK = 55., BOTTLE = 57., PVC = 58., BRONZE = 59.,
   COOLER = 60., TRAY = 61., GELPACK = 62., ICE = 63., GRIDDLE = 65., SANDWICH = 66., POT = 68., MATCHBOX = 70., DISH = 71., LETTUCE = 73., SHAKER = 74.,
@@ -113,7 +113,7 @@ float torus(vec3 p, float R, float r) { return length(vec2(length(p.xz) - R, p.y
 mat2 rot(float a) { return mat2(cos(a), -sin(a), sin(a), cos(a)); }
 void add(inout vec2 m, float d, float id) {
   // Tapetes e quadros são finos: ficam pintados no piso e na parede, sem malha.
-  if (uMode == 1 && (id == MAT || id == PAPER)) return;
+  if (uMode == 1 && id == MAT) return;
   if (d < m.x) m = vec2(d, id);
 }
 
@@ -210,14 +210,10 @@ int nearest(float x, int first, int count) {
   return best;
 }
 #define BED nearest(p.x, 0, 6)
-/** Para que lado do beliche fica a escada: sempre o do meio da sala. */
-#define INNER(bed) (uAt[bed] < 0. ? 1. : -1.)
-#define STAMPS vec2(uAt[6], 118.)
-#define PHOTO vec2(uAt[7], 112.)
+/** Para que lado do beliche fica a escada: sempre o do armário, no meio do módulo. */
+#define INNER(bed) (inModule(uAt[bed]) < 0. ? 1. : -1.)
 /** Meio da cama, em z. */
 #define BED_Z (uAisle + FRONT - uBedDepth)
-/** Distância entre os selos (2,5 x 3,5 cm cada). */
-#define STAMP_STEP (2.9 * uCm)
 
 /** Meia caixa de smartphone, aberta para cima, com um colchão de espuma. `p`: a partir do fundo dela. */
 void boxBed(inout vec2 m, vec3 p) {
@@ -1177,15 +1173,8 @@ void dormitory(inout vec2 m, vec3 p) {
   airAndPower(m, p);
   int bed = BED;
   bunkBed(m, vec3((p.x - uAt[bed]) * INNER(bed), p.y, p.z - BED_Z));
-  wardrobe(m, p);
+  wardrobe(m, vec3(inModule(p.x), p.yz));
 
-  // Três selos e uma foto instantânea (5,4 x 8,6 cm)
-  for (int i = 0; i < 3; i++) {
-    vec3 k = p - vec3(STAMPS + vec2(float(i - 1) * STAMP_STEP, sin(float(i) * 2.) * 6.), BACK + 1.);
-    k.xy = rot(.09 * (float(i) - 1.)) * k.xy;
-    add(m, box(k, vec3(vec2(1.25, 1.75) * uCm, .9), .3), PAPER);
-  }
-  add(m, box(p - vec3(PHOTO, BACK + 1.), vec3(vec2(2.7, 4.3) * uCm, 1.), .4), PAPER);
   // Tapete acolchoado, onde os Reds deitam
   float rug = 2. * W / floor(W / 49. + .5);
   vec3 t = vec3(mod(p.x + W, rug) - rug * .5, p.y, p.z - 44.);
@@ -1878,26 +1867,11 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     float seam = smoothstep(.04, .12, abs(fract(u.x / 15.7 + u.y / 15.7) - .5)) * smoothstep(.04, .12, abs(fract(u.x / 15.7 - u.y / 15.7) - .5));
     return c * mix(.6, 1., seam);
   }
-  if (id == PAPER) {
-    // Dentro da moldura branca, uma paisagem: céu e morro
-    vec2 u = p.xy - PHOTO, frame = vec2(2.3, 3.1) * uCm;
-    float seed = 2.;
-    if (abs(p.x - STAMPS.x) < 60.) {
-      float i = clamp(floor((p.x - STAMPS.x) / STAMP_STEP + .5), -1., 1.);
-      u = p.xy - STAMPS - vec2(i * STAMP_STEP, sin((i + 1.) * 2.) * 6.);
-      u = rot(.09 * i) * u;
-      frame = vec2(1., 1.5) * uCm;
-      seed = i + 5.;
-    } else u.y -= .7 * uCm; // a foto instantânea tem a borda de baixo maior
-    if (abs(u.x) > frame.x || abs(u.y) > frame.y) return vec3(.82, .78, .68);
-    float hill = step(u.y, frame.y * (.3 * sin(u.x * .13 + seed) - .2));
-    return mix(mix(vec3(.75, .55, .35), vec3(.4, .55, .65), u.y / frame.y * .5 + .5), fabric(seed) * 1.2, hill);
-  }
-  if (id == CARTON) return cartonColor(p - vec3(0, 0, BACK), n, gloss);
-  if (id >= GARMENT && id < TOOTHPICK) return garmentColor(fromHanger(p - vec3(0, 0, BACK), id - GARMENT), id - GARMENT);
+  if (id == CARTON) return cartonColor(vec3(inModule(p.x), p.y, p.z - BACK), n, gloss);
+  if (id >= GARMENT && id < TOOTHPICK) return garmentColor(fromHanger(vec3(inModule(p.x), p.y, p.z - BACK), id - GARMENT), id - GARMENT);
   if (id == TOOTHPICK) return vec3(.72, .52, .3) * (.88 + .2 * noise(p.xy * vec2(.2, 2.)));
   if (id == FOLDED) {
-    vec3 q = p - vec3(0, 0, BACK);
+    vec3 q = vec3(inModule(p.x), p.y, p.z - BACK);
     float pile = clamp(floor(q.x / 22. + .5), -1., 1.), up = q.y > CLOSET_SHELVES.y ? 1. : 0.;
     float layer = floor((q.y - (up > .5 ? CLOSET_SHELVES.y : CLOSET_SHELVES.x) - uCloset.w * .5) / 4.7);
     vec3 c = clothTint(mod(pile + 1. + layer * 2. + up * 4., 7.));
@@ -1906,7 +1880,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     return c;
   }
   if (id == SHOE) {
-    vec3 q = p - vec3(0, 0, BACK);
+    vec3 q = vec3(inModule(p.x), p.y, p.z - BACK);
     float pair = clamp(floor(q.x / 22. + .5), -1., 1.);
     if (q.y < uCloset.w + 2.2) return vec3(.78, .77, .74);
     return pair < 0. ? vec3(.55, .05, .06) : pair < .5 ? vec3(.7, .7, .68) : vec3(.05, .16, .36);

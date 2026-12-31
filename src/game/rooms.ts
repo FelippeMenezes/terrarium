@@ -53,10 +53,8 @@ const BARE: Sizes = { 1: [512, 512], 2: [1024, 512], 3: [1024, 1024] };
 export const atlasSize = (activity: Activity, modules: Modules) => (activity === 'idle' || activity === 'glass' ? BARE : FURNISHED)[modules];
 export const MAX_TEXTURE = 2048;
 /** Triângulos por módulo, fora a casca da sala. Na vazia, são só os canudos, os fios, a LED, o encanamento e o exaustor. */
-const TRIANGLES: Partial<Record<Activity, number>> = { idle: 1250, generate: 3600, water: 5700, cook: 11400 };
-export const furnitureTriangles = (activity: Activity, modules: Modules) => (
-  // No quarto, mais os do armário e dos exaustores
-  (TRIANGLES[activity] ?? 3900) * modules + (activity === 'sleep' ? 3400 : 0));
+const TRIANGLES: Partial<Record<Activity, number>> = { sleep: 7300, idle: 1250, generate: 3600, water: 5700, cook: 11400 };
+export const furnitureTriangles = (activity: Activity, modules: Modules) => (TRIANGLES[activity] ?? 3900) * modules;
 /** Pixels por unidade nas imagens gravadas. */
 export const VIEW_RESOLUTION = 1.5;
 /** Altura da câmera na foto única de cada sala, usada sem placa de vídeo. */
