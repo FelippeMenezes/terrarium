@@ -10,6 +10,7 @@ import { figureOf } from './poses';
 import type { ResidentMotion } from './ResidentMotion';
 import { isAsleep } from './snore';
 import { isRunningInWheel, wheelSide } from './Wheels';
+import { isInToilet } from './Toilet';
 import { workYaw } from './work';
 import { blendPose, faceOf, modelClip, POSE_SIZE, samplePose, type ModelClip } from './skeleton';
 
@@ -33,7 +34,7 @@ export class Actor {
   y = 0;
   depth = 0;
   yaw = 0;
-  /** Meio do cano em que está ou por onde passa. */
+  /** Meio do cano em que está ou por onde passa, ou o do banheiro. O que eles escondem aparece como sombra. */
   shaft: number | null = null;
   selected = false;
   private clip: ModelClip | null = null;
@@ -77,7 +78,7 @@ export class Actor {
     this.x = motion.x;
     this.y = floorY(motion.floor) - motion.height;
     this.depth = motion.depth;
-    this.shaft = this.layout.elevatorAt(motion.x, Math.round(motion.floor), WALL_WIDTH)?.x ?? null;
+    this.shaft = isInToilet(this.resident, motion.depth) ? this.resident.targetX : this.layout.elevatorAt(motion.x, Math.round(motion.floor), WALL_WIDTH)?.x ?? null;
     this.turn(fresh ? Infinity : delta);
     this.animate(now, fresh);
     this.receiveLight(fresh ? Infinity : delta);

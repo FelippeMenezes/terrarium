@@ -20,6 +20,8 @@ import type { Doors } from './Doors';
 import type { Place } from './ResidentMotion';
 import type { View } from './gl';
 import { Scenery3D } from './Scenery3D';
+import { TOILET_DOOR } from './toiletDoor';
+import { ToiletDrawings } from './ToiletDrawings';
 import { WheelDrawings } from './WheelDrawings';
 import type { Wheels } from './Wheels';
 
@@ -60,6 +62,7 @@ export class AquariumMap {
   private readonly joints: Piece[] = [];
   private closetDrawings: ClosetDrawings | null = null;
   private wheelDrawings: WheelDrawings | null = null;
+  private toiletDrawings: ToiletDrawings | null = null;
 
   constructor(
     private readonly scene: Phaser.Scene, private readonly canvasMode: boolean,
@@ -92,6 +95,7 @@ export class AquariumMap {
     this.drawDoors(visible);
     this.closetDrawings?.draw(visible);
     this.wheelDrawings?.draw(visible);
+    this.toiletDrawings?.draw(visible);
   }
 
   /** Só com placa de vídeo. */
@@ -128,7 +132,7 @@ export class AquariumMap {
   /** Só sem placa de vídeo: no 3D, tudo isto é modelo. */
   private async load(): Promise<void> {
     const { layout, scene } = this;
-    const names = new Set(['gravel', 'shaft-back', 'shaft-front', CLOSET_SHEET, ...layout.rooms.map(flatName)]);
+    const names = new Set(['gravel', 'shaft-back', 'shaft-front', CLOSET_SHEET, TOILET_DOOR.name, ...layout.rooms.map(flatName)]);
     await Promise.all([...names].map((name) => this.loadTexture(name)));
     this.addClosets();
     this.addUnlit();
@@ -137,6 +141,7 @@ export class AquariumMap {
       this.rooms.push(this.addPiece(room.left, room.floor * FLOOR_HEIGHT, room.width, 0, photoName(room)));
       if (room.floor === 0) this.addRoof(room.left, room.width, 0, photoName(room));
     }
+    this.toiletDrawings = new ToiletDrawings(scene, this.wheels.toilets, (x, floor, depth, height) => this.project(x, floor, depth, height), photoName);
     for (const room of layout.rooms) if (hasDiner(room.activity)) this.addTables(room);
     // Da cor do cano
     gradientTexture(scene, 'door', false, [

@@ -22,6 +22,7 @@ import { POSE_SIZE, restingPan, samplePose, tiltPose } from './skeleton';
 import { SNORE_ZOOM } from './snore';
 import { Snores3D } from './Snores3D';
 import { Tank3D } from './Tank3D';
+import { Toilets3D } from './Toilets3D';
 import { Walls3D } from './Walls3D';
 import type { Wheels } from './Wheels';
 import { Wheels3D } from './Wheels3D';
@@ -43,7 +44,7 @@ const STRIDE = 10;
 const MANY_MODULES = 36;
 /** Abaixo deste zoom (pixels por unidade), os Reds usam o modelo de longe. */
 const FAR_ZOOM = 0.75;
-/** Bit do estêncil ligado onde o cano do elevador aparece. */
+/** Bit do estêncil ligado onde o cano do elevador ou o banheiro aparece. */
 const PIPE_MARK = 8;
 
 const VERTEX = `
@@ -101,6 +102,7 @@ export class Scenery3D {
   private walls!: Walls3D;
   private closets!: Closets3D;
   private wheels3D!: Wheels3D;
+  private toilets!: Toilets3D;
   private readonly stoves: Stove[];
   private readonly panPose = restingPan();
   private readonly panLight = new Float32Array(LIGHT_SIZE);
@@ -168,9 +170,10 @@ export class Scenery3D {
     this.wheels3D.draw(view, visible);
     this.tank.drawFrame(view);
     this.walls.draw(view);
-    this.drawElevators(view);
+    this.drawHidingPlaces(view, visible);
     this.drawShadows(view, actors);
     this.drawSilhouettes(view, actors, far);
+    if (!far) this.toilets.drawShowers(view, visible);
     this.drawActors(view, actors, far);
     if (screenWidth / view.width >= SNORE_ZOOM) this.snores.draw(view, actors);
     if (carry) this.drawCarried(view, carry);
@@ -264,13 +267,14 @@ export class Scenery3D {
     this.photo = null;
   }
 
-  /** Marca no estêncil onde o cano aparece, para drawSilhouettes. */
-  private drawElevators(view: View): void {
+  /** Marca no estêncil onde o cano ou a garrafa do banheiro aparecem, para drawSilhouettes. */
+  private drawHidingPlaces(view: View, visible: Room[]): void {
     const { gl } = this;
     gl.enable(gl.STENCIL_TEST);
     gl.stencilFunc(gl.ALWAYS, PIPE_MARK, PIPE_MARK);
     gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
     this.elevators.draw(view);
+    this.toilets.draw(view, visible);
     gl.disable(gl.STENCIL_TEST);
   }
 
@@ -325,7 +329,7 @@ export class Scenery3D {
   }
 
   /**
-   * O cano é opaco: de quem está dentro dele se vê só a silhueta. O teste de profundidade
+   * O cano é opaco, e a garrafa do banheiro também: de quem está dentro deles se vê só a silhueta. O teste de profundidade
    * ao contrário pinta exatamente o que o cano ou a porta dele escondem, e o estêncil deixa
    * de fora o que está atrás de uma parede. Vem antes de drawActors,
    * senão um braço na frente do corpo também contaria como "escondido".
@@ -395,6 +399,7 @@ export class Scenery3D {
     this.walls = new Walls3D(gl, this.layout, this.doors);
     this.closets = new Closets3D(gl, this.closetDoors, refresh);
     this.wheels3D = new Wheels3D(gl, this.wheels);
+    this.toilets = new Toilets3D(gl, this.wheels.toilets, refresh);
     this.elevators = new Elevators3D(gl, this.layout, this.doors);
     this.shadows = new Shadows(gl);
     this.models = new ResidentModels(gl, refresh);

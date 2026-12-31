@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { CHANGE } from './changing';
-import { BUNK, CLOSET, drinkSpotsOf, KITCHEN_POSTS, spotsOf, WHEEL_DEPTH, wheelsOf, workSpotsOf } from './furniture';
+import { BUNK, CLOSET, drinkSpotsOf, KITCHEN_POSTS, spotsOf, TOILET, WHEEL_DEPTH, wheelsOf, workSpotsOf } from './furniture';
 import { Layout, readPlan, type Room } from './layout';
 import { DOOR_DEPTH, FLOORS, WALL_WIDTH, WORLD_WIDTH } from './map';
 import { createRandom } from './random';
 import { randomPlan } from './randomPlan';
 import type { NewResident, Resident } from './types';
 import { PAJAMAS } from './wardrobe';
+import { VISIT } from './toiletVisit';
 import { MAX_RESIDENTS, NEED_OF, World } from './World';
 
 const someone: NewResident = {
@@ -445,6 +446,66 @@ describe('World', () => {
     expect(world.send(resident.id, resident.x, resident.floor)).toBe(true);
     expect(resident.activity).not.toBe('drink');
     expect(resident.spot).not.toBe('fountain');
+  });
+
+  it('em cada banheiro, entra um Red por vez, vindo de qualquer atividade, fica sentado e sai pela porta', () => {
+    const world = new World(62, new Layout(readPlan(['iwww|i', 'iiii|i'])));
+    for (let i = 0; i < 25; i++) world.add(someone);
+    const cameFrom = new Set<string>();
+    const used = new Set<number>();
+    let [visits, seated, baths] = [0, 0, 0];
+    for (let i = 0; i < 20000; i++) {
+      const before = world.residents.map(({ activity, depth }) => ({ activity, depth }));
+      world.step();
+      const taken = world.residents.filter(({ spot }) => spot === 'toilet').map(({ targetX }) => targetX);
+      expect(new Set(taken).size).toBe(taken.length);
+      taken.forEach((x) => used.add(x));
+      world.residents.forEach(({ activity, spot, state, x, targetX, depth, elapsed }, at) => {
+        const was = before[at]!;
+        if (was.activity === 'toilet' && activity !== 'toilet') {
+          visits++;
+          expect(was.depth).toBe(TOILET.front);
+        }
+        if (activity !== 'toilet') return;
+        expect(spot).toBe('toilet');
+        if (was.activity !== 'toilet') cameFrom.add(was.activity);
+        if (state !== 'doing') return;
+        expect(x).toBe(targetX);
+        // Ninguém é puxado: anda na velocidade de uma caminhada
+        expect(Math.abs(depth - was.depth)).toBeLessThan(6.1);
+        if (elapsed > VISIT.sit.to && elapsed < VISIT.rise.from) { seated++; expect(depth).toBe(TOILET.depth); }
+        if (elapsed > VISIT.shower.from && elapsed < VISIT.shower.to) { baths++; expect(depth).toBe(TOILET.depth); }
+      });
+    }
+    expect(visits).toBeGreaterThan(5);
+    expect(seated).toBeGreaterThan(visits * 35);
+    // Toda visita tem as duas coisas
+    expect(baths).toBeGreaterThan(visits * 35);
+    expect(cameFrom.size).toBeGreaterThan(1);
+    // Todos os banheiros são usados
+    expect(used.size).toBe(3);
+  });
+
+  it.each([
+    ['sentado', VISIT.sit.to, VISIT.rise.to - VISIT.rise.from + 0.2],
+    ['no banho', VISIT.shower.from, 0],
+  ])('quem o jogador chama no banheiro, %s, sai pela porta antes de obedecer, sem começar outra coisa', (_, since, rising) => {
+    const world = new World(62, new Layout(readPlan(['iwww|i', 'iiii|i'])));
+    for (let i = 0; i < 25; i++) world.add(someone);
+    const sitting = () => world.residents.find(({ spot, state, elapsed }) => spot === 'toilet' && state === 'doing' && elapsed > since && elapsed < since + 1.4);
+    for (let i = 0; i < 40000 && !sitting(); i++) world.step();
+    const resident = sitting()!;
+    const idle = world.layout.rooms.find(({ activity, floor }) => activity === 'idle' && floor === 1)!;
+    expect(world.send(resident.id, idle.left + 1, idle.floor)).toBe(true);
+    let steps = 0;
+    for (; resident.spot === 'toilet'; steps++) {
+      const { depth } = resident;
+      world.step();
+      expect(Math.abs(resident.depth - depth)).toBeLessThan(6.1);
+    }
+    expect(steps * 0.1).toBeLessThan(rising + VISIT.seconds - VISIT.bathe.to + 0.5);
+    expect(resident.depth).toBe(TOILET.front);
+    expect([resident.targetFloor, world.layout.roomAt(resident.targetX, 1)]).toEqual([1, idle]);
   });
 
   it('na sala de água cheia, quem o jogador manda fica em pé, à toa', () => {

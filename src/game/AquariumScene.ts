@@ -47,7 +47,7 @@ export class AquariumScene extends Phaser.Scene {
     const canvasMode = this.game.renderer.type === Phaser.CANVAS;
     this.map = new AquariumMap(this, canvasMode, world.layout, this.doors, this.closets, this.wheels);
     this.control = new CameraControl(this);
-    if (canvasMode) this.sprites = new ResidentSprites(this, world.layout, this.doors, this.project);
+    if (canvasMode) this.sprites = new ResidentSprites(this, world.layout, this.doors, this.wheels.toilets, this.project);
     // No 3D, este canvas só recebe o mouse. Transparente, o navegador nem precisa compô-lo.
     else this.game.canvas.style.opacity = '0';
     session.renderer = canvasMode ? 'Canvas' : 'WebGL';

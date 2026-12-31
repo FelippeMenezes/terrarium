@@ -8,11 +8,13 @@ import {
   CARRIED_ALPHA, CHARACTER_SCALE, CLIPS, frameAt, frameTime, FRAME_HEIGHT, FRAME_WIDTH, GROUND, ORIGIN_Y, SELECTION_COLOR, TILT,
 } from './characters';
 import { type Stove, stovesOf } from './Kitchen';
-import { KITCHEN, KITCHEN_POSTS } from '../sim/furniture';
+import { KITCHEN, KITCHEN_POSTS, TOILET } from '../sim/furniture';
 import type { Place, Project, ResidentMotion } from './ResidentMotion';
 import { affordable, foodKey, loadFoods, loadOutline, loadResidentSheet, outlineKey, PAN_KEY, shadowKey } from './residentSheet';
 import { cropToPlace, ResidentSprite } from './ResidentSprite';
 import type { Doors } from './Doors';
+import { hiddenStrip, isInToilet, type Toilet } from './Toilet';
+import { TOILET_LAYER } from './ToiletDrawings';
 import { figureOf } from './poses';
 import { handsAt } from './hands';
 import { PIPE_RADIUS, STRIP_HALF, WALL_WIDTH } from './rooms';
@@ -56,7 +58,7 @@ export class ResidentSprites {
 
   constructor(
     private readonly scene: Phaser.Scene, private readonly layout: Layout, private readonly doors: Doors,
-    private readonly project: Project,
+    private readonly toilets: Toilet[], private readonly project: Project,
   ) {
     this.stoves = stovesOf(layout);
     scene.textures.addCanvas(LETTER_SHEET, drawLetter(64));
@@ -84,6 +86,12 @@ export class ResidentSprites {
     if (!sprite?.update(selected)) return;
 
     const { image } = sprite;
+    const toilet = isInToilet(resident, motion.depth)
+      ? this.toilets.find(({ x, floor }) => floor === resident.targetFloor && Math.abs(x - resident.targetX) < 1) : undefined;
+    if (toilet) {
+      this.drawInToilet(motion, sprite, toilet, selected);
+      return;
+    }
     const shaft = this.layout.elevatorAt(motion.x, Math.round(motion.floor), WALL_WIDTH / 2);
     if (shaft) {
       // Quem só atravessa o cano usa a silhueta parada.
@@ -143,18 +151,37 @@ export class ResidentSprites {
    * Sombra na parte fechada do cano. Pelas portas abertas se vê o próprio Red,
    * então a sombra é recortada para não cair sobre elas.
    */
-  private drawShadow({ personality }: Resident, look: Look, frame: string, { x, y, scale }: Place, shaft: Elevator): void {
+  private drawShadow({ personality }: Resident, look: Look, frame: string, place: Place, shaft: Elevator): void {
+    // Na frente do cano (20) e atrás da moldura do aquário (30).
+    this.cropToStrip(this.takeShadow(shadowKey(look, personality), frame, place).setDepth(21).setAlpha(0.5).setFlipX(false), shaft);
+  }
+
+  private takeShadow(key: string, frame: string, { x, y, scale }: Place): Phaser.GameObjects.Image {
     let shadow = this.shadows[this.usedShadows];
     if (!shadow) {
-      // Na frente do cano (20) e atrás da moldura do aquário (30).
-      shadow = this.scene.add.image(0, 0, '__DEFAULT').setDepth(21).setAlpha(0.5);
+      shadow = this.scene.add.image(0, 0, '__DEFAULT');
       this.shadows.push(shadow);
     }
     this.usedShadows++;
-    shadow.setTexture(shadowKey(look, personality), frame);
+    shadow.setTexture(key, frame);
     shadow.setOrigin(0.5, ORIGIN_Y).setPosition(x, y).setVisible(true);
     shadow.setScale((FRAME_WIDTH * CHARACTER_SCALE * scale) / shadow.width);
-    this.cropToStrip(shadow, shaft);
+    return shadow;
+  }
+
+  /** Quem está no banheiro: a sombra, e o contorno vermelho sob ela, só onde a garrafa e a porta o escondem. */
+  private drawInToilet({ resident, screen }: ResidentMotion, sprite: ResidentSprite, toilet: Toilet, selected: boolean): void {
+    const { image, look } = sprite;
+    const strip = hiddenStrip(toilet.open);
+    const [from, to] = [strip.from, strip.to].map((x) => this.project(toilet.x + x, toilet.floor, TOILET.depth, 0).x) as [number, number];
+    if (selected) {
+      this.drawOutline(resident, sprite, { ...screen, from, to }, null);
+      this.outline?.setDepth(TOILET_LAYER + 0.002).setAlpha(0.8);
+    }
+    const key = shadowKey(look, resident.personality);
+    const frame = this.scene.textures.get(key).has(image.frame.name) ? image.frame.name : String(CLIPS.ride.start);
+    const shadow = this.takeShadow(key, frame, screen).setDepth(TOILET_LAYER + 0.003).setAlpha(0.68).setFlipX(image.flipX);
+    cropToPlace(shadow, { ...screen, from, to }, null);
   }
 
   /** Mostra só a parte da imagem que está sobre a faixa fechada do cano ou sobre porta fechada. */
