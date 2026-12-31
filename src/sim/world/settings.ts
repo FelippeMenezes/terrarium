@@ -35,12 +35,19 @@ export const PAN_SECONDS = 1.3;
 export const COOK_SECONDS: Duration = { least: 8, extra: 6 };
 /** Segundos para pôr a comida no buffet. Também é fixo: a pose tem começo e fim. */
 export const SERVE_SECONDS = 2.8;
-/** Quantos cozinham juntos em cada módulo da cozinha (regra do dono). */
-export const COOKS_PER_MODULE = 2;
+/** Quantos trabalham juntos em cada módulo da cozinha e do depósito (regra do dono). */
+export const WORKERS_PER_MODULE = 2;
 /** Segundos à mesa, comendo. */
 export const EAT_SECONDS: Duration = { least: 12, extra: 6 };
 /** Segundos para se sentar ou se levantar da cadeira. */
 export const SIT_SECONDS = 1.2;
+
+// ---- Depósito ----
+
+/** Segundos para abrir e fechar uma gaveta, uma lata ou uma tampinha. É fixo: o móvel e a mão seguem este relógio (storageDoors.ts). */
+export const SEARCH_SECONDS = 4.2;
+/** Quanto se escreve à mesa, sozinho. Com um parceiro, quem dita é ele: ver storageRoutine.ts. */
+export const WRITE_SECONDS: Duration = { least: 10, extra: 6 };
 
 // ---- Paradas rápidas, na sala de água ----
 

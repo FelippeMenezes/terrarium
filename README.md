@@ -2,7 +2,7 @@
 
 Você inventou uma arma que encolhe pessoas, mas não sabe como fazê-las voltar ao normal. Enquanto não descobre, quem você encolhe no dia a dia (vizinhos, policiais, políticos, bombeiros, professores, atendentes, cientistas...) vai morar no seu aquário, e precisa sustentá-lo.
 
-Simulador dos **Reduzidos**, ou **Reds**: pessoas encolhidas que moram em um aquário na parede de uma casa. Você cria cada Red, escolhe as habilidades e a aparência, e acompanha a vida dele. Os ambientes estão sendo refeitos em tamanho real: por enquanto, o aquário tem três quartos, três salas de gerar energia, onde os Reds correm em rodas de hamster, três de tratamento de água, onde eles cuidam do filtro e do registro, e três cozinhas, onde pegam comida na geladeira, cozinham e a põem no buffet. As cozinhas também têm mesas para dois, onde os Reds comem o que pegam no buffet. Há também três depósitos, com armários e gavetas para roupas, armas e bugigangas: por enquanto são só decoração, porque os itens ainda não existem. O último andar é todo de salas de vidro, sem nada dentro. No canto de baixo, à esquerda, fica a entrada, também de vidro. O resto são salas vazias, boa parte delas trancada e de luz apagada.
+Simulador dos **Reduzidos**, ou **Reds**: pessoas encolhidas que moram em um aquário na parede de uma casa. Você cria cada Red, escolhe as habilidades e a aparência, e acompanha a vida dele. Os ambientes estão sendo refeitos em tamanho real: por enquanto, o aquário tem três quartos, três salas de gerar energia, onde os Reds correm em rodas de hamster, três de tratamento de água, onde eles cuidam do filtro e do registro, e três cozinhas, onde pegam comida na geladeira, cozinham e a põem no buffet. As cozinhas também têm mesas para dois, onde os Reds comem o que pegam no buffet. Há também três depósitos, com armários e gavetas para roupas, armas e bugigangas. Os itens ainda não existem, mas os Reds já trabalham lá: abrem uma gaveta, um armário e um compartimento, sentam-se à mesa, escrevem e recomeçam, dois por módulo. O último andar é todo de salas de vidro, sem nada dentro. No canto de baixo, à esquerda, fica a entrada, também de vidro. O resto são salas vazias, boa parte delas trancada e de luz apagada.
 
 ![Salas do aquário, com os Reds e o elevador](docs/terrarium.webp)
 
@@ -102,8 +102,8 @@ Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `C
 - **Prateleiras da cozinha grande:** dois pedaços de régua de madeira, de 9,2 x 3 cm, presos com palitos de fósforo
 - **Paredes da cozinha:** azulejos de metrô brancos, de 24 x 6,5 cm, com rejunte escuro: cabem três fileiras e meia; o piso é de caquinhos de cerâmica
 - **Gaveteiro de roupas do depósito:** 12 caixas de fósforo de cozinha, em 4 camadas, com percevejos como puxadores
-- **Escritório do depósito, um por módulo:** mesa de blocos de montar, de 9,6 x 4,8 cm (12 x 6 pinos), e cadeira de palitos de picolé cortados
-- **Armário de armas do depósito:** duas latas pequenas de sardinha em pé, uma de tomate e outra de ervas, de 9,4 x 6 x 2,1 cm; uma fechada com cadeado de mala, e a outra entreaberta, com palitos de dente atravessados
+- **Escritório do depósito, um por módulo:** mesa de blocos de montar, de 9,6 x 4,8 cm (12 x 6 pinos), cadeira de palitos de picolé cortados e um pedaço de folha de caderno
+- **Armário de armas do depósito:** duas latas pequenas de sardinha em pé, uma de tomate e outra de ervas, de 9,4 x 6 x 2,1 cm; uma fechada com cadeado de mala, e a outra, que os Reds abrem, com palitos de dente atravessados
 - **Compartimentos de bugigangas do depósito:** três porta-comprimidos semanais, de 15 x 3,4 x 2,4 cm, um em cima do outro, no chão
 - **Paredes do depósito:** painel perfurado de oficina, com um furo a cada 2,56 cm e ganchos vazios
 - **Cano de água contra incêndio:** tubos de caneta sextavada de 8 mm, emendados com tampas azuis; o sprinkler é a tampa borrifadora de um perfume, com anel de 15 mm

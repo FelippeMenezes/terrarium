@@ -13,7 +13,7 @@ const besideBunks = (modules: Modules): Obstacle[] =>
 
 /** Metade do corpo de um Red: a folga entre ele e o móvel. */
 const BODY = 15;
-/** Diante das mesas do depósito, uma por módulo. A cadeira fica atrás, onde ninguém chega. */
+/** Diante das mesas do depósito, uma por módulo. À cadeira, atrás dela, só se chega por DESK_PATH. */
 const offices = (modules: Modules): Obstacle[] => {
   const { x, halfWidth, depth, halfDepth } = STORAGE.desk;
   return middlesOf(modules).map((middle) => ({ x: middle + x, halfWidth: halfWidth + BODY, freeDepth: depth - halfDepth - BODY }));

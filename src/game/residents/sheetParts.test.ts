@@ -7,12 +7,12 @@ import { type Clip, CLIPS, FRAME_COUNT, PART_FRAMES, partHas } from './character
 import { ResidentMotion } from './ResidentMotion.ts';
 
 describe('folhas de fotos do modo de imagens', () => {
-  it('a comum, a do casal e a de cada jeito, juntas, têm todas as fotos, sem repetir', () => {
+  it('a comum, a do casal, a do depósito e a de cada jeito, juntas, têm todas as fotos, sem repetir', () => {
     for (const mood of ['healthy', 'tired', 'exhausted'] as const) {
-      const frames = [...PART_FRAMES.common, ...PART_FRAMES.romance, ...PART_FRAMES[mood]].sort((a, b) => a - b);
+      const frames = [...PART_FRAMES.common, ...PART_FRAMES.romance, ...PART_FRAMES.storage, ...PART_FRAMES[mood]].sort((a, b) => a - b);
       expect(frames).toEqual(Array.from({ length: FRAME_COUNT }, (_, i) => i));
       for (const clip of Object.keys(CLIPS) as Clip[]) {
-        expect([partHas('common', clip), partHas('romance', clip), partHas(mood, clip)].filter(Boolean)).toHaveLength(1);
+        expect([partHas('common', clip), partHas('romance', clip), partHas('storage', clip), partHas(mood, clip)].filter(Boolean)).toHaveLength(1);
       }
     }
   });

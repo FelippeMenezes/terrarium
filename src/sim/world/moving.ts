@@ -8,13 +8,14 @@ import { VISIT } from '../residents/toiletVisit.ts';
 import type { Resident } from '../types.ts';
 import { passHatch } from './arrivals.ts';
 import { walk } from './journey.ts';
-import { moveAtTable } from './tableRoutine.ts';
+import { approachDesk, moveAtTable } from './tableRoutine.ts';
 import {
   COOK_SECONDS,
   DRINK_SECONDS,
   ELEVATOR_SPEED,
   FRIDGE_SECONDS,
   REST_SECONDS,
+  SEARCH_SECONDS,
   SERVE_SECONDS,
   STEP_SECONDS,
   WORK_SECONDS,
@@ -33,7 +34,10 @@ export function move(world: WorldState, resident: Resident): void {
   }
   if (rideElevators(world, resident)) return;
   walk(world, resident, resident.targetX, resident.targetDepth);
-  if (resident.x === resident.targetX && resident.depth === resident.targetDepth) begin(world, resident);
+  if (resident.x !== resident.targetX || resident.depth !== resident.targetDepth) return;
+  // A cadeira do depósito fica atrás da mesa: daqui em diante, contorna-a
+  if (resident.spot === 'desk') approachDesk(resident);
+  else begin(world, resident);
 }
 
 /** Enquanto houver viagem de elevador pela frente, anda até ele ou muda de andar. Devolve false quando já está no andar certo. */
@@ -61,11 +65,12 @@ function begin(world: WorldState, resident: Resident): void {
 
 /** Quanto tempo se fica em cada lugar. Os fixos são os que têm uma animação com começo e fim. */
 function secondsAt(world: WorldState, { spot, activity }: Resident): number {
-  // Na cozinha, à espera da geladeira ou do buffet: pergunta de novo a cada passo
-  if (!spot && (activity === 'cook' || activity === 'eat')) return 0;
+  // Na cozinha ou no depósito, à espera da vez: pergunta de novo a cada passo
+  if (!spot && (activity === 'cook' || activity === 'eat' || activity === 'storage')) return 0;
   switch (spot) {
     case 'fridge': return FRIDGE_SECONDS;
     case 'buffet': case 'buffetSide': return SERVE_SECONDS;
+    case 'drawer': case 'tin': case 'pills': return SEARCH_SECONDS;
     case 'fountain': return DRINK_SECONDS;
     case 'toilet': return VISIT.seconds;
     case 'stove': return lasting(world, COOK_SECONDS);

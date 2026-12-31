@@ -6,12 +6,14 @@ import { kitchenSpotsOf } from './kitchen.ts';
 import type { Modules } from './modules.ts';
 import { wheelSpotsOf } from './powerRoom.ts';
 import type { PlacedSpot } from './spots.ts';
+import { storageSpotsOf } from './storage.ts';
 import { stationSpotsOf } from './waterRoom.ts';
 
 const WORK_SPOTS: Partial<Record<Activity, (modules: Modules) => PlacedSpot[]>> = {
   generate: wheelSpotsOf,
   water: stationSpotsOf,
   cook: kitchenSpotsOf,
+  storage: storageSpotsOf,
 };
 
 /**

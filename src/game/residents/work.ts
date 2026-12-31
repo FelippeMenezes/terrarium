@@ -5,7 +5,7 @@ import { toiletYaw } from '../mechanisms/toilets.ts';
 import { WORK_YAW } from './poses/index.ts';
 
 /**
- * Para onde se vira quem está em um lugar da sala de água, da cozinha, da mesa ou do quarto, ou no banheiro: positivo = direita.
+ * Para onde se vira quem está em um lugar da sala de água, da cozinha, da mesa, do depósito ou do quarto, ou no banheiro: positivo = direita.
  * null: em nenhum deles.
  */
 export function workYaw({
@@ -17,6 +17,7 @@ export function workYaw({
   romance,
 }: Pick<Resident, 'spot' | 'state' | 'stool' | 'seated' | 'elapsed' | 'romance'>): number | null {
   // Também ao se sentar e ao se levantar, quando `spot` já pode ser o próximo lugar
+  if (stool === 'desk' && seated > 0) return WORK_YAW.write;
   if (stool && seated > 0) return stool === 'stoolBack' ? WORK_YAW.eat : WORK_YAW.eatAway;
   if (state !== 'doing') return null;
   switch (spot) {
@@ -38,6 +39,10 @@ export function workYaw({
       if (elapsed >= ROMANCE.kiss.to) return WORK_YAW.climb;
       return -(romance?.side ?? 1) * (elapsed < ROMANCE.kiss.from ? WORK_YAW.chat : WORK_YAW.kiss);
     }
+    case 'drawer':
+    case 'tin':
+    case 'pills':
+      return WORK_YAW[spot];
     case 'fountain':
       return WORK_YAW.drink;
     case 'toilet':

@@ -49,8 +49,8 @@ export const fetch: Act = (t, b) => {
 };
 
 const { pan: PAN, stove: STOVE, buffet: BUFFET, dish: DISH } = KITCHEN;
-/** Um ponto do chão da cozinha, visto por quem trabalha ali: para a esquerda e para a frente dele, em unidades do Red. */
-function seenFrom(post: { x: number; depth: number }, yaw: number, x: number, depth: number): [aside: number, ahead: number] {
+/** Um ponto do chão, visto por quem trabalha em `post`: para a esquerda e para a frente dele, em unidades do Red. */
+export function seenFrom(post: { x: number; depth: number }, yaw: number, x: number, depth: number): [aside: number, ahead: number] {
   const [dx, deep] = [(x - post.x) / CHARACTER_SCALE, (depth - post.depth) / CHARACTER_SCALE];
   const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
   return [dx * cos + deep * sin, dx * sin - deep * cos];

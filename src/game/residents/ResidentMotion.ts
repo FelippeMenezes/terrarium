@@ -8,9 +8,10 @@ import { VISIT } from '../../sim/residents/toiletVisit.ts';
 import type { Resident } from '../../sim/types.ts';
 import { isOutside } from '../../sim/world/arrivals.ts';
 import { isRunning } from '../../sim/world/pace.ts';
-import { DRINK_SECONDS, FRIDGE_SECONDS, PAN_SECONDS, SERVE_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
+import { DRINK_SECONDS, FRIDGE_SECONDS, PAN_SECONDS, SEARCH_SECONDS, SERVE_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
 import { isDrinking } from '../mechanisms/fountains.ts';
 import { fridgeVisit } from '../mechanisms/fridgeDoor.ts';
+import { searchVisit } from '../mechanisms/storageDoors.ts';
 import { isInToilet, isVisiting } from '../mechanisms/toilets.ts';
 import { isTreatingWater, valveTurn } from '../mechanisms/valves.ts';
 import { isRunningInWheel, wheelStep } from '../mechanisms/wheels.ts';
@@ -116,6 +117,7 @@ export class ResidentMotion {
     if (resident.state === 'doing') return this.act(progress, now);
 
     const seated = lerp(resident.previousSeated, resident.seated, progress);
+    if (seated > 0 && resident.stool === 'desk') return this.play('settle', seated);
     if (seated > 0) return this.play(resident.stool === 'stoolBack' ? 'sit' : 'sitAway', seated);
     if (resident.floor !== resident.previousFloor) return this.stand(now);
     this.travel(progress);
@@ -157,9 +159,13 @@ export class ResidentMotion {
     }
     if (spot === 'buffet') return this.play('serve', this.elapsed(progress) / SERVE_SECONDS);
     if (spot === 'buffetSide') return this.play('take', this.elapsed(progress) / SERVE_SECONDS);
+    // O mesmo relógio que abre o móvel: moveStorage
+    if (spot === 'drawer' || spot === 'tin' || spot === 'pills') {
+      return this.play(spot, searchVisit({ remaining: this.remaining(progress) }, SEARCH_SECONDS));
+    }
+    if (spot === 'desk') return this.play('write', this.elapsed(progress) / 9);
     if (resident.stool) return this.play(resident.stool === 'stoolBack' ? 'eat' : 'eatAway', this.elapsed(progress) / 2.6);
-    // Na cozinha, à espera da geladeira ou do buffet
-    if (activity === 'cook' || activity === 'eat') return this.stand(now);
+    // Na cozinha ou no depósito, à espera da vez
     this.stand(now);
   }
 

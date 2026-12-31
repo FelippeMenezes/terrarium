@@ -102,7 +102,7 @@ export const STOOLS: StoolKind[] = ['stoolFront', 'stoolBack'];
 export const isStool = (spot: SpotKind | null): spot is StoolKind => spot === 'stoolFront' || spot === 'stoolBack';
 
 /** Um ponto do chão, a partir do meio do módulo e do vidro. */
-interface FloorPoint { x: number; depth: number }
+export interface FloorPoint { x: number; depth: number }
 
 /** Um ponto entre a mesa e a cadeira, a tantas unidades do meio da mesa. `stoolFront` fica do lado do vidro. */
 const fromTable = (kind: StoolKind, distance: number): FloorPoint => {

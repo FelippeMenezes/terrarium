@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import type { Elevator, Layout, Room } from '../../sim/aquarium/layout.ts';
-import { DINER, hasDiner } from '../../sim/furniture/index.ts';
+import { DINER, hasDiner, STORAGE } from '../../sim/furniture/index.ts';
 import type { Doors } from '../mechanisms/Doors.ts';
 import type { Machinery } from '../mechanisms/Machinery.ts';
 import type { Project } from '../residents/ResidentMotion.ts';
@@ -19,6 +19,8 @@ import { HatchDrawings } from './HatchDrawings.ts';
 import { MachineryDrawings } from './MachineryDrawings.ts';
 import { addPhoto } from './photo.ts';
 import { loadRoomPhotos, photoName } from './roomPhotos.ts';
+import { cutDesks } from './deskPhotos.ts';
+import { StorageDrawings } from './StorageDrawings.ts';
 import { addShaftPhotos, pipeName } from './shaftPhotos.ts';
 import { ToiletDrawings } from './ToiletDrawings.ts';
 
@@ -54,7 +56,7 @@ export class SceneryImages {
   private readonly gaps: Gap[] = [];
   private readonly pipeDoors: PipeDoor[] = [];
   /** Quem desenha cada coisa que se mexe. Vazia até as fotos chegarem. */
-  private drawings: (MachineryDrawings | ToiletDrawings | CurtainDrawings | HatchDrawings)[] = [];
+  private drawings: (MachineryDrawings | ToiletDrawings | CurtainDrawings | HatchDrawings | StorageDrawings)[] = [];
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -101,6 +103,7 @@ export class SceneryImages {
       new ToiletDrawings(scene, machinery.toilets, project, photoName),
       new CurtainDrawings(scene, machinery.curtains, project, photoName),
       new HatchDrawings(scene, layout, machinery.lid, photoName),
+      new StorageDrawings(scene, machinery.storage, project, photoName),
     ];
   }
 
@@ -123,7 +126,7 @@ export class SceneryImages {
     return image;
   }
 
-  /** A foto de uma sala e, na cozinha, as mesas na frente dela. */
+  /** A foto de uma sala e, na cozinha e no depósito, as mesas na frente dela. */
   private addRoom(room: Room): void {
     const { left, width, floor, activity } = room;
     const top = floor * FLOOR_HEIGHT;
@@ -132,6 +135,8 @@ export class SceneryImages {
     // A mesma conta de quem está a esta distância do vidro: ver ResidentSprite
     if (hasDiner(activity))
       this.addPiece(cutTables(this.scene, room, this.project), left, top, width, 10 - DINER.table.depth / 100);
+    if (activity === 'storage')
+      this.addPiece(cutDesks(this.scene, room, this.project), left, top, width, 10 - STORAGE.desk.depth / 100);
   }
 
   /**

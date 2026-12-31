@@ -12,6 +12,7 @@ import {
 } from '../../src/sim/furniture/index.ts';
 import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/aquarium/map.ts';
 import { aroundHole } from '../../src/game/scenery/hatchWall.ts';
+import { DRAWER, FLAP, LID, STORAGE_PRINTS } from '../../src/game/mechanisms/storageDoors.ts';
 import { DOOR_HALF_ANGLE, TOILET_DOOR } from '../../src/game/mechanisms/toiletDoor.ts';
 import { cutCharts, extractSurface, flatten, normalOf, simplify, unwrap } from './mesh.js';
 import { openBrowser, requireGpu } from './browser.mjs';
@@ -87,7 +88,7 @@ const kitchenNumbers = () => {
 
 /** Na ordem dos #define de DRAWERS_AT em diante, em rooms.glsl. */
 const storageNumbers = () => {
-  const { drawers, tins, pills, desk, chair, peg, hooks } = STORAGE;
+  const { drawers, tins, pills, desk, chair, paper, peg, hooks } = STORAGE;
   const z = (depth) => layout.AISLE + layout.FLOOR_LIP - depth;
   return [
     drawers.x, drawers.halfWidth, drawers.height, drawers.deep,
@@ -96,6 +97,8 @@ const storageNumbers = () => {
     desk.x, z(desk.depth), desk.halfWidth, desk.halfDepth,
     chair.x, z(chair.depth), chair.turn, chair.height,
     peg, hooks.y, hooks.first, hooks.reach, drawers.rows,
+    drawers.used.column, drawers.used.row, pills.used.column, pills.used.row,
+    paper.x, z(paper.depth), ...paper.half, paper.height,
   ];
 };
 
@@ -158,6 +161,7 @@ try {
       gl.uniform4fv(at('uCoils'), room.coils);
       gl.uniform2fv(at('uGears'), room.gears);
       gl.uniform4fv(at('uMotors'), room.motors);
+      gl.uniform1f(at('uShut'), room.shut ?? 0);
       gl.uniform1fv(at('uToilet'), room.toilet);
       gl.uniform1fv(at('uStation'), room.station);
       gl.uniform4f(at('uSprinklers'), ...room.sprinklers);
@@ -443,6 +447,7 @@ try {
       + `${mesh.density.toFixed(2)} pixels por unidade, ${Math.round((Date.now() - started) / 1000)} s`);
   }
   if (!only || TOILET_DOOR.name.startsWith(only)) await bakeToiletDoor(page, scenes.find(({ name }) => TOILET_DOOR.name.startsWith(name)));
+  if (!only || STORAGE_PRINTS.name.startsWith(only)) await bakeStorageDoors(page, scenes.find(({ name }) => name === 'storage-1'));
   console.log(`Ladrilhos repetidos: ${await page.evaluate(() => window.retries)}`);
 } finally {
   await browser.close();
@@ -470,6 +475,35 @@ async function bakeToiletDoor(page, scene) {
     if (i < columns) sheet.indices.push(...(v ? [at, at + 1, at + 2] : [at, at + 2, at + 1]));
   }
   const texture = await page.evaluate(([r, m, w, h]) => window.bakeTexture(r, m, w, h), [{ ...scene, room: { ...scene.room, toilet } }, sheet, width, height]);
+  const data = Buffer.from(texture, 'base64');
+  await writeFile(new URL(`${name}.webp`, output), data);
+  console.log(`${name}.webp  ${Math.round(data.length / 1024)} kB`);
+}
+
+/**
+ * A gaveta, a tampa da lata e a tampinha que os Reds abrem no depósito, que são do jogo: a frente de cada uma, fechada, com a
+ * mesma pintura e luz do resto. As três ficam em uma imagem só.
+ */
+async function bakeStorageDoors(page, scene) {
+  const { name, size, tin, drawer, pills } = STORAGE_PRINTS;
+  const front = layout.AISLE + layout.FLOOR_LIP;
+  const sheet = { positions: [], normals: [], uvs: [], shell: [], indices: [] };
+  for (const [[left, top, wide, tall], from, to, depth] of [
+    [tin, [LID.x - LID.width, 0], [LID.x, LID.height], LID.depth - LID.thick],
+    [drawer, [DRAWER.x - DRAWER.halfWidth, DRAWER.low], [DRAWER.x + DRAWER.halfWidth, DRAWER.high], DRAWER.front],
+    [pills, [FLAP.x - FLAP.halfWidth, FLAP.y - FLAP.long], [FLAP.x + FLAP.halfWidth, FLAP.y], FLAP.depth],
+  ]) {
+    const at = sheet.positions.length / 3;
+    // A primeira linha da imagem é a de cima
+    for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
+      sheet.positions.push(from[0] + u * (to[0] - from[0]), from[1] + v * (to[1] - from[1]), front - depth);
+      sheet.normals.push(0, 0, 1);
+      sheet.uvs.push(left + u * wide, top + (1 - v) * tall);
+      sheet.shell.push(0);
+    }
+    sheet.indices.push(at, at + 1, at + 2, at, at + 2, at + 3);
+  }
+  const texture = await page.evaluate(([r, m, s]) => window.bakeTexture(r, m, s, s), [{ ...scene, room: { ...scene.room, shut: 1 } }, sheet, size]);
   const data = Buffer.from(texture, 'base64');
   await writeFile(new URL(`${name}.webp`, output), data);
   console.log(`${name}.webp  ${Math.round(data.length / 1024)} kB`);

@@ -64,7 +64,8 @@ uniform vec3 uWall;       // enfeites da parede da cozinha: x do relógio, do ca
 uniform sampler2D uWatch; // a frente do relógio (paint-watch.js)
 uniform sampler2D uBadge; // a marca da sanduicheira (paint-badge.js)
 uniform sampler2D uCalendar; // e a do calendário (paint-calendar.js)
-uniform float uStorage[27]; // depósito: ver os #define de DRAWERS_AT em diante, e STORAGE (sim/furniture/)
+uniform float uShut; // depósito: 1 = as peças que os Reds abrem aparecem, fechadas. É delas que sai a pintura das peças do jogo
+uniform float uStorage[36]; // depósito: ver os #define de DRAWERS_AT em diante, e STORAGE (sim/furniture/)
 uniform sampler2D uTin;   // as tampas das latas de sardinha, a da esquerda e a da direita (paint-storage.js)
 uniform sampler2D uDays;  // os dias da semana dos porta-comprimidos (paint-storage.js)
 uniform vec2 uBunk;      // profundidade do travesseiro, a partir do vidro; e o meio da escada, a partir do meio do beliche
@@ -1215,12 +1216,17 @@ void bedroom(inout vec2 m, vec3 p) {
 #define PEG uStorage[22]
 /** Camadas de caixas de fósforo. */
 #define ROWS uStorage[26]
-/** Quanto a porta da latinha da direita está aberta, em radianos. */
-const float AJAR = .95;
+/** A gaveta e a tampinha que os Reds abrem: coluna e fileira. A tampa da lata é a da direita. No jogo, elas são peças à parte. */
+#define USED_DRAWER vec2(uStorage[27], uStorage[28])
+#define USED_PILL vec2(uStorage[29], uStorage[30])
+/** O papel em cima da mesa: x, z e metade de cada lado; e o giro dele, que é o da cadeira. */
+#define PAPER_AT vec2(uStorage[31], uStorage[32])
+#define PAPER_HALF vec2(uStorage[33], uStorage[34])
+#define PAPER_TOP uStorage[35]
 /** Gavetas abertas: coluna, fileira a partir de baixo e quanto saem. */
-const vec3 OPEN_DRAWERS[3] = vec3[3](vec3(0, 2, 16), vec3(2, 1, 11), vec3(1, 3, 20));
+const vec3 OPEN_DRAWERS[2] = vec3[2](vec3(0, 2, 16), vec3(2, 1, 11));
 /** A tampinha aberta de cada porta-comprimidos, de baixo para cima. */
-const float OPEN_PILLS[3] = float[3](4., 1., 5.);
+const float OPEN_PILLS[3] = float[3](4., 3., 5.);
 /** Latinha vista de frente: cantos redondos no plano xy. `half_`: metade de cada lado. */
 float tinShape(vec3 q, vec3 half_, float e) {
   // Cantos bem redondos, como os de uma lata de sardinha
@@ -1251,6 +1257,9 @@ void desk(inout vec2 m, vec3 p) {
   add(m, box(vec3(q.x - half_.x + 2. * STUD, y, q.z), vec3(2. * STUD, legs * .5, half_.y) - .1, .3), BRICK);
   add(m, box(q - vec3(0, legs - BLOCK, half_.y - STUD * 1.5), vec3(half_.x - .2, BLOCK, STUD * .5) - .1, .3), BRICK);
   add(m, box(q - vec3(0, legs + PLATE * .5, 0), vec3(half_.x, PLATE * .5, half_.y) - .1, .3), BRICK);
+  // O papel, em cima dos pinos, na direção de quem se senta
+  vec2 sheet = rot(uStorage[20]) * (p.xz - PAPER_AT);
+  add(m, box(vec3(sheet.x, p.y - PAPER_TOP, sheet.y), vec3(PAPER_HALF.x, .35, PAPER_HALF.y), .1), BRICK);
   // Os pinos do tampo
   vec2 stud = (clamp(floor(q.xz / STUD), -half_ / STUD, half_ / STUD - 1.) + .5) * STUD;
   add(m, cyl(vec3(q.x - stud.x, q.y - top - .7, q.z - stud.y), .9, .24 * uCm, .3), BRICK);
@@ -1290,12 +1299,18 @@ void storage(inout vec2 m, vec3 p) {
   float around = box(q - vec3(0, size.y * .5, size.z * .5 + 12.), vec3(size.x, size.y * .5, size.z * .5 + 12.) + 2., 0.);
   if (around > 10.) add(m, around, DRAWER);
   else {
-    add(m, box(q - vec3(0, size.y * .5, size.z * .5), vec3(size.x, size.y * .5, size.z * .5), .6), DRAWER);
     vec2 one = vec2(size.x * 2. / 3., size.y / ROWS);
+    float boxes = box(q - vec3(0, size.y * .5, size.z * .5), vec3(size.x, size.y * .5, size.z * .5), .6);
+    // O vão da gaveta que os Reds abrem
+    vec3 gap = vec3((USED_DRAWER.x + .5) * one.x - size.x, (USED_DRAWER.y + .5) * one.y, size.z - 14.);
+    if (uShut < .5) boxes = max(boxes, -box(q - gap, vec3(one * .5 - vec2(1.5, 1.3), 16.), .3));
+    add(m, boxes, DRAWER);
     vec2 cell = clamp(floor((q.xy + vec2(size.x, 0)) / one), vec2(0), vec2(2, ROWS - 1.));
     vec2 k = q.xy + vec2(size.x, 0) - (cell + .5) * one;
     bool shut = true;
-    for (int i = 0; i < 3; i++) {
+    bool used = cell == USED_DRAWER && uShut < .5;
+    if (used) shut = false;
+    for (int i = 0; i < 2; i++) {
       vec3 open = OPEN_DRAWERS[i];
       if (cell == open.xy) shut = false;
       vec3 d = q - vec3((open.x + .5) * one.x - size.x, (open.y + .5) * one.y, size.z + open.z * .5 - 1.);
@@ -1306,18 +1321,18 @@ void storage(inout vec2 m, vec3 p) {
     if (shut) add(m, cylz(vec3(k, q.z - size.z - 1.2), 1.4, 2.7, .8), GOLD);
   }
 
-  // As latinhas em pé: a da esquerda trancada, e a da direita entreaberta, com dois palitos de dente atravessados
+  // As latinhas em pé: a da esquerda fechada, e a da direita sem a tampa, que é do jogo, com dois palitos de dente atravessados
   vec3 t = p - TINS_AT, tin = TIN_SIZE;
   float lid = uStorage[8], deep = tin.z - lid;
   around = box(t - vec3(0, 0, 32.), vec3(2. * tin.x + 2., tin.y * .5, 32.) + 2., 0.);
   if (around > 10.) add(m, around, TIN);
   else for (float side = -1.; side < 2.; side += 2.) {
     vec3 k = t - vec3(side * (tin.x + uStorage[9] * .5), 0, 0);
-    vec3 base = vec3(tin.x - .8, tin.y * .5 - .8, deep * .5), l = tinLid(k, side < 0. ? 0. : AJAR);
+    vec3 base = vec3(tin.x - .8, tin.y * .5 - .8, deep * .5), l = tinLid(k, 0.);
     float body = tinShape(k - vec3(0, 0, deep * .5), base, .6), door = tinShape(l, vec3(tin.xy * vec2(1., .5), lid * .5), 1.4);
-    if (side > 0.) {
+    if (side > 0. && uShut < .5) {
       body = max(body, -tinShape(k - vec3(0, 0, deep * .5 + 2.), base - vec3(1.9, 1.9, 0), .3));
-      door = max(door, -tinShape(l + vec3(0, 0, 2.), vec3(tin.x - 1.9, tin.y * .5 - 1.9, lid * .5), .3));
+      door = 1e4;
       vec3 rack = vec3(k.x, abs(k.y) - 17., k.z - deep * .5);
       add(m, max(cap(rack, vec3(-tin.x, 0, 0), vec3(tin.x, 0, 0), 1.2), abs(k.x) - tin.x + 2.), TOOTHPICK);
     }
@@ -1339,14 +1354,20 @@ void storage(inout vec2 m, vec3 p) {
       vec3 k = w - vec3(0, (float(i) + .5) * pill.y, pill.z * .5);
       float body = box(k, vec3(pill.x, pill.y * .5 - .5, pill.z * .5), 1.8);
       float x = k.x + pill.x - (OPEN_PILLS[i] + .5) * day;
-      add(m, max(body, -box(vec3(x, k.yz) - vec3(0, 0, 5.), vec3(day * .5 - 1.6, pill.y * .5 - 3., pill.z * .5), 1.)), PILLS);
+      vec3 hole = vec3(day * .5 - 1.6, pill.y * .5 - 3., pill.z * .5);
+      body = max(body, -box(vec3(x, k.yz) - vec3(0, 0, 5.), hole, 1.));
+      // O vão da tampinha que os Reds abrem
+      if (float(i) == USED_PILL.y && uShut < .5)
+        body = max(body, -box(vec3(k.x + pill.x - (USED_PILL.x + .5) * day, k.yz) - vec3(0, 0, 5.), hole, 1.));
+      add(m, body, PILLS);
       // A tampinha dela, para cima e para a frente
       vec3 a = vec3(x, k.y - pill.y * .5 + 3., k.z - pill.z * .5);
       a.yz = rot(-.35) * a.yz;
       add(m, box(a - vec3(0, 0, 11.), vec3(day * .5 - 1.4, 1.1, 11.5), .5), PILLS);
       // O dente por onde se abre cada uma das outras
       float col = clamp(floor((k.x + pill.x) / day), 0., 6.);
-      if (col != OPEN_PILLS[i]) add(m, box(vec3(k.x + pill.x - (col + .5) * day, k.y + pill.y * .5 - 4., k.z - pill.z * .5), vec3(3.4, .9, 1.5), .5), PILLS);
+      bool missing = vec2(col, i) == USED_PILL && uShut < .5;
+      if (col != OPEN_PILLS[i] && !missing) add(m, box(vec3(k.x + pill.x - (col + .5) * day, k.y + pill.y * .5 - 4., k.z - pill.z * .5), vec3(3.4, .9, 1.5), .5), PILLS);
     }
   }
 
@@ -1962,6 +1983,8 @@ vec3 storageColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirro
   if (id == DRAWER) {
     gloss = .2;
     vec3 q = p - DRAWERS_AT, size = DRAWERS_SIZE, one = vec3(size.x * 2. / 3., size.y / ROWS, size.z);
+    // Dentro do vão da gaveta que os Reds abrem
+    if (n.z > .5 && q.z < size.z - 2.) return vec3(.1, .07, .04);
     // A gaveta aberta, para fora da caixa: papelão claro
     if (q.z > size.z + .5) return vec3(.6, .46, .29) * (n.z > .5 ? 1. : .8) * (.88 + .2 * fbm(p.xy * .15 + p.z * .1));
     // Um passo para dentro, senão a face de cima cairia na camada seguinte
@@ -1981,9 +2004,9 @@ vec3 storageColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirro
     vec3 q = p - TINS_AT, size = TIN_SIZE;
     float side = q.x < 0. ? -1. : 1.;
     q.x -= side * (size.x + uStorage[9] * .5);
-    vec3 l = tinLid(q, side < 0. ? 0. : AJAR);
+    vec3 l = tinLid(q, 0.);
     // Pintada só por fora da tampa; o resto é folha de flandres
-    if (l.z > uStorage[8] * .5 - 1. && abs(l.x) < size.x && abs(l.y) < size.y * .5) {
+    if ((side < 0. || uShut > .5) && l.z > uStorage[8] * .5 - 1. && abs(l.x) < size.x && abs(l.y) < size.y * .5) {
       gloss = .7; mirror = .04;
       vec3 c = pow(texture(uTin, vec2((l.x / size.x * .5 + .5 + step(0., side)) * .5, l.y / size.y + .5)).rgb, vec3(2.2));
       // As quinas gastas até o metal
@@ -1999,8 +2022,12 @@ vec3 storageColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirro
     float row = clamp(floor(q.y / size.y), 0., 2.), one = size.x * 2. / 7., col = clamp(floor((q.x + size.x) / one), 0., 6.);
     vec3 tone = row < 1. ? vec3(.03, .2, .55) : row < 2. ? vec3(.04, .4, .16) : vec3(.75, .24, .03);
     vec2 f = vec2(q.x + size.x - (col + .5) * one, q.y - (row + .5) * size.y);
-    // A tampinha aberta e o lado de dentro
-    if (q.z > size.z + 1.8) return tone * 1.25;
+    // A tampinha aberta, da cor da fileira em que ela está presa: a ponta sobe até a altura da de cima
+    if (q.z > size.z + 1.8) {
+      row = clamp(floor((q.y - (q.z - size.z) * tan(.35)) / size.y), 0., 2.);
+      tone = row < 1. ? vec3(.03, .2, .55) : row < 2. ? vec3(.04, .4, .16) : vec3(.75, .24, .03);
+      return tone * 1.25;
+    }
     if (n.z > .5 && q.z < size.z - 3.) return tone * .45;
     if (n.z > .5) {
       // O corte em volta de cada tampinha, e a letra do dia em relevo branco
@@ -2014,6 +2041,16 @@ vec3 storageColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirro
   // Blocos de montar: o tampo é uma placa clara, e cada camada dos pés tem a sua cor
   gloss = .85;
   vec3 q = p - DESK_AT;
+  vec2 sheet = rot(uStorage[20]) * (p.xz - PAPER_AT), off = abs(sheet) - PAPER_HALF;
+  if (p.y > PAPER_TOP - .6 && max(off.x, off.y) < .3) {
+    // Um pedaço de folha de caderno, com as pautas e umas linhas já escritas
+    gloss = .05;
+    vec3 tone = vec3(.86, .85, .8);
+    float row = abs(fract(sheet.y / 2.6) - .5) * 2.6;
+    tone = mix(tone, vec3(.45, .6, .8), smoothstep(.22, .08, abs(row - 1.2)) * .6);
+    float ink = step(.32, noise(vec2(sheet.x * 1.7, floor(sheet.y / 2.6) * 9.))) * step(abs(sheet.x), PAPER_HALF.x - 1.6);
+    return mix(tone, vec3(.05, .08, .3), smoothstep(.45, .2, abs(row - .3)) * ink * .8);
+  }
   if (q.y > 4. * BLOCK) return vec3(.62, .6, .55);
   float layer = clamp(floor(q.y / BLOCK), 0., 3.);
   vec3 tone = layer < 1. ? vec3(.02, .13, .5) : layer < 2. ? vec3(.8, .5, .02) : layer < 3. ? vec3(.62, .03, .02) : vec3(.03, .36, .1);

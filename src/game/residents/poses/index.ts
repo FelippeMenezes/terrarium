@@ -8,4 +8,5 @@ export { PAN_AT, PAN_GRIP, servedAt, SPATULA, takenAt } from './cooking.ts';
 export type { Solved } from './pose.ts';
 export { solve } from './solve.ts';
 export { add, apply, dot, type Mat3, mul, scale, sub, unit, type Vec3 } from './vectors.ts';
+export { gripAt, holdAt } from './storageWork.ts';
 export { WORK_YAW } from './workYaw.ts';

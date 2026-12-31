@@ -1,6 +1,6 @@
 // Tipos da simulação. Nada aqui (nem em src/sim) conhece Phaser ou React.
 
-import type { SpotKind, StoolKind } from './furniture/index.ts';
+import type { SeatKind, SpotKind, StorageTask } from './furniture/index.ts';
 import type { Attributes } from './residents/attributes.ts';
 import type { Food } from './residents/food.ts';
 import type { Build, Gender, Outfit } from './residents/wardrobe.ts';
@@ -13,7 +13,7 @@ export type Activity =
   | 'glass'
   /** Só tipo de sala: a de vidro com a tampa por onde chegam os Reds. Quem está nela também fica à toa. */
   | 'entrance'
-  /** Só tipo de sala: o depósito, com armários e gavetas. Os itens ainda não existem, e quem está nele fica à toa. */
+  /** Abrir gavetas e armários e escrever à mesa, no depósito. Os itens guardados nele ainda não existem. */
   | 'storage'
   /** Ficar à toa no quarto, sem sair dele, por ordem do jogador. Quem só passa pelo quarto continua `idle`. */
   | 'bedroom'
@@ -68,15 +68,17 @@ export interface Resident {
   meal: Food | null;
   /** Ela já passou pela frigideira. */
   cooked: boolean;
-  /** A cadeira da mesa em que está, ou de que ainda se levanta. */
-  stool: StoolKind | null;
-  /** Meio do módulo em que se serve e come, no mapa: a comida e a cadeira são sempre do mesmo módulo. */
+  /** A cadeira em que está, ou de que ainda se levanta: as da mesa da cozinha e a do depósito. */
+  stool: SeatKind | null;
+  /** Meio do módulo dessa cadeira, no mapa. Na cozinha, também o do buffet em que se serve. */
   tableAt: number;
-  /** Meio do módulo em que cozinha, no mapa. Só vale enquanto a atividade dele é cozinhar. */
-  kitchenAt: number;
+  /** Meio do módulo em que trabalha em dupla, no mapa. Só vale enquanto cozinha ou cuida do depósito. */
+  moduleAt: number;
+  /** O que faz, ou vai fazer, no depósito. Só vale lá. */
+  task: StorageTask;
   /** O encontro no quarto: o `id` do par, o meio do beliche deles no mapa e o lado em que fica (-1 = esquerda). null: sem par. */
   romance: { partner: number; bunk: number; side: -1 | 1 } | null;
-  /** Vem do buffet para a cadeira (SERVED_PATHS). false: já chegou a ela, e o caminho que vale é o da saída (STOOL_PATHS). */
+  /** Vem direto do móvel anterior para a cadeira (ARRIVAL_PATHS). false: já chegou a ela, e o caminho que vale é o da saída (SEAT_PATHS). */
   served: boolean;
   /** Quanto já andou desse caminho. */
   tucked: number;

@@ -1,10 +1,10 @@
-import { DINER } from '../../../sim/furniture/index.ts';
+import { DINER, STORAGE } from '../../../sim/furniture/index.ts';
 
 /** À mesa, cada um se vira para o meio dela. */
 const TABLE_YAW = (({ stoolFront, stoolBack }) => (
   { eat: stoolBack, sit: stoolBack, eatAway: Math.PI - stoolFront, sitAway: Math.PI - stoolFront }))(DINER.stool.turn);
 /**
- * Para onde se vira quem trabalha na água ou usa a cozinha: 0 = para o vidro, π = para o fundo, passando pela direita.
+ * Para onde se vira quem trabalha na água ou no depósito, ou usa a cozinha: 0 = para o vidro, π = para o fundo, passando pela direita.
  * Ver workYaw.
  */
 export const WORK_YAW = {
@@ -23,5 +23,11 @@ export const WORK_YAW = {
   chat: 1.35,
   kiss: 1.45,
   climb: 0.12,
+  drawer: -1.9,
+  tin: 2.15,
+  pills: 2.2,
+  // Um pouco virado, como a cadeira
+  settle: Math.PI - STORAGE.chair.turn,
+  write: Math.PI - STORAGE.chair.turn,
   ...TABLE_YAW,
 } as const;

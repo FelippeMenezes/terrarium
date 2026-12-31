@@ -1,17 +1,19 @@
 // O ciclo de vida de uma atividade: começar (`startNextActivity`), executar passo a passo (`perform`) e, ao terminar,
 // decidir o que vem depois (`finish`). Os detalhes de cada lugar ficam nas rotinas (workPosts.ts, kitchenRoutine.ts,
-// tableRoutine.ts, romanceRoutine.ts e quickStops.ts).
+// storageRoutine.ts, tableRoutine.ts, romanceRoutine.ts e quickStops.ts).
 
 import type { Room } from '../aquarium/layout.ts';
 import type { Resident } from '../types.ts';
 import { standIn, travel } from './journey.ts';
-import { firstFreeModule, goToKitchen, tendStove } from './kitchenRoutine.ts';
+import { goToKitchen, tendStove } from './kitchenRoutine.ts';
 import { wheelSpeed } from './pace.ts';
+import { firstFreeModule } from './pairs.ts';
 import { passTime } from './pastimes.ts';
 import { visitToilet } from './quickStops.ts';
 import { breakUp, seekPartner, spendRomance } from './romanceRoutine.ts';
 import { RESTING_ROOMS } from './roomChoice.ts';
 import { STEP_SECONDS, WORK_SECONDS } from './settings.ts';
+import { finishTask, goToTask, keepWriting } from './storageRoutine.ts';
 import { goToBuffet, goToTable } from './tableRoutine.ts';
 import { firstFreePost, isPost, whoLeaves } from './workPosts.ts';
 import { lasting, type WorldState } from './WorldState.ts';
@@ -32,19 +34,23 @@ export function startNextActivity(world: WorldState, resident: Resident, ordered
 /** Vai fazer o que a sala oferece. Na cozinha, é cozinhar, e não comer. No quarto, é ficar à toa sem sair de lá. */
 function useRoom(world: WorldState, resident: Resident, room: Room): void {
   resident.activity = room.activity !== 'bedroom' && RESTING_ROOMS.includes(room.activity) ? 'idle' : room.activity;
-  if (room.activity === 'cook') joinKitchen(world, resident, room);
+  if (room.activity === 'cook' || room.activity === 'storage') joinPair(world, resident, room);
   else if (world.layout.workSpots(room).length) goToPost(world, resident, room);
   else standIn(world, resident, room);
 }
 
-/** Vai cozinhar no primeiro módulo com vaga. Com a cozinha cheia, alguém sai para ele entrar. */
-function joinKitchen(world: WorldState, resident: Resident, room: Room): void {
+/** Na cozinha e no depósito: vai para o primeiro módulo com vaga. Com a sala cheia, alguém sai para ele entrar. */
+function joinPair(world: WorldState, resident: Resident, room: Room): void {
   const free = firstFreeModule(world, room, resident);
   const leaving = free === undefined ? whoLeaves(world, room, resident) : undefined;
-  resident.kitchenAt = free ?? leaving!.kitchenAt;
+  resident.moduleAt = free ?? leaving!.moduleAt;
   // Primeiro sai quem dá a vez: assim o lugar em que ele estava já fica livre
   if (leaving) startNextActivity(world, leaving);
-  goToKitchen(world, resident, room);
+  if (room.activity === 'cook') goToKitchen(world, resident, room);
+  else {
+    resident.task = 'drawer';
+    goToTask(world, resident, room);
+  }
 }
 
 /** Vai trabalhar no primeiro posto livre. Com todos ocupados, alguém sai para ele entrar. */
@@ -75,6 +81,7 @@ export function perform(world: WorldState, resident: Resident): void {
   resident.remaining -= STEP_SECONDS;
   resident.elapsed += STEP_SECONDS;
   if (resident.spot === 'stove') tendStove(world, resident);
+  if (resident.spot === 'desk') keepWriting(world, resident);
   if (resident.spot === 'toilet') visitToilet(resident);
   if (resident.remaining <= 0) finish(world, resident);
   else if (resident.activity === 'bedroom') seekPartner(world, resident);
@@ -93,6 +100,8 @@ function finish(world: WorldState, resident: Resident): void {
       resident.cooked = false;
     }
     goToKitchen(world, resident, room);
+  } else if (resident.activity === 'storage') {
+    finishTask(world, resident, room);
   } else if (resident.activity === 'bedroom') {
     // À toa, mas sem sair do quarto: só troca de lugar
     standIn(world, resident, room);

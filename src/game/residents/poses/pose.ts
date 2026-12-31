@@ -35,6 +35,8 @@ export interface Pose {
   board?: Board;
   /** A espátula: onde fica o cabo e para onde aponta. */
   tool?: Tool;
+  /** A ponta do lápis, quando se escreve sem a prancheta. */
+  pencil?: Vec3;
   /** A comida, quando não está entre as duas mãos. */
   foodAt?: Vec3;
   breath?: number;
@@ -49,6 +51,7 @@ export interface Solved {
   food: boolean;
   board?: Board;
   tool?: Tool;
+  pencil?: Vec3;
   foodAt?: Vec3;
   /** quadril, peito, pescoço, 2x (ombro, cotovelo, punho), 2x (coxa, joelho, tornozelo) */
   joints: Vec3[];

@@ -3,10 +3,11 @@ import type { EnergyMood } from '../../sim/residents/mood.ts';
 import type { Look } from '../../sim/types.ts';
 import { isRunningInWheel, wheelSide } from '../mechanisms/wheels.ts';
 import {
-  CHARACTER_SCALE, type Clip, CLIPS, frameAt, FRAME_WIDTH, ORIGIN_Y, partHas, type SheetPart,
+  CHARACTER_SCALE, type Clip, CLIPS, frameAt, FRAME_WIDTH, isExtra, ORIGIN_Y, partHas, type SheetPart,
 } from '../residents/characters.ts';
 import type { ResidentMotion } from '../residents/ResidentMotion.ts';
 import { workYaw } from '../residents/work.ts';
+import { WORK_YAW } from '../residents/poses/index.ts';
 import { floorY } from '../scenery/rooms.ts';
 import { cropToPlace } from './crop.ts';
 
@@ -17,6 +18,11 @@ const TURN = 120;
 
 /** A animação de frente que se mostra no meio dessa volta. */
 const FACING: Partial<Record<Clip, Clip>> = { walk: 'toward', run: 'runToward', carry: 'carryToward' };
+/**
+ * A foto já saiu virada para a esquerda? As outras são tiradas para a direita e espelhadas. No depósito, espelhar poria a mão
+ * longe do puxador.
+ */
+const isShotLeft = (clip: Clip) => ((WORK_YAW as Partial<Record<Clip, number>>)[clip] ?? 0) < 0;
 
 /** As folhas de fotos de um visual: ver SheetPart. São os nomes das texturas. */
 export interface Sheets {
@@ -27,6 +33,8 @@ export interface Sheets {
   dissatisfied: string | null;
   /** A do casal no quarto. Também só chega quando é preciso. */
   romance: string | null;
+  /** A de quem trabalha no depósito, também. */
+  storage: string | null;
 }
 
 /** Uma foto já mostrada. */
@@ -69,6 +77,7 @@ export class ResidentSprite {
   private partFor(clip: Clip): SheetPart {
     if (this.motion.mood === 'dissatisfied' && this.sheets.dissatisfied && partHas('dissatisfied', clip)) return 'dissatisfied';
     if (partHas('romance', clip)) return 'romance';
+    if (partHas('storage', clip)) return 'storage';
     const { mood } = this.sheets.energy;
     return partHas(mood, clip) ? mood : 'common';
   }
@@ -76,7 +85,7 @@ export class ResidentSprite {
   /** A textura de uma folha. */
   private textureOf(part: SheetPart): string {
     if (part === 'common') return this.sheets.common;
-    if (part === 'romance') return this.sheets.romance!;
+    if (isExtra(part)) return this.sheets[part]!;
     return part === 'dissatisfied' ? this.sheets.dissatisfied! : this.sheets.energy.key;
   }
 
@@ -100,8 +109,9 @@ export class ResidentSprite {
     this.face(now);
     const turning = now - this.turnedAt < TURN;
     let clip = (turning && FACING[motion.clip]) || motion.clip;
-    // Até a folha do casal chegar, espera em pé
-    if (partHas('romance', clip) && !this.sheets.romance) clip = 'ride';
+    // Até a folha do casal ou a do depósito chegar, espera em pé
+    const wanted = this.partFor(clip);
+    if (isExtra(wanted) && !this.sheets[wanted]) clip = 'ride';
     const frame = CLIPS[clip].start + frameAt(clip, motion.cycle);
     const part = this.partFor(clip);
     if (clip !== this.clip || part !== this.part) {
@@ -115,7 +125,7 @@ export class ResidentSprite {
 
     const sheet = this.textureOf(part);
     show(image, sheet, frame);
-    image.setFlipX(this.facesLeft);
+    image.setFlipX(this.facesLeft && !isShotLeft(clip));
     image.setPosition(x, y).setScale((FRAME_WIDTH * CHARACTER_SCALE * scale) / image.width);
     cropToPlace(image, this.motion.screen, this.edge);
     if (this.previous) this.drawGhost(this.previous, y, 1 - (now - this.changedAt) / FADE);

@@ -2,13 +2,13 @@
 // Quem come se serve pelo lado do buffet, e nunca atrapalha os cozinheiros, que usam a frente (BUFFET_SIDE).
 
 import type { Room } from '../aquarium/layout.ts';
-import { BUFFET_SIDE, pathLength, pointAlong, SERVED_PATHS, STOOL_PATHS, type StoolKind, STOOLS } from '../furniture/index.ts';
+import { ARRIVAL_PATHS, BUFFET_SIDE, pathLength, pointAlong, SEAT_PATHS, type SeatKind, STOOL_PATHS, STOOLS } from '../furniture/index.ts';
 import { approach } from '../math.ts';
 import type { Resident } from '../types.ts';
 import { isIn, travel } from './journey.ts';
 import { nearestFree } from './occupancy.ts';
 import { walkSpeed } from './pace.ts';
-import { EAT_SECONDS, LANES, SIT_SECONDS, STEP_SECONDS } from './settings.ts';
+import { EAT_SECONDS, LANES, SIT_SECONDS, STEP_SECONDS, WRITE_SECONDS } from './settings.ts';
 import { between, lasting, type WorldState } from './WorldState.ts';
 
 /** Onde se espera a vez, perto do buffet e fora do caminho dos cozinheiros: `x` a partir do meio do módulo. */
@@ -61,27 +61,44 @@ export function goToTable(world: WorldState, resident: Resident, room: Room): vo
   resident.tucked = 0;
 }
 
+/**
+ * No depósito, começa o caminho até a cadeira. `direct`: vem dos porta-comprimidos, por trás da mesa; senão, chegou ao corredor
+ * e a contorna.
+ */
+export function approachDesk(resident: Resident, direct = false): void {
+  resident.stool = 'desk';
+  resident.tableAt = resident.moduleAt;
+  resident.served = direct;
+  resident.tucked = 0;
+}
+
 /** Um passo de quem já está junto da mesa: vai para a cadeira que reservou ou, se já é outro o destino, sai dela. */
-export function moveAtTable(world: WorldState, resident: Resident, stool: StoolKind): void {
+export function moveAtTable(world: WorldState, resident: Resident, stool: SeatKind): void {
   if (stool === resident.spot) takeSeat(world, resident, stool);
   else leaveTable(resident, stool);
 }
 
 /** Contorna a mesa, até ficar entre ela e a cadeira, e se senta. */
-function takeSeat(world: WorldState, resident: Resident, stool: StoolKind): void {
+function takeSeat(world: WorldState, resident: Resident, stool: SeatKind): void {
   if (resident.served) {
-    const length = pathLength(SERVED_PATHS[stool]);
+    const length = pathLength(ARRIVAL_PATHS[stool]);
     followPath(resident, stool, length);
     if (resident.tucked < length) return;
     // Os dois caminhos acabam no mesmo ponto: daqui em diante, vale o da saída
     resident.served = false;
-    resident.tucked = pathLength(STOOL_PATHS[stool]);
+    resident.tucked = pathLength(SEAT_PATHS[stool]);
+    return;
+  }
+  // No depósito, quem esperou a vez no corredor chega pelo caminho da saída
+  const length = pathLength(SEAT_PATHS[stool]);
+  if (resident.tucked < length) {
+    followPath(resident, stool, length);
     return;
   }
   resident.seated = approach(resident.seated, 1, STEP_SECONDS / SIT_SECONDS);
   if (resident.seated < 1) return;
   resident.state = 'doing';
-  resident.remaining = lasting(world, EAT_SECONDS);
+  resident.remaining = lasting(world, stool === 'desk' ? WRITE_SECONDS : EAT_SECONDS);
   resident.elapsed = 0;
 }
 
@@ -89,7 +106,7 @@ function takeSeat(world: WorldState, resident: Resident, stool: StoolKind): void
  * Levanta e vai para o corredor da sala, sem atravessar a mesa. Só depois segue viagem. Quem é chamado antes de chegar à
  * cadeira volta por onde veio.
  */
-function leaveTable(resident: Resident, stool: StoolKind): void {
+function leaveTable(resident: Resident, stool: SeatKind): void {
   if (resident.seated > 0) {
     resident.seated = approach(resident.seated, 0, STEP_SECONDS / SIT_SECONDS);
     return;
@@ -99,10 +116,11 @@ function leaveTable(resident: Resident, stool: StoolKind): void {
 }
 
 /** Anda um passo pelo caminho em que está, até a distância `to` do começo dele. */
-function followPath(resident: Resident, stool: StoolKind, to: number): void {
+function followPath(resident: Resident, stool: SeatKind, to: number): void {
   const { x, depth } = resident;
   resident.tucked = approach(resident.tucked, to, walkSpeed(resident) * STEP_SECONDS);
-  const point = pointAlong((resident.served ? SERVED_PATHS : STOOL_PATHS)[stool], resident.tucked);
+  const path = (resident.served ? ARRIVAL_PATHS : SEAT_PATHS)[stool];
+  const point = pointAlong(path, resident.tucked);
   resident.x = resident.tableAt + point.x;
   resident.depth = point.depth;
   resident.walked += Math.hypot(resident.x - x, resident.depth - depth);
