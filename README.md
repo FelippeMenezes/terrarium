@@ -46,8 +46,9 @@ Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `C
 - **Carregador de pilhas:** 7 x 11,5 x 2,8 cm, com 4 pilhas AA de 5 cm; é mais alto que um Red
 - **Paredes da sala de energia:** placas-mãe de computador, de uns 23 cm; o piso é pintado com tinta emborrachada preta, gasta por onde os Reds passam
 - **Filtro de água:** garrafa PET de 500 ml de cabeça para baixo, com pedrinhas, areia, carvão e algodão, em uma torre de palitos de picolé
-- **Bomba de água:** bomba de aquário de 11,2 cm, ligada a um cano de PVC de 25 mm que sai da parede
-- **Garrafa de água tratada:** de 500 ml, com 20 cm de altura, e uma torneira de latão na frente, com volante de 5 cm
+- **Bomba de água:** bomba de aquário de 11,2 cm, ligada a um cano de PVC de 25 mm que sai da parede; nele fica um registro de latão, com volante vermelho de 5 cm
+- **Garrafa de água tratada:** de 500 ml, com 20 cm de altura
+- **Bebedouro:** tampa de plástico de garrafa, de 3 cm, virada para cima e presa na garrafa de água, com uma ponta de caneta como bico e uma tachinha como botão
 - **Paredes da sala de água:** azulejos de banheiro de 15 cm, também no piso, em azul; a prancheta dos Reds é um pedaço de papelão do tamanho de um selo
 - **Geladeira:** mini cooler de porta vermelha, com gelo de verdade. É a exceção: o real tem 25,5 cm, mais que os 22 cm da sala, e por isso foi feito menor, com 13,8 cm de altura e 8,2 de largura
 - **Fogão:** sanduicheira aberta, das pequenas, de um pão só (12,6 cm); em cima dela, uma frigideira de 4 cm e uma panelinha
@@ -112,6 +113,7 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
   - `ClosetDoors.ts`: quando as portas do armário (`closet` no código) abrem; `closetVisit.ts`: o salto, o giro e as portas no mesmo relógio; `Closets3D.ts` e `ClosetDrawings.ts` as desenham em 3D e em imagens; `closetBrand.ts` sorteia a marca de cada folha
   - `Wheels.ts`: o giro das rodas de hamster e das engrenagens; `Wheels3D.ts` e `WheelDrawings.ts` as desenham em 3D e em imagens
   - `Valves.ts`: o giro dos volantes da sala de água, no mesmo ritmo das mãos de quem os gira
+  - `Fountain.ts`: o jato do bebedouro, que corre enquanto um Red aperta o botão
   - `Kitchen.ts`: a porta das geladeiras, a frigideira e a cor das comidas; `work.ts`: para que lado se vira quem usa cada lugar
   - `ResidentMotion.ts`: onde cada Red está e o que faz no quadro atual
   - `Carry.ts`: a imagem vermelha do Red que o cursor carrega, e o balanço dela

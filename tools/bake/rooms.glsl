@@ -40,7 +40,16 @@ uniform vec3 uLoose[4];   // pilhas soltas no chão: x, z e giro (9 = em pé)
 uniform sampler2D uLabel; // o que vai impresso no carregador e nas pilhas, visto de frente
 uniform sampler2D uMotherboard; // placas-mãe das paredes da sala de energia, lado a lado
 uniform float uMotherboards;    // largura de todas juntas
-uniform float uStation[27]; // tratamento de água: ver os #define de PUMP_AT em diante, e STATION (sim/furniture.ts)
+uniform float uStation[32]; // tratamento de água: ver os #define de PUMP_AT em diante, e STATION (sim/furniture.ts)
+uniform vec4 uParts[19];   // peças de reposição: x, z, giro e tipo (0 = nenhuma): ver PART_KINDS (sim/furniture.ts)
+uniform vec4 uCoils[17];   // rolos de fio: x, z, giro e altura de baixo (-1 = nenhum): ver WIRE_COILS (sim/furniture.ts)
+uniform vec2 uGears[3];   // engrenagens de reserva, deitadas no chão: x e z: ver SPARE_GEARS (sim/furniture.ts)
+uniform vec4 uGear;       // raio até o meio dos dentes, quantos são, grossura e raio até a ponta deles
+uniform vec4 uMotors[3];  // motorzinhos de reserva: x, z, giro e altura em que se apoiam: ver SPARE_MOTORS (sim/furniture.ts)
+uniform vec3 uPinion;     // pinhão deles: raio até o meio dos dentes, quantos são e grossura
+uniform vec2 uCoil;       // raio até a volta de fora e comprimento da ponta solta
+uniform vec2 uSpareBottle; // garrafa de reserva: x e z
+uniform float uSpareTube; // comprimento de um tubo de reposição
 uniform sampler2D uWaterPrints; // rótulos da sala de água (paint-water.js)
 uniform vec4 uPrints[3];  // lugar de cada um na folha, de 0 a 1: canto de baixo e tamanho
 uniform float uKitchen[39]; // cozinha: ver os #define de FRIDGE_AT em diante, e KITCHEN (sim/furniture.ts)
@@ -75,7 +84,7 @@ const int LOOSE = 100, SHAFT = 100, PIPE_FRONT = 101, PEBBLES = 102;
 const float H = 190., BACK = -150., FRONT = 14.;
 const float EYE_Z = 600.;
 /** Porta lateral: distância do vidro, meia largura e altura. Ver rooms.ts. */
-const vec3 DOOR_AT = vec3(64., 34., 98.);
+const vec3 DOOR_AT = vec3(44., 34., 98.);
 
 const float WALL = 1., FLOOR = 2., SLABM = 3., WOOD = 4., CARD = 5., PENCIL = 6., COTTON = 7.,
   CLOTH = 8., PAPER = 12., METAL = 13., BLACK = 14., MATCH = 15.,
@@ -83,7 +92,7 @@ const float WALL = 1., FLOOR = 2., SLABM = 3., WOOD = 4., CARD = 5., PENCIL = 6.
   PUMP = 52., FILTER = 53., HOSE = 54., STICK = 55., BOTTLE = 57., PVC = 58., BRONZE = 59.,
   COOLER = 60., TRAY = 61., GELPACK = 62., ICE = 63., GRIDDLE = 65., SANDWICH = 66., POT = 68., MATCHBOX = 70., DISH = 71., LETTUCE = 73., SHAKER = 74.,
   CHEESE = 75., BROCCOLI = 76., CARROT = 77., EGG = 78., SAUSAGE = 79., TOMATO = 80., POPCORN = 81., EXHAUST = 82., WATCH = 83., CALENDAR = 84., RULER = 85., BADGE = 86.,
-  CARTON = 87., GARMENT = 88., SPOOL = 17., THREAD = 18., CORK = 19., TOOTHPICK = 93., FOLDED = 94., SHOE = 95.;
+  CARTON = 87., GARMENT = 88., SPOOL = 17., THREAD = 18., CORK = 19., TOOTHPICK = 93., FOLDED = 94., SHOE = 95., BASIN = 96., DRY = 97., COG = 98., PINION = 99.;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float hash3(vec3 p) { return hash(p.xy + p.z * 17.17); }
@@ -333,6 +342,70 @@ vec3 looseBattery(vec3 p) {
   for (int i = 1; i < 4; i++) if (distance(p.xz, uLoose[i].xy) < distance(p.xz, near.xy)) near = uLoose[i];
   return near;
 }
+/** Um rolo de fio deitado: 3 camadas de 2 voltas, um pouco tortas, presas com duas abraçadeiras pretas. */
+void wireCoil(inout vec2 m, vec3 p, vec4 coil) {
+  if (coil.w < 0.) return;
+  float r = uPower[0], tall = r * 6.;
+  vec3 q = p - vec3(coil.x, coil.w, coil.y);
+  float c = cos(coil.z), s = sin(coil.z);
+  // O giro leva o lado direito do rolo para a frente
+  q.xz = vec2(q.x * c + q.z * s, q.z * c - q.x * s);
+  float around = length(q - vec3(0, tall * .5, 0)) - uCoil.x - uCoil.y;
+  if (around > 10.) { add(m, around, WIRE); return; }
+  float a = atan(q.z, q.x), out_ = length(q.xz);
+  // Para a malha, o rolo é maciço: as voltas ficam só na textura
+  if (uMode == 1) {
+    vec2 e = abs(vec2(out_ - uCoil.x + r, q.y - tall * .5)) - vec2(r * 2., tall * .5) + 1.;
+    add(m, length(max(e, 0.)) + min(max(e.x, e.y), 0.) - 1., WIRE);
+  } else for (int i = 0; i < 6; i++) {
+    float layer = float(i / 2), ring = float(i - i / 2 * 2);
+    float bend = .35 * sin(a * 2. + layer * 2.3 + ring * 1.7);
+    add(m, length(vec2(out_ - uCoil.x + ring * r * 2. + bend, q.y - r * (1. + layer * 2.) - .25 * sin(a * 3. + ring * 2. + layer))) - r, WIRE);
+  }
+  // As abraçadeiras, em lados opostos
+  vec2 tie = abs(vec2(out_ - uCoil.x + r, q.y - tall * .5)) - vec2(r * 2. + .5, tall * .5 + .4);
+  add(m, max(max(tie.x, tie.y), abs(q.x * .5 + q.z * .866) - 1.3), BLACK);
+  // A ponta solta, só nos de baixo: no chão ou em cima de uma engrenagem
+  if (coil.w > .5 && abs(coil.w - uGear.z) > .1) return;
+  // Com o cobre à mostra
+  vec3 from = vec3(uCoil.x, r, 0), end = vec3(uCoil.x, r, uCoil.y - 4.);
+  add(m, cap(q, from, end, r), WIRE);
+  add(m, cap(q, end, end + vec3(0, 0, 4.), uMode == 1 ? 1.05 : uPower[1]), COPPER);
+}
+/** Um ponto visto por uma engrenagem de reserva, olhando de cima para ela: z = 0 no meio da grossura. */
+vec3 fromGear(vec3 p, vec2 gear) { return vec3(p.x - gear.x, gear.y - p.z, p.y - uGear.z * .5); }
+void spareGear(inout vec2 m, vec3 p, vec2 gear) {
+  vec3 q = fromGear(p, gear);
+  float around = length(q) - uGear.w - uGear.z * .5;
+  if (around > 10.) { add(m, around, COG); return; }
+  // Para a malha, é um disco: os dentes ficam na textura
+  float high = uGear.w - uGear.x, tooth = clamp(cos(atan(q.y, q.x) * uGear.y) * 2., -1., 1.);
+  float d = cylz(q, uGear.z * .5, uGear.x + (uMode == 1 ? high * .7 : high * tooth), .3);
+  if (uMode != 1) d = max(d, -cylz(q, uGear.z, 3.2, .1));
+  add(m, d * .7, COG);
+}
+/** Um ponto visto por um motorzinho de reserva: z = 0 no meio da lata, e o pinhão para o lado de z positivo. */
+vec3 fromMotor(vec3 p, vec4 motor) {
+  vec2 k = p.xz - motor.xy;
+  float c = cos(motor.z), s = sin(motor.z);
+  // Deitado sobre um dos lados chatos da lata
+  return vec3(k.x * c - k.y * s, p.y - motor.w - uMotor.x * .9, k.x * s + k.y * c);
+}
+/** O mesmo motor de trás das rodas, fora do suporte, com o pinhão que nelas é desenhado pelo jogo. */
+void spareMotor(inout vec2 m, vec3 p, vec4 motor) {
+  vec3 q = fromMotor(p, motor);
+  float around = length(q) - uMotor.y - 2.;
+  if (around > 10.) { add(m, around, METAL); return; }
+  float end = uMotor.y * .5;
+  add(m, max(cylz(q, end, uMotor.x, 1.2), abs(q.y) - uMotor.x * .9), METAL);
+  add(m, cylz(q + vec3(0, 0, end + 1.6), 1.8, uMotor.x * .72, .8), BLACK);
+  add(m, cylz(q - vec3(0, 0, end + 1.5), 2., 1.2, .1), METAL);
+  float size = uPinion.x * 2. / uPinion.y, tooth = clamp(cos(atan(q.y, q.x) * uPinion.y) * 2., -1., 1.);
+  // Para a malha, um disco grosso, sem vão até a lata: com o vão, as duas peças se misturavam, e o pinhão saía manchado
+  float gap = uMode == 1 ? 2.4 : 0.;
+  float d = cylz(q - vec3(0, 0, end + 2.4 + (uPinion.z - gap) * .5), (uPinion.z + gap) * .5, uPinion.x + size * (uMode == 1 ? .8 : tooth), .2);
+  add(m, d * .7, PINION);
+}
 /**
  * Sala de gerar energia: o suporte e o motorzinho de cada roda, os fios e o carregador. A roda e as
  * engrenagens, que giram, são desenhadas pelo jogo (Wheels3D.ts). Medidas em WHEEL, MOTOR, CHARGER e BATTERY (sim/furniture.ts).
@@ -374,6 +447,9 @@ void generator(inout vec2 m, vec3 p) {
     add(m, cyl(b, uBattery.y * .5, uBattery.x, .7), LOOSE_BATTERY);
     add(m, cyl(b - vec3(0, uBattery.y * .5 + .5, 0), .7, 2.3, .3), LOOSE_BATTERY);
   }
+  for (int i = 0; i < 17; i++) wireCoil(m, whole, uCoils[i]);
+  for (int i = 0; i < 3; i++) spareGear(m, whole, uGears[i]);
+  for (int i = 0; i < 3; i++) spareMotor(m, whole, uMotors[i]);
   // Os fios de cada roda: descem do motor, seguem pelo chão, junto à parede, e entram na lateral do carregador
   float floorZ = uWheel[4] + back - 7.;
   for (float i = 0.; i < 2.; i++) {
@@ -401,8 +477,10 @@ float hexagon(vec2 k, float r) { k = abs(k); return max(k.x * .5 + k.y * .8660, 
 // Bomba (x, meia largura, meia fundura, altura e z), filtro (x, raio, pernas, travessa, topo e z), registro (x, altura, raio
 // do volante, z dele e z do cano), garrafa (x, raio, altura e z) cano da casa (x, altura e raio)
 // tubo que sobe (x e altura de onde sai) e garrafa de
-// reserva (x a partir do meio do módulo da direita, e z).
-#define PUMP_AT vec3(uStation[0], 0., uStation[4])
+// reserva (x a partir do meio do módulo da direita, e z). Depois, a altura da base da bomba
+// e o bebedouro (raio, altura, fundura da bacia, z, e x e altura do bico).
+#define PUMP_AT vec3(uStation[0], uStation[25], uStation[4])
+#define FOUNTAIN_AT vec3(uStation[16], uStation[27], uStation[29])
 #define PUMP_SIZE vec3(uStation[1], uStation[3], uStation[2])
 #define FILTER_AT vec3(uStation[5], 0., uStation[10])
 #define VALVE_AT vec3(uStation[11], uStation[12], uStation[15])
@@ -417,14 +495,11 @@ float bottleShape(vec3 q, float r, float tall, float neck) {
   float at = mix(r, 12., smoothstep(neck - 34., neck, q.y));
   return max((length(q.xz) - at) * .82, max(-q.y, q.y - tall));
 }
-/** Um ponto a partir da garrafa mais próxima: a da torneira ou uma de reserva, entre dois módulos. */
+/** Um ponto a partir da garrafa mais próxima: a do bebedouro ou uma de reserva, entre dois módulos. */
 vec3 fromBottle(vec3 p) {
   vec3 near = vec3(inModule(p.x), p.yz) - BOTTLE_AT;
-  for (int i = 1; i < 3; i++) {
-    vec3 q = p - vec3(uLeds[i] + uStation[25], 0, uStation[26]);
-    if (length(q.xz) < length(near.xz)) near = q;
-  }
-  return near;
+  vec3 spare = p - vec3(uSpareBottle.x, 0, uSpareBottle.y);
+  return length(spare.xz) < length(near.xz) ? spare : near;
 }
 /** Mangueira transparente, em uma curva só: sai de `a` na direção de `b` e chega a `d` vinda de `c`. */
 float hose(vec3 p, vec3 a, vec3 b, vec3 c, vec3 d) {
@@ -449,17 +524,19 @@ void waterworks(inout vec2 m, vec3 p) {
   vec3 e = fromBottle(p);
   p.x = inModule(p.x);
   // Longe de tudo, basta uma distância aproximada
-  float bound = p.z - (uStation[14] + 4.);
+  float bound = p.z - max(uStation[14] + 4., uStation[29] + uStation[26] + 5.);
   if (bound > 12.) { add(m, bound, STICK); return; }
-  // A bomba preta: a base, o corpo, os frisos que esfriam o motor, na direita, e a saída da água, em cima
+  // A bomba preta: a base, o corpo, os frisos que esfriam o motor, na direita, e a saída da água, ao lado
   vec3 size = PUMP_SIZE, k = p - PUMP_AT;
   float ribs_ = k.x > 21. && k.x < size.x - 6. ? 1.7 * smoothstep(-.2, .6, cos(k.x * .68)) : 0.;
   add(m, box(k - vec3(0, 3.5, 0), vec3(size.x + 1.5, 3.5, size.z + 1.5), 1.5), PUMP);
   add(m, box(k - vec3(0, size.y * .5 + 2.5, 0), vec3(size.x, size.y * .5 - 2.5, size.z) - ribs_, 11.) * .9, PUMP);
-  vec3 spout = PUMP_AT + vec3(size.x - 14., size.y, 0);
-  add(m, cyl(p - spout - vec3(0, 4., 0), 7., 7., 1.), BLACK);
+  // Em cima não há espaço até o canudo de ar do teto: a água sai pelo lado
+  vec3 spout = PUMP_AT + vec3(size.x, 50., 0);
+  vec3 fromSpout = p - spout;
+  add(m, cyl(fromSpout.yxz - vec3(0, 4., 0), 7., 7., 1.), BLACK);
   // O fio que a liga aos do teto
-  vec3 plug = vec3(k.x, p.y, p.z), up = vec3(size.x + 4., H - 5., BACK + 2.4);
+  vec3 plug = vec3(k.x, k.y, p.z), up = vec3(size.x + 4., H - 5. - PUMP_AT.y, BACK + 2.4);
   add(m, cap(plug, vec3(size.x - 3., 34., uStation[4] - 20.), vec3(up.x, 36., BACK + 6.), uPower[0]), WIRE);
   add(m, cap(plug, vec3(up.x, 36., BACK + 6.), vec3(up.x, 44., BACK + 2.4), uPower[0]), WIRE);
   add(m, cap(plug, vec3(up.x, 44., BACK + 2.4), up, uPower[0]), WIRE);
@@ -482,27 +559,40 @@ void waterworks(inout vec2 m, vec3 p) {
   add(m, max(body, -cyl(f - vec3(0, FILTER_WATER + 20., 0), 20., uStation[6] - 1.8, 1.)), FILTER);
   add(m, cyl(f - vec3(0, 50., 0), 6.5, 13., 1.2), CAP);
 
-  // Torneira de latão fundido, já gasta, presa na frente da garrafa: a rosca, o corpo bojudo e o bico para baixo
+  // Registro de latão fundido, já gasto. Uma luva abraça o cano que sobe até a bomba; dela saem a rosca e o corpo bojudo
   vec3 v = p - VALVE_AT;
-  float wallZ = BOTTLE_AT.z + uStation[17] - VALVE_AT.z;
+  float wallZ = PUMP_AT.z + uStation[22] - VALVE_AT.z;
   add(m, cylz(v - vec3(0, 0, wallZ * .5 - 1.), 1. - wallZ * .5, 6.4, .6), BRONZE);
   add(m, cylz(v - vec3(0, 0, wallZ), 2.6, 11., 1.), BRONZE);
   add(m, torus((v - vec3(0, 0, wallZ + 5.)).xzy, 6.8, 1.4), BRONZE);
-  add(m, smin(length(v * vec3(1., .92, 1.)) - 10., cyl(v + vec3(0, 14., 0), 13., 5.6, .8), 5.), BRONZE);
-  add(m, torus(v + vec3(0, 26.5, 0), 5.6, 1.5), BRONZE);
+  add(m, length(v * vec3(1., .92, 1.)) - 10., BRONZE);
+  vec3 sleeve = p - vec3(INLET_AT.x, VALVE_AT.y, PUMP_AT.z);
+  add(m, cyl(sleeve, 11., uStation[22] + 2.2, 1.), BRONZE);
+  add(m, cyl(vec3(sleeve.x, abs(sleeve.y) - 10., sleeve.z), 2., uStation[22] + 3.6, .8), BRONZE);
   // Para a frente, em degraus, até a haste do volante
   add(m, cylz(v - vec3(0, 0, 8.), 2.4, 9., 1.2), BRONZE);
   add(m, max(hexagon(v.xy, 6.4), abs(v.z - 11.) - 2.6), BRONZE);
   add(m, cylz(v - vec3(0, 0, 14.), 6., 2.8, .5), BRONZE);
 
-  // Mangueiras: da bomba ao filtro, dele ao registro e daí à garrafa
-  vec3 pump = spout + vec3(0, 8., 0), mouth = FILTER_AT + vec3(-14., 0, -8.);
-  add(m, hose(p, pump, pump + vec3(-3., 58., 0), mouth + vec3(-6., top + 32., 0), mouth + vec3(0, top - 9., 0)), HOSE);
+  // Mangueiras: da bomba ao filtro, e dele à garrafa
+  vec3 pump = spout + vec3(8., 0, 0), mouth = FILTER_AT + vec3(-14., 0, -8.);
+  add(m, hose(p, pump, pump + vec3(30., 0, 0), mouth + vec3(-6., top + 22., 0), mouth + vec3(0, top - 9., 0)), HOSE);
   // Do filtro, ela passa entre as travessas da torre e sobe até o alto da garrafa, onde entra por um furo com tampa azul
   vec3 out_ = FILTER_AT + vec3(0, 44., 0), mid = FILTER_AT + vec3(51., 58., 0), inlet = BOTTLE_AT + vec3(-18., 131., 0);
   add(m, hose(p, out_, out_ + vec3(1., -36., 0), mid + vec3(-16., -42., 0), mid), HOSE);
   add(m, hose(p, mid, mid + vec3(14., 37., 0), inlet + vec3(-27., 30., 0), inlet), HOSE);
   add(m, cap(p, inlet + vec3(1.5, -1.5, 0), inlet + vec3(-3., 3., 0), 5.2), CAP);
+
+  // Bebedouro: uma tampa de garrafa virada para cima, presa na garrafa de água, com a ponta de uma caneta e uma tachinha
+  vec3 g = p - FOUNTAIN_AT;
+  float wide_ = uStation[26], tall_ = uStation[28];
+  // Rasa por dentro: a água fica quase na borda
+  add(m, max(cyl(g - vec3(0, tall_ * .5, 0), tall_ * .5, wide_, 1.2), -cyl(g - vec3(0, tall_ + 1., 0), 4., wide_ - 1.8, .6)), BASIN);
+  vec3 tip = vec3(uStation[30], tall_ + uStation[31], 0);
+  add(m, cap(g, vec3(tip.x + 1.6, 1.5, 0), vec3(tip.x + 1.6, tip.y - 2., 0), 1.7), BRONZE);
+  add(m, cap(g, vec3(tip.x + 1.6, tip.y - 2., 0), tip, 1.3), BRONZE);
+  // O botão, do lado do vidro
+  add(m, cylz(g - vec3(-5., tall_ - 3.2, wide_ * .93 + .6), 1.4, 3.2, .8), METAL);
 
   // Garrafa de água, em pé, com a tampa
   vec3 b = p - BOTTLE_AT;
@@ -524,17 +614,18 @@ void waterworks(inout vec2 m, vec3 p) {
   add(m, cap(tube, vec3(0, pipeY - 6., 0), vec3(0, pipeY, 0), uWater[1]), CAP);
   add(m, cap(tube, vec3(0, pipeY, 0), vec3(0, pipeY, back), uWater[1]), CAP);
   add(m, cyl(vec3(tube.y - pipeY, tube.x, tube.z - back), 6.5, uWater[1], 1.), CAP);
-  // O cano de PVC da casa: sai da parede por um anel de metal, faz a curva em um joelho e entra no topo da bomba
+  // O cano de PVC da casa: sai da parede por um anel de metal, faz a curva em um joelho e sobe até a base da bomba
   vec3 w = p - INLET_AT;
   float wide = uStation[22], turnZ = uStation[4] - BACK;
   add(m, cylz(w - vec3(0, 0, turnZ * .5), turnZ * .5, wide, .3), PVC);
-  add(m, cyl(w - vec3(0, (size.y - uStation[21]) * .5, turnZ), (uStation[21] - size.y) * .5, wide, .3), PVC);
+  float rise = (PUMP_AT.y - INLET_AT.y) * .5;
+  add(m, cyl(w - vec3(0, rise, turnZ), rise, wide, .3), PVC);
   vec3 bend = w - vec3(0, 0, turnZ);
   add(m, length(bend) - wide - 2.2, PVC);
   add(m, cylz(bend + vec3(0, 0, 8.), 8., wide + 2.2, .8), PVC);
-  add(m, cyl(bend + vec3(0, 8., 0), 8., wide + 2.2, .8), PVC);
+  add(m, cyl(bend - vec3(0, 8., 0), 8., wide + 2.2, .8), PVC);
   add(m, cylz(w - vec3(0, 0, 1.2), 1.2, wide + 6., .8), METAL);
-  add(m, cyl(p - vec3(uStation[20], size.y + 2.5, uStation[4]), 4., wide + 4., 1.2), BLACK);
+  add(m, cyl(p - vec3(uStation[20], PUMP_AT.y - 2.5, uStation[4]), 4., wide + 4., 1.2), BLACK);
 }
 /** Um dos desenhos da folha. `u`: de 0 a 1, a partir do canto de baixo. */
 vec4 waterPrint(int i, vec2 u) {
@@ -543,6 +634,17 @@ vec4 waterPrint(int i, vec2 u) {
 }
 /** x a partir do sprinkler mais próximo. */
 float fromSprinkler(float x) { vec2 d = x - uSprinklers.xy; return abs(d.x) < abs(d.y) ? d.x : d.y; }
+/** O sprinkler, de cabeça para baixo: a emenda, o anel de metal do frasco, a haste e o botão, com o furinho para o vidro. */
+void sprinkler(inout vec2 m, vec3 s) {
+  float low = H - uWater[5], joint = uWater[1], tip = H - uWater[6];
+  add(m, cyl(s - vec3(0, low, 0), 4.6, joint, 1.), CAP);
+  add(m, cyl(s - vec3(0, low - 6.6, 0), 2.9, uWater[7], .9), GOLD);
+  add(m, cyl(s - vec3(0, low - 10.5, 0), 1.6, 2.2, .3), GOLD);
+  float top = low - 11.2, tall = top - tip;
+  float button = cyl(s - vec3(0, tip + tall * .5, 0), tall * .5, uWater[8], 1.1);
+  vec3 hole = s - vec3(0, tip + tall * .5, uWater[8]);
+  add(m, uMode == 1 ? button : max(button, -cylz(hole, 1., 1.7, .1)), SPRAY);
+}
 /** Canos de água e sprinklers. Medidas em WATER (sim/furniture.ts). */
 void water(inout vec2 m, vec3 p) {
   float r = uWater[0], joint = uWater[1], y = H - uWater[2], z = BACK + uWater[3], low = H - uWater[5], out_ = BACK + uWater[4];
@@ -560,16 +662,54 @@ void water(inout vec2 m, vec3 p) {
   add(m, cap(q, vec3(0, y, out_), vec3(0, low, out_), joint - .5), CAP);
   add(m, cylz(q - vec3(0, low, out_ + 4.), 5., joint - .2, .8), CAP);
   add(m, max(hexagon(q.xy - vec2(0, low), r), max(out_ - p.z, p.z - end)), PEN);
-  // O sprinkler, de cabeça para baixo: a emenda, o anel de metal do frasco, a haste e o botão, com o furinho para o vidro
-  vec3 s = q - vec3(0, 0, end);
-  float tip = H - uWater[6];
-  add(m, cyl(s - vec3(0, low, 0), 4.6, joint, 1.), CAP);
-  add(m, cyl(s - vec3(0, low - 6.6, 0), 2.9, uWater[7], .9), GOLD);
-  add(m, cyl(s - vec3(0, low - 10.5, 0), 1.6, 2.2, .3), GOLD);
-  float top = low - 11.2, tall = top - tip;
-  float button = cyl(s - vec3(0, tip + tall * .5, 0), tall * .5, uWater[8], 1.1);
-  vec3 hole = s - vec3(0, tip + tall * .5, uWater[8]);
-  add(m, uMode == 1 ? button : max(button, -cylz(hole, 1., 1.7, .1)), SPRAY);
+  sprinkler(m, q - vec3(0, 0, end));
+}
+/** Um ponto visto por uma peça de reposição. No sprinkler, na régua do que pende do teto; nos tubos, y é ao longo dele. */
+vec3 fromPart(vec3 p, vec4 part) {
+  vec3 q = p - vec3(part.x, 0, part.y);
+  float c = cos(part.z), s = sin(part.z), low = H - uWater[5];
+  if (part.w > 4.5) {
+    q = vec3(q.x * c + q.y * s, q.y * c - q.x * s, q.z);
+    if (part.w < 5.5) return q;
+    // Apoiado na parede do fundo: a outra ponta recua até ela
+    float in_ = (part.y - BACK - uWater[0] * 1.2) / uSpareTube, up = sqrt(1. - in_ * in_);
+    return vec3(q.x, q.y * up - q.z * in_, q.z * up + q.y * in_);
+  }
+  q.xz = vec2(q.x * c - q.z * s, q.x * s + q.z * c);
+  if (part.w > 3.5) return vec3(q.y - uWater[7], low - 8. - q.x, q.z);
+  return q - vec3(0, uWater[1], 0);
+}
+/** Um pedaço de tampa azul, oco, em pé. `half_`: metade do comprimento. */
+float sleeveOf(vec3 q, float half_, float r) {
+  float d = cyl(q, half_, r, .8);
+  return uMode == 1 ? d : max(d, -cyl(q, half_ + 2., r - 1.4, .1));
+}
+/** Peças de reposição do encanamento (SPARE_PARTS, em sim/furniture.ts). */
+void spareParts(inout vec2 m, vec3 p) {
+  if (uParts[0].w < .5) return;
+  float bound = p.y - uSpareTube - 4.;
+  if (bound > 12.) { add(m, bound, CAP); return; }
+  float joint = uWater[1];
+  for (int i = 0; i < 19; i++) {
+    vec4 part = uParts[i];
+    if (part.w < .5) break;
+    // Longe de uma peça do chão, basta a distância até a bola em volta dela
+    float around = length(p - vec3(part.x, 6., part.y)) - 18.;
+    if (part.w < 4.5 && around > 10.) { add(m, around, CAP); continue; }
+    vec3 q = fromPart(p, part);
+    if (part.w > 4.5) {
+      float d = max(hexagon(q.xz, uWater[0]), abs(q.y - uSpareTube * .5) - uSpareTube * .5);
+      add(m, uMode == 1 ? d : max(d, -cyl(q - vec3(0, uSpareTube, 0), 6., uWater[0] - 1., .1)), DRY);
+    } else if (part.w > 3.5) sprinkler(m, q);
+    else if (part.w > 2.5) add(m, sleeveOf(q.yxz, 6.5, joint), CAP);
+    else {
+      // A curva: um braço no chão e o outro para cima ou, na deitada, para o fundo
+      vec3 up = part.w > 1.5 ? vec3(q.x, -q.z, q.y) : q;
+      up.x += 6.;
+      add(m, min(sleeveOf(up.yxz - vec3(0, 7., 0), 7., joint), sleeveOf(up - vec3(0, 7., 0), 7., joint)), CAP);
+      add(m, length(up) - joint, CAP);
+    }
+  }
 }
 // Geladeira (x, meia largura, altura, meia fundura, z e altura da alça), sanduicheira (x, meia largura, altura da chapa e
 // da tampa, z da frente e de trás e avanço da alça), buffet (x, meia largura, altura, z e meia fundura)
@@ -1045,7 +1185,7 @@ vec2 map(vec3 p) {
   if (room == 1 || room == 2 || room == 4 || room == 5) airAndPower(m, p);
   if (room != 3) exhaust(m, p);
   if (room == 5) kitchen(m, p);
-  if (room == 4) waterworks(m, p);
+  if (room == 4) { waterworks(m, p); spareParts(m, p); }
   if (room == 2) generator(m, p);
   return m;
 }
@@ -1490,6 +1630,21 @@ vec3 penColor(vec3 p, vec3 n, out float gloss) {
   float bubble = length(vec2(along - (cell + .2 + seed * .6) * 23., (v - .25) * uWater[0])) - .5 - seed * .6;
   return mix(c, vec3(.8, .9, .95), smoothstep(.3, -.1, bubble) * step(.35, seed) * .8);
 }
+/** Tubo de reposição: o mesmo plástico, sem água dentro. */
+vec3 dryPen(vec3 p, out float gloss) {
+  gloss = .9;
+  float v = 0.;
+  vec2 behind = p.zy;
+  for (int i = 0; i < 19; i++) if (uParts[i].w > 4.5) {
+    vec3 q = fromPart(p, uParts[i]);
+    if (length(q.xz) > uWater[0] * 1.3) continue;
+    v = q.x / uWater[0];
+    if (uParts[i].w > 5.5) behind = p.xy;
+  }
+  vec3 c = backWall(behind) * vec3(.3, .5, .62) + vec3(.02, .07, .12);
+  c *= 1. - .5 * smoothstep(.14, .0, abs(abs(v) - .7));
+  return c + vec3(.4, .45, .5) * smoothstep(.16, .03, abs(v + .3));
+}
 /**
  * Sala de vidro, sem mais nada. Atrás dela aparece a parede da casa, já pintada aqui: transparência de verdade
  * custaria caro em um computador antigo. A cor quase não depende de lâmpada (`glow`), porque não há nenhuma.
@@ -1724,6 +1879,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
   }
   if (id == STRAW) return strawColor(p, gloss);
   if (id == PEN) return penColor(p, n, gloss);
+  if (id == DRY) return dryPen(p, gloss);
   if (id == CAP) {
     gloss = .7;
     vec3 c = vec3(.012, .06, .5);
@@ -1736,8 +1892,37 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
   if (id == SPRAY) {
     gloss = .6;
     // O bico, por onde sairia a água
-    float hole = length(vec2(fromSprinkler(p.x), p.y - H + (uWater[6] + uWater[5] + 11.2) * .5));
-    return p.z > uSprinklers.w && hole < 1.75 ? vec3(.03) : vec3(.78, .8, .84);
+    vec3 s = vec3(fromSprinkler(p.x), p.y, p.z - uSprinklers.w);
+    // Os de reposição, no chão
+    if (p.y < 40.) for (int i = 0; i < 19; i++) if (uParts[i].w > 3.5 && uParts[i].w < 4.5) {
+      vec3 q = fromPart(p, uParts[i]);
+      if (length(q.xz) < 9. && abs(q.y - H + uWater[6] * .5 + uWater[5] * .5 + 6.) < 14.) s = q;
+    }
+    float hole = length(vec2(s.x, s.y - H + (uWater[6] + uWater[5] + 11.2) * .5));
+    return s.z > 0. && hole < 1.75 ? vec3(.03) : vec3(.78, .8, .84);
+  }
+  if (id == PINION) {
+    // Latão, com a ponta do eixo de aço no meio: as cores de GEAR_COLORS, em Wheels.ts
+    gloss = .7; mirror = .12;
+    vec3 q = vec3(99.);
+    for (int i = 0; i < 3; i++) {
+      vec3 k = fromMotor(p, uMotors[i]);
+      if (length(k) < length(q)) q = k;
+    }
+    return length(q.xy) < 1.2 ? vec3(.26, .29, .31) : vec3(.645, .323, .045);
+  }
+  if (id == COG) {
+    // As mesmas cores e os mesmos 6 furos das que giram (GEAR_COLORS e GEAR_HOLES, em Wheels.ts)
+    gloss = .4;
+    vec3 q = vec3(99.);
+    for (int i = 0; i < 3; i++) {
+      vec3 k = fromGear(p, uGears[i]);
+      if (length(k) < length(q)) q = k;
+    }
+    float a = (floor(atan(q.y, q.x) / 1.0472) + .5) * 1.0472;
+    if (length(q.xy) < 3.4 && abs(q.z) < uGear.z * .5 - .2) return vec3(.12, .11, .07);
+    bool hole = length(q.xy - vec2(cos(a), sin(a)) * uGear.x * .58) < uGear.x * .17;
+    return hole ? vec3(.267, .242, .13) : vec3(.84, .775, .456);
   }
   if (id == WIRE) { gloss = .45; return vec3(.72, .015, .02); }
   if (id == COPPER) {
@@ -2001,6 +2186,17 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     float tip = smoothstep(H - 4., H - 9., p.y);
     glow = mix(vec3(.3, .4, .62), vec3(1.25, 1.4, 1.6), tip) * (.45 + .55 * max(n.z, -n.y));
     return vec3(.05);
+  }
+  if (id == BASIN) {
+    gloss = .7;
+    vec3 g = vec3(inModule(p.x), p.yz) - FOUNTAIN_AT;
+    // Por dentro, a água, e a borda de plástico em volta dela
+    if (length(g.xz) < uStation[26] - 2.2 && g.y > uStation[28] - 4.) return g.y < uStation[28] - 2.4 ? vec3(.3, .58, .72) : vec3(.02, .09, .55);
+    // Por fora, as mesmas ranhuras da tampa da garrafa e, perto da borda, o anel do lacre
+    float seal = uStation[28] - 3.6;
+    vec3 c = vec3(.012, .06, .5);
+    if (g.y < seal && abs(n.y) < .5) c *= .8 + .35 * cos(atan(g.x, g.z) * 30.);
+    return c * (1. - .65 * smoothstep(.7, .2, abs(g.y - seal)));
   }
   if (id == METAL) { gloss = .9; mirror = .35; return vec3(.55, .54, .52); }
   if (id == BLACK) { gloss = .45; mirror = .05; return vec3(.035, .03, .045); }

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { STATION } from '../sim/furniture';
+import { STATION, WATER_POSTS } from '../sim/furniture';
 import { Layout, readPlan } from '../sim/layout';
 import { CHARACTER_SCALE, VALVE_RELEASE, valvePull, VALVE_SWEEP } from './characters';
 import { FIGURE_IDS, solve } from './poses';
 import { turnValves, valvesOf, valveTurn, type Worker } from './Valves';
+import { workYaw } from './work';
 
 const layout = new Layout(readPlan(['i|ww']));
 const room = layout.rooms.find(({ activity }) => activity === 'water')!;
@@ -28,11 +29,17 @@ describe('registros de água', () => {
     for (let now = 0; now < 24000; now += 16) {
       const turn = valveTurn(3, now);
       expect(Math.abs(turn.angle - last.angle)).toBeLessThan(0.05);
-      highest = Math.max(highest, turn.angle);
+      highest = Math.max(highest, Math.abs(turn.angle));
       last = turn;
     }
     expect(highest).toBeCloseTo(VALVE_SWEEP * 4, 1);
     expect(valveTurn(3, 24000).angle).toBeCloseTo(valveTurn(3, 0).angle, 5);
+  });
+
+  it('gira pelo lado direito: a mão desce, e o volante vai no sentido do relógio', () => {
+    expect(WATER_POSTS.valve.x).toBeGreaterThan(0);
+    expect(workYaw({ spot: 'valve', state: 'doing', stool: null, seated: 0 })).toBeLessThan(0);
+    expect(valveTurn(0, 300).angle).toBeLessThan(valveTurn(0, 0).angle);
   });
 
   it('quem chega continua de onde o outro parou', () => {
@@ -45,7 +52,7 @@ describe('registros de água', () => {
   });
 
   it('enquanto puxa, a mão gira junto com o aro, sem escorregar', () => {
-    const ahead = 36 / CHARACTER_SCALE;
+    const ahead = Math.abs(WATER_POSTS.valve.x) / CHARACTER_SCALE;
     const height = STATION.valve.height / CHARACTER_SCALE;
     for (const figure of FIGURE_IDS) {
       const at = (t: number) => {

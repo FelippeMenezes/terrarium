@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Layout, readPlan } from '../sim/layout';
 import { CELL_WIDTH, GLASS_THICKNESS } from '../sim/map';
 import { glassDecks, glassJoints, glassWalls, onRoof } from './glass';
-import { PIPE_RADIUS } from './rooms';
+import { DOOR_DEPTH, DOOR_HALF, GLASS_RECESS, PIPE_DEPTH, PIPE_RADIUS } from './rooms';
 
 /** Casas em que há emenda no primeiro andar. */
 const cells = (plan: string) => glassJoints(new Layout(readPlan([plan]))).map(({ x }) => x / CELL_WIDTH);
@@ -51,5 +51,12 @@ describe('vidro das paredes', () => {
 
   it('cabe ao lado do cano do elevador, com a luva dele', () => {
     expect((CELL_WIDTH - GLASS_THICKNESS) / 2).toBeGreaterThan(PIPE_RADIUS + 2.6);
+  });
+
+  it('a porta fica rente ao vidro, e o cano do elevador, com a luva, não passa da frente do aquário', () => {
+    expect(DOOR_DEPTH - DOOR_HALF).toBe(10);
+    expect(PIPE_DEPTH - PIPE_RADIUS - 2.6).toBeGreaterThan(0);
+    // A abertura do cano continua diante da porta
+    expect(PIPE_DEPTH - DOOR_DEPTH).toBeLessThan(GLASS_RECESS * 2);
   });
 });

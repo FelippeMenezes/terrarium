@@ -2,7 +2,7 @@ import { CHANGE, changingDepth } from './changing';
 import { chooseActivity } from './chooseActivity';
 import { FOOD_IDS } from './food';
 import {
-  BUNK, CLOSET, hasCloset, hasDiner, isStool, ladderSide, pathLength, pointAlong, type Spot, type SpotKind, spotsOf,
+  BUNK, CLOSET, drinkSpotsOf, hasCloset, hasDiner, isStool, ladderSide, pathLength, pointAlong, type Spot, type SpotKind, spotsOf,
   STOOL_PATHS, type StoolKind, STOOLS, workSpotsOf,
 } from './furniture';
 import { FLOOR_COST, Layout, type Room } from './layout';
@@ -55,7 +55,12 @@ const EAT_SECONDS = { least: 12, extra: 6 };
 /** Segundos para se sentar ou se levantar da cadeira. */
 const SIT_SECONDS = 1.2;
 
-/** Necessidade que cada atividade recupera. Ficar à toa ou trabalhar não recupera nenhuma. */
+/** Segundos no bebedouro. É fixo: a pose e o jato seguem este relógio (Fountain.ts). */
+export const DRINK_SECONDS = 7;
+/** Chance de quem vai escolher o que fazer passar antes no bebedouro, se houver um livre. */
+const DRINK_CHANCE = 0.15;
+
+/** Necessidade que cada atividade recupera. Ficar à toa, beber água ou trabalhar não recupera nenhuma. */
 export const NEED_OF: Partial<Record<Activity, keyof Needs>> = {
   sleep: 'energy',
   party: 'fun',
@@ -188,8 +193,8 @@ export class World {
     if (!room || !resident) return false;
     const { layout } = this;
     const leaving = resident.changing === 'daywear';
-    // Já está lá, ou a caminho: não recomeça.
-    if (!leaving && layout.roomAt(resident.targetX, resident.targetFloor) === room) return true;
+    // Já está lá, ou a caminho: não recomeça. Quem só foi beber água obedece, e vai trabalhar.
+    if (!leaving && resident.activity !== 'drink' && layout.roomAt(resident.targetX, resident.targetFloor) === room) return true;
 
     if (resident.look.outfit !== PAJAMAS) {
       resident.changing = null;
@@ -327,6 +332,7 @@ export class World {
   private secondsAt(spot: SpotKind | null): number {
     if (spot === 'fridge') return FRIDGE_SECONDS;
     if (spot === 'buffet') return SERVE_SECONDS;
+    if (spot === 'fountain') return DRINK_SECONDS;
     if (!spot || spot === 'lower' || spot === 'upper') return this.between(4, 9);
     const { least, extra } = spot === 'stove' ? COOK_SECONDS : WORK_SECONDS;
     return least + this.random() * extra;
@@ -419,6 +425,7 @@ export class World {
     resident.meal = null;
     resident.cooked = false;
     const told = ordered ?? (sentTo && this.layout.roomAt(sentTo.x, sentTo.floor)) ?? null;
+    if (!told && this.goToDrink(resident)) return;
     const room = told ?? this.chooseRoom(resident);
     // Só come quem decidiu comer: quem o jogador manda para a cozinha vai cozinhar.
     if (!told && resident.activity === 'eat') {
@@ -447,6 +454,29 @@ export class World {
       resident.activity = 'idle';
     }
     this.standIn(resident, room);
+  }
+
+  /**
+   * De vez em quando, por conta própria, vai ao bebedouro livre mais perto. Quem acabou de tratar a água não bebe em
+   * seguida (regra do dono), nem quem acabou de beber. Devolve se foi.
+   */
+  private goToDrink(resident: Resident): boolean {
+    const { x, floor, activity } = resident;
+    if (activity === 'water' || activity === 'drink') return false;
+    const { layout } = this;
+    const [nearest] = layout.rooms.filter(({ locked }) => !locked)
+      .flatMap((room) => drinkSpotsOf(room.activity, room.modules).map((spot) => ({ ...spot, room, x: room.left + room.width / 2 + spot.x })))
+      .filter((spot) => !this.isTaken(spot.room, resident, spot.x) && layout.reachable({ x, floor }, { x: spot.x, floor: spot.room.floor }))
+      .sort((a, b) => this.distanceTo(a.room, resident) - this.distanceTo(b.room, resident));
+    // O sorteio fica por último: sem bebedouro livre, nem acontece
+    if (!nearest || this.random() >= DRINK_CHANCE) return false;
+    resident.activity = 'drink';
+    this.travel(resident, nearest.room, nearest.x, nearest.depth, nearest.kind);
+    return true;
+  }
+
+  private distanceTo(room: Room, { x, floor }: Resident): number {
+    return Math.abs(room.left + room.width / 2 - x) + Math.abs(room.floor - floor) * FLOOR_COST;
   }
 
   /** Vai para um ponto qualquer da sala, sem reservar lugar nenhum. */
@@ -496,7 +526,7 @@ export class World {
   }
 
   private chooseRoom(resident: Resident): Room {
-    const crowd: Record<Activity, number> = { eat: 0, sleep: 0, party: 0, idle: 0, generate: 0, glass: 0, water: 0, cook: 0 };
+    const crowd: Record<Activity, number> = { eat: 0, sleep: 0, party: 0, idle: 0, generate: 0, glass: 0, water: 0, cook: 0, drink: 0 };
     for (const other of this.residents) {
       if (other !== resident) crowd[other.activity]++;
     }
@@ -578,12 +608,10 @@ export class World {
   /** Se não houver lugar para o que ele queria, a atividade passa a ser a da sala escolhida. */
   private pickRoom(resident: Resident, refused: boolean): Room {
     const { x, floor, activity } = resident;
-    const distance = (room: Room) =>
-      Math.abs(room.left + room.width / 2 - x) + Math.abs(room.floor - floor) * FLOOR_COST;
     const { layout } = this;
     const reachable = layout.rooms
       .filter((room) => layout.reachable({ x, floor }, { x: room.left, floor: room.floor }))
-      .sort((a, b) => distance(a) - distance(b));
+      .sort((a, b) => this.distanceTo(a, resident) - this.distanceTo(b, resident));
     const eaters = this.guestsByRoom(true);
     const crowd = this.guestsByRoom(false);
     const withSpace = (...wanted: Activity[]) => reachable.filter((room) => wanted.some((one) => {
@@ -612,7 +640,8 @@ export class World {
   private guestsByRoom(eating: boolean): Map<Room, number> {
     const count = new Map<Room, number>();
     for (const { targetX, targetFloor, activity } of this.residents) {
-      if ((activity === 'eat') !== eating) continue;
+      // Quem só foi beber água não ocupa vaga de quem trabalha
+      if ((activity === 'eat') !== eating || activity === 'drink') continue;
       const room = this.layout.roomAt(targetX, targetFloor);
       if (room) count.set(room, (count.get(room) ?? 0) + 1);
     }

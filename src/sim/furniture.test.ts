@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AIR, AIR_OUTLET, BATTERY, BUNK, CHARGER, CLOSET, DINER, DORMITORY, EXHAUST, exhaustWalls, GEARS, isStool, ledsOf, LOOSE_BATTERIES, MATCHBOX, type Modules, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, SPARE_BOTTLE, spareBottlesOf, spotsOf, SPRINKLERS, STATION, WATER, WATER_POSTS, WHEEL, WHEEL_AXLE, WHEEL_REACH, wheelsOf, workSpotsOf, KITCHEN, KITCHEN_POSTS, SHAKER, shakersOf, wallThingsOf, pathLength, pointAlong, STOOL_PATHS, stoolAt, STOOLS,
+  AIR, AIR_OUTLET, BATTERY, BUNK, CHARGER, CLOSET, DINER, drinkSpotsOf, FOUNTAIN, DORMITORY, EXHAUST, exhaustWalls, GEARS, isStool, ledsOf, LOOSE_BATTERIES, COIL, WIRE_COILS, COIL_TALL, coilBottom, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, MATCHBOX, type Modules, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, SPARE_BOTTLE, SPARE_TUBE, SPARE_PARTS, hasSpareBottle, spotsOf, SPRINKLERS, STATION, TOWER_HALF, WATER, WATER_POSTS, WHEEL, WHEEL_AXLE, WHEEL_REACH, wheelsOf, workSpotsOf, KITCHEN, KITCHEN_POSTS, SHAKER, shakersOf, wallThingsOf, pathLength, pointAlong, STOOL_PATHS, stoolAt, STOOLS,
 } from './furniture';
 import { DOOR_HEIGHT, DOOR_HALF, ROOM_INNER } from '../game/rooms';
 import { BACK_WALL, CM, DOOR_DEPTH, FREE_DEPTH, MODULE_WIDTH, RED_HEIGHT_CM, WALL_WIDTH } from './map';
@@ -183,6 +183,94 @@ describe('Sala de gerar energia', () => {
     }
   });
 
+  it('os rolos de fio cabem entre as pilhas soltas e as rodas, fora do caminho', () => {
+    expect(([1, 2, 3] as const).map((modules) => WIRE_COILS[modules].length)).toEqual([3, 11, 17]);
+    const wide = COIL.radius + POWER.wire;
+    for (const modules of [1, 2, 3] as const) for (const coil of WIRE_COILS[modules]) {
+      const { x, depth, level, turn } = coil;
+      // A ponta solta só existe nos de baixo
+      const tail = level ? 0 : COIL.tail;
+      const end = {
+        x: x + Math.cos(turn) * COIL.radius - Math.sin(turn) * tail,
+        depth: depth - Math.sin(turn) * COIL.radius - Math.cos(turn) * tail,
+      };
+      expect(Math.min(depth - wide, end.depth)).toBeGreaterThan(FREE_DEPTH.generate! + 15);
+      expect(depth + wide).toBeLessThan(BACK_WALL - CHARGER.depth);
+      // A roda é redonda: quanto mais alto o rolo, mais ela chega perto. No chão, o que conta é o suporte
+      const across = Math.sqrt(WHEEL_REACH ** 2 - (WHEEL_AXLE - coilBottom(coil) - COIL_TALL) ** 2);
+      for (const wheel of wheelsOf(modules)) {
+        expect(Math.min(Math.abs(x - wheel) - wide, Math.abs(end.x - wheel))).toBeGreaterThan(depth - wide < WHEEL.front + WHEEL.width ? Math.max(42, across) : 42);
+      }
+      for (const battery of LOOSE_BATTERIES[modules]) {
+        const [cos, sin] = battery.turn === 'standing' ? [0, 0] : [Math.cos(battery.turn), Math.abs(Math.sin(battery.turn))];
+        const half = BATTERY.length / 2 + 1;
+        expect(Math.max(
+          Math.abs(x - battery.x) - cos * half - BATTERY.radius * (cos ? sin : 1),
+          Math.abs(depth - battery.depth) - sin * half - BATTERY.radius,
+        ) - wide).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it('as engrenagens de reserva, nas salas média e maior, ficam embaixo dos rolos, longe das rodas e do caminho', () => {
+    expect(([1, 2, 3] as const).map((modules) => SPARE_GEARS[modules].length)).toEqual([0, 2, 3]);
+    for (const modules of [2, 3] as const) for (const { x, depth } of SPARE_GEARS[modules]) {
+      expect(depth - GEAR_REACH).toBeGreaterThan(FREE_DEPTH.generate! + 15);
+      expect(depth + GEAR_REACH).toBeLessThan(BACK_WALL - CHARGER.depth);
+      // O suporte da roda vai até 42 no chão; nessa altura, a roda é mais estreita que ele
+      for (const wheel of wheelsOf(modules)) expect(Math.abs(x - wheel) - GEAR_REACH).toBeGreaterThan(42);
+      // Dois rolos em cima, que não passam da beirada dela
+      const above = WIRE_COILS[modules].filter(({ onGear, ...coil }) => onGear && Math.hypot(coil.x - x, coil.depth - depth) < 3);
+      expect(above.map(coilBottom)).toEqual([GEARS.gear.thick, GEARS.gear.thick + COIL_TALL]);
+      expect(COIL.radius + POWER.wire + 3).toBeLessThan(GEAR_REACH);
+      // Os do chão não encostam nela
+      for (const coil of WIRE_COILS[modules]) {
+        if (!coil.onGear) expect(Math.hypot(coil.x - x, coil.depth - depth)).toBeGreaterThan(GEAR_REACH + COIL.radius + POWER.wire);
+      }
+    }
+  });
+
+  it('os motorzinhos de reserva, um por carregador, não encostam em nada nem entram no caminho', () => {
+    for (const modules of [1, 2, 3] as const) {
+      expect(SPARE_MOTORS[modules]).toHaveLength(modules);
+      for (const { x, depth, turn, bottom = 0 } of SPARE_MOTORS[modules]) {
+        // Os cantos da lata, do pinhão e da tampa de trás, vistos de cima
+        const corners = [
+          [MOTOR.radius, MOTOR.length / 2], [MOTOR.radius, -MOTOR.length / 2],
+          [GEARS.pinion.radius + 1, SPARE_MOTOR_ENDS.front], [MOTOR.radius * 0.72, -SPARE_MOTOR_ENDS.back],
+        ].flatMap(([wide, ahead]) => [-wide!, wide!].map((side) => ({
+          x: x + Math.cos(turn) * side + Math.sin(turn) * ahead!,
+          depth: depth + Math.sin(turn) * side - Math.cos(turn) * ahead!,
+        })));
+        const across = Math.sqrt(WHEEL_REACH ** 2 - (WHEEL_AXLE - bottom - 2 * MOTOR.radius) ** 2);
+        for (const corner of corners) {
+          expect(corner.depth).toBeGreaterThan(FREE_DEPTH.generate! + 15);
+          // Atrás dele passam os fios das rodas, junto ao carregador
+          expect(corner.depth).toBeLessThan(BACK_WALL - CHARGER.depth - 8);
+          for (const wheel of wheelsOf(modules)) expect(Math.abs(corner.x - wheel)).toBeGreaterThan(Math.max(42, across));
+        }
+        // Distância de um ponto até o contorno do motor, tomado como um retângulo da largura da lata
+        const gap = (at: { x: number; depth: number }) => {
+          const [dx, dz] = [at.x - x, depth - at.depth];
+          const [side, ahead] = [Math.cos(turn) * dx - Math.sin(turn) * dz, Math.sin(turn) * dx + Math.cos(turn) * dz];
+          return Math.hypot(
+            Math.max(0, Math.abs(side) - MOTOR.radius),
+            Math.max(0, ahead - SPARE_MOTOR_ENDS.front, -ahead - SPARE_MOTOR_ENDS.back),
+          );
+        };
+        // Se não está no chão, está em cima de um rolo só, com o meio dele bem apoiado
+        const under = WIRE_COILS[modules].filter((coil) => bottom && Math.hypot(coil.x - x, coil.depth - depth) < COIL.radius / 2);
+        expect(under.map((coil) => coilBottom(coil) + COIL_TALL)).toEqual(bottom ? [bottom] : []);
+        for (const coil of WIRE_COILS[modules]) if (!under.includes(coil)) expect(gap(coil)).toBeGreaterThan(COIL.radius + POWER.wire);
+        for (const gear of SPARE_GEARS[modules]) expect(gap(gear)).toBeGreaterThan(GEAR_REACH);
+        for (const battery of LOOSE_BATTERIES[modules]) {
+          const reach = battery.turn === 'standing' ? 0 : Math.cos(battery.turn) * (BATTERY.length / 2 + 1) + Math.abs(Math.sin(battery.turn)) * BATTERY.radius;
+          for (const corner of corners) expect(Math.abs(corner.x - battery.x)).toBeGreaterThan(Math.max(reach, BATTERY.radius));
+        }
+      }
+    }
+  });
+
   it('as engrenagens cabem na roda: a creme presa aos raios, e o pinhão atrás deles', () => {
     const { gear, pinion } = GEARS;
     const back = WHEEL.front + WHEEL.width;
@@ -210,7 +298,7 @@ describe('Sala de tratamento de água', () => {
   /** Meia largura e meia fundura do que fica no chão. As pernas do filtro têm travessas, que passam um pouco delas. */
   const boxes = [
     { ...pump, wide: pump.halfWidth, deep: pump.halfDepth },
-    { ...filter, wide: filter.leg + 9, deep: filter.radius + 6 },
+    { ...filter, wide: TOWER_HALF, deep: filter.radius + 6 },
     { ...bottle, wide: bottle.radius, deep: bottle.radius },
   ];
 
@@ -226,7 +314,7 @@ describe('Sala de tratamento de água', () => {
     const half = MODULE_WIDTH / 2 - WALL_WIDTH;
     for (const { x, depth, wide, deep } of boxes) {
       expect(Math.abs(x) + wide).toBeLessThan(half);
-      expect(depth + deep).toBeLessThan(BACK_WALL);
+      expect(depth + deep).toBeLessThanOrEqual(BACK_WALL);
       expect(depth - deep).toBeGreaterThan(FREE_DEPTH.water! + 15);
     }
     expect(valve.front).toBeGreaterThan(FREE_DEPTH.water! + 15);
@@ -237,11 +325,19 @@ describe('Sala de tratamento de água', () => {
     expect(riser.x - WATER.joint).toBeGreaterThan(bottle.x + bottle.radius);
     expect(riser.x + WATER.joint).toBeLessThan(half);
     expect(filter.top).toBeLessThan(ROOM_INNER.height - WATER.drop - WATER.joint);
-    // O cano da casa desce dentro do topo da bomba, longe da mangueira que sai dela, e passa embaixo dos canos do teto
-    expect(inlet.x - inlet.radius).toBeGreaterThan(pump.x - pump.halfWidth);
-    expect(inlet.x + inlet.radius).toBeLessThan(pump.x);
-    expect(inlet.height - inlet.radius).toBeGreaterThan(pump.height);
-    expect(inlet.height + inlet.radius).toBeLessThan(ROOM_INNER.height - WATER.drop - WATER.joint);
+  });
+
+  it('a bomba fica encostada no alto da parede, e o cano sai de baixo dela', () => {
+    const { bottom, depth } = pump;
+    expect(depth + pump.halfDepth).toBe(BACK_WALL);
+    const pipes = ROOM_INNER.height - WATER.drop - WATER.joint;
+    expect(bottom + pump.height).toBeLessThan(pipes);
+    expect(bottom + pump.height).toBeGreaterThan(pipes - 10);
+    // Sobra cano à mostra entre a curva e a bomba, e o anel da parede não toca o chão
+    expect(bottom - inlet.height - inlet.radius).toBeGreaterThan(25);
+    expect(inlet.height - inlet.radius - 6).toBeGreaterThanOrEqual(0);
+    expect(inlet.height - inlet.radius - 6).toBeLessThan(1);
+    expect(Math.abs(inlet.x - pump.x) + inlet.radius).toBeLessThan(pump.halfWidth);
   });
 
   it('nenhum objeto encosta em outro', () => {
@@ -251,27 +347,101 @@ describe('Sala de tratamento de água', () => {
     }));
   });
 
-  it('as garrafas de reserva cabem entre o cano de uma estação e a bomba da seguinte, junto à parede', () => {
-    expect(([1, 2, 3] as const).map((modules) => spareBottlesOf(modules).length)).toEqual([0, 1, 2]);
-    for (const modules of [2, 3] as const) for (const x of spareBottlesOf(modules)) for (const led of ledsOf(modules)) {
-      expect(Math.abs(x - led - riser.x)).toBeGreaterThan(bottle.radius + WATER.joint + 3);
-      expect(Math.abs(x - led - pump.x)).toBeGreaterThan(bottle.radius + pump.halfWidth + 3);
+  it('o filtro fica no meio do vão entre a bomba e a garrafa', () => {
+    const [left, right] = [pump.x + pump.halfWidth, bottle.x - bottle.radius];
+    expect(filter.x - left).toBeCloseTo(right - filter.x, 5);
+    expect(right - filter.x - TOWER_HALF).toBeGreaterThan(20);
+  });
+
+  it('há um bebedouro por módulo: na frente da garrafa, embaixo do rótulo, e não é lugar de trabalho', () => {
+    expect(([1, 2, 3] as const).map((modules) => drinkSpotsOf('water', modules).length)).toEqual([1, 2, 3]);
+    expect(drinkSpotsOf('cook', 1)).toEqual([]);
+    expect(workSpotsOf('water', 1).map(({ kind }) => kind).sort()).toEqual(['filter', 'valve']);
+    const { height, tall, radius, depth, nozzle, apex } = FOUNTAIN;
+    // O rótulo começa a 84 do chão: ver LABEL, em rooms.glsl
+    expect(height + tall + nozzle.up).toBeLessThan(84);
+    expect(apex).toBeGreaterThan(height + tall + nozzle.up);
+    expect(bottle.depth - bottle.radius - depth - radius).toBeLessThan(0);
+    expect(depth - radius).toBeGreaterThan(FREE_DEPTH.water! + 15);
+    // Quem bebe cabe entre a torre e a bacia
+    const { x } = drinkSpotsOf('water', 1)[0]!;
+    expect(x - filter.x - TOWER_HALF).toBeGreaterThan(15);
+  });
+
+  it('a garrafa de reserva, só na sala maior, cabe entre o cano de uma estação e a bomba da seguinte, junto à parede', () => {
+    expect(([1, 2, 3] as const).map(hasSpareBottle)).toEqual([false, false, true]);
+    for (const led of ledsOf(3)) {
+      expect(Math.abs(SPARE_BOTTLE.x - led - riser.x)).toBeGreaterThan(bottle.radius + WATER.joint + 3);
+      expect(Math.abs(SPARE_BOTTLE.x - led - pump.x)).toBeGreaterThan(bottle.radius + pump.halfWidth + 3);
     }
     expect(SPARE_BOTTLE.depth + bottle.radius).toBeLessThan(BACK_WALL);
     // A tampa passa na frente do cano de água do teto
     expect(SPARE_BOTTLE.depth + 13).toBeLessThan(BACK_WALL - WATER.gap - WATER.joint);
   });
 
-  it('a torneira fica presa na frente da garrafa, com o volante solto dela', () => {
-    expect(valve.x).toBe(bottle.x);
-    expect(valve.front).toBeLessThan(valve.depth);
-    expect(valve.depth).toBeLessThan(bottle.depth - bottle.radius);
+  it('as peças de reposição ficam fora do caminho, sem encostar em nada', () => {
+    expect(([1, 2, 3] as const).map((modules) => SPARE_PARTS[modules].length)).toEqual([6, 14, 19]);
+    for (const modules of [1, 2, 3] as const) {
+      const parts = SPARE_PARTS[modules];
+      const half = (modules * MODULE_WIDTH) / 2 - WALL_WIDTH;
+      const spots = [...workSpotsOf('water', modules), ...drinkSpotsOf('water', modules)];
+      parts.forEach(({ kind, x, depth }, i) => {
+        const name = `${modules}: ${kind} ${x}`;
+        expect(depth, name).toBeGreaterThan(FREE_DEPTH.water! + 15);
+        expect(Math.abs(x) + 9, name).toBeLessThan(half);
+        // A linha por onde se vai até cada lugar, com o corpo de quem anda nela
+        for (const spot of spots) expect(Math.abs(x - spot.x) > 28 || depth > spot.depth + 28, name).toBe(true);
+        for (const led of ledsOf(modules)) {
+          expect(Math.hypot(x - led - inlet.x, depth - pump.depth), name).toBeGreaterThan(inlet.radius + 20);
+          expect(Math.hypot(x - led - bottle.x, depth - bottle.depth), name).toBeGreaterThan(bottle.radius + 14);
+          expect(Math.abs(x - led - filter.x) > TOWER_HALF + 12 || depth < filter.depth - filter.radius - 20, name).toBe(true);
+        }
+        if (hasSpareBottle(modules)) expect(Math.hypot(x - SPARE_BOTTLE.x, depth - SPARE_BOTTLE.depth), name).toBeGreaterThan(bottle.radius + 14);
+        parts.slice(i + 1).forEach((other) => expect(Math.hypot(x - other.x, depth - other.depth), `${name} e ${other.kind}`).toBeGreaterThan(17));
+      });
+    }
   });
 
-  it('quem trabalha tem espaço: na frente da bomba e ao lado do volante', () => {
-    expect(pump.depth - pump.halfDepth - WATER_POSTS.filter.depth).toBeGreaterThan(15);
-    expect(valve.x - valve.radius - WATER_POSTS.valve.x).toBeGreaterThan(10);
-    expect(WATER_POSTS.valve.x - WATER_POSTS.filter.x).toBeGreaterThan(60);
+  it('os tubos de reposição encostam na parede sem atravessá-la, e não batem na bomba nem no cano da garrafa', () => {
+    const wide = WATER.pipe * 1.2;
+    for (const { x, turn } of SPARE_PARTS[1].filter(({ kind }) => kind === 'tube')) {
+      expect(x - Math.sin(turn) * SPARE_TUBE.length - WATER.pipe).toBeGreaterThan(-MODULE_WIDTH / 2 + WALL_WIDTH);
+      expect(x - Math.tan(turn) * pump.bottom + wide).toBeLessThan(pump.x - pump.halfWidth - 1.5);
+    }
+    for (const modules of [2, 3] as const) {
+      const back = SPARE_PARTS[modules].filter(({ kind }) => kind === 'tubeBack');
+      expect(back).toHaveLength(4);
+      const [left, right] = ledsOf(modules);
+      for (const { x, turn } of back) for (const at of [x, x - Math.sin(turn) * SPARE_TUBE.length]) {
+        expect(at - wide).toBeGreaterThan(left! + riser.x + WATER.joint);
+        expect(at + wide).toBeLessThan(right! + pump.x - pump.halfWidth - 1.5);
+      }
+    }
+    // Passam embaixo do cano de água do fundo
+    expect(SPARE_TUBE.length).toBeLessThan(ROOM_INNER.height - WATER.drop - WATER.joint);
+  });
+
+  it('o registro fica no cano da bomba, e quem o gira não bate a cabeça nela nem na parede', () => {
+    const { x, front, depth } = valve;
+    expect(x).toBe(inlet.x);
+    expect(front).toBeLessThan(depth);
+    expect(depth).toBeLessThan(pump.depth - inlet.radius);
+    // O volante cabe entre o chão e a bomba, e acima da curva do cano
+    expect(valve.height + valve.radius).toBeLessThanOrEqual(pump.bottom);
+    expect(valve.height - valve.radius).toBeGreaterThan(inlet.height + inlet.radius);
+    expect(pump.depth - pump.halfDepth - front).toBeGreaterThan(15);
+  });
+
+  it('quem trabalha tem espaço: na frente da torre do filtro e ao lado do volante', () => {
+    expect(WATER_POSTS.filter.x).toBe(0);
+    expect(filter.depth - filter.radius - 6 - WATER_POSTS.filter.depth).toBeGreaterThan(20);
+    expect(WATER_POSTS.valve.x - valve.radius).toBeGreaterThan(10);
+    // Entre o volante e a torre
+    expect(filter.x - TOWER_HALF - valve.x - WATER_POSTS.valve.x).toBeGreaterThan(20);
+    for (const modules of [1, 2, 3] as const) {
+      const [atFilter, atValve] = workSpotsOf('water', modules);
+      expect(Math.abs(atValve!.x - atFilter!.x)).toBeGreaterThan(60);
+    }
   });
 });
 

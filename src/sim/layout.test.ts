@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { spotsOf, BUNK, CLOSET, type Modules, WHEEL, WHEEL_DEPTH, wheelsOf } from './furniture';
 import { Layout, readPlan } from './layout';
+import { DOOR_HALF } from '../game/rooms';
 import { CELL_WIDTH, DOOR_DEPTH, MODULE_WIDTH, WALL_WIDTH } from './map';
 
 const layoutOf = (...floors: string[]) => new Layout(readPlan(floors));
@@ -119,7 +120,10 @@ describe('Layout: por onde se anda', () => {
         const [nearest, deepest] = layout.depthRange(x, 0);
         expect(nearest).toBeLessThanOrEqual(deepest);
       }
-      expect(layout.depthRange(WALL_WIDTH, 0)).toEqual([DOOR_DEPTH, DOOR_DEPTH]);
+      expect(layout.depthRange(WALL_WIDTH - 2, 0)).toEqual([DOOR_DEPTH, DOOR_DEPTH]);
+      // Enquanto o corpo ainda está no vão, ninguém encosta no batente
+      const [nearest, deepest] = layout.depthRange(WALL_WIDTH + 10, 0);
+      expect(Math.max(DOOR_DEPTH - nearest, deepest - DOOR_DEPTH) + 19).toBeLessThan(DOOR_HALF);
     }
   });
 

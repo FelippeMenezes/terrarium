@@ -7,8 +7,8 @@ import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/closetBrand.ts';
 import * as layout from '../../src/game/rooms.ts';
 import { lightingOf } from '../../src/game/roomLights.ts';
 import {
-  AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, CHARGER, CLOSET, DINER, DORMITORY, EXHAUST, exhaustWalls, GEARS, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
-  SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, SPARE_BOTTLE, spareBottlesOf, SPRINKLERS, STATION, WATER, WHEEL, WHEEL_AXLE, WHEEL_REACH,
+  AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, CHARGER, CLOSET, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, DORMITORY, EXHAUST, exhaustWalls, FOUNTAIN, GEARS, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
+  SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_BOTTLE, SPARE_TUBE, SPARE_PARTS, hasSpareBottle, SPRINKLERS, STATION, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH,
 } from '../../src/sim/furniture.ts';
 import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/map.ts';
 import { cutCharts, extractSurface, flatten, normalOf, simplify, unwrap } from './mesh.js';
@@ -39,7 +39,7 @@ const MOTHERBOARDS = { width: MODULE_WIDTH / 2, height: layout.ROOM_INNER.height
 const WATER_SHEET = { width: 160, height: 40 };
 const WATER_PRINTS = [
   { x: 0, y: 0, width: STATION.bottle.radius * 2, height: 35, kind: 'bottle' },
-  { x: 64, y: 0, width: (STATION.filter.leg + 9) * 2, height: 8.6, kind: 'stick' },
+  { x: 64, y: 0, width: TOWER_HALF * 2, height: 8.6, kind: 'stick' },
   { x: 64, y: 14, width: 28, height: 13, kind: 'pump' },
 ];
 /** Na ordem dos #define de PUMP_AT em diante, em rooms.glsl. No shader, z cresce para a frente. */
@@ -52,7 +52,8 @@ const stationNumbers = () => {
     valve.x, valve.height, valve.radius, z(valve.front), z(valve.depth),
     bottle.x, bottle.radius, bottle.height, z(bottle.depth),
     inlet.x, inlet.height, inlet.radius, riser.x, riser.bottom,
-    SPARE_BOTTLE.x - MODULE_WIDTH / 2, z(SPARE_BOTTLE.depth),
+    pump.bottom,
+    FOUNTAIN.radius, FOUNTAIN.height, FOUNTAIN.tall, z(FOUNTAIN.depth), FOUNTAIN.nozzle.x, FOUNTAIN.nozzle.up,
   ];
 };
 
@@ -130,6 +131,11 @@ try {
       gl.uniform2f(at('uStool'), ...room.stool);
       gl.uniform1f(at('uOutlet'), room.outlet);
       gl.uniform3fv(at('uLoose'), room.loose);
+      gl.uniform4fv(at('uParts'), room.parts);
+      gl.uniform4fv(at('uCoils'), room.coils);
+      gl.uniform2fv(at('uGears'), room.gears);
+      gl.uniform4fv(at('uMotors'), room.motors);
+      gl.uniform2f(at('uSpareBottle'), ...room.spareBottle);
       gl.uniform4f(at('uSprinklers'), ...room.sprinklers);
       gl.uniform3fv(at('uAmbient'), room.ambient);
       gl.uniform3fv(at('uLampAt'), room.lamps.flatMap((lamp) => lamp.at));
@@ -246,6 +252,10 @@ try {
     gl.uniform1i(at('uMotherboard'), 2);
     gl.uniform1f(at('uMotherboards'), l.motherboards);
     gl.uniform1fv(at('uStation'), l.station);
+    gl.uniform1f(at('uSpareTube'), l.spareTube);
+    gl.uniform2f(at('uCoil'), ...l.coil);
+    gl.uniform4f(at('uGear'), ...l.gear);
+    gl.uniform3f(at('uPinion'), ...l.pinion);
     gl.uniform1i(at('uWaterPrints'), 3);
     gl.uniform4fv(at('uPrints'), l.prints);
     gl.uniform1i(at('uExhaust'), 4);
@@ -329,6 +339,10 @@ try {
     battery: [BATTERY.radius, BATTERY.length, BATTERY.bottom, 0],
     batteries: BATTERY.at,
     station: stationNumbers(),
+    spareTube: SPARE_TUBE.length,
+    coil: [COIL.radius, COIL.tail],
+    pinion: [GEARS.pinion.radius, GEARS.pinion.teeth, GEARS.pinion.thick],
+    gear: [GEARS.gear.radius, GEARS.gear.teeth, GEARS.gear.thick, GEAR_REACH],
     prints: printPlaces(WATER_PRINTS, WATER_SHEET),
     kitchen: kitchenNumbers(),
     exhaust: [EXHAUST.y, EXHAUST.half, EXHAUST.thick, EXHAUST.frame],
@@ -421,6 +435,17 @@ function roomOf(activity, modules) {
     // Em pé, o giro não importa: 9 é o aviso
     loose: Array.from({ length: 4 }, (_, i) => LOOSE_BATTERIES[modules][i]).flatMap((battery) => (
       battery ? [battery.x, front - battery.depth, battery.turn === 'standing' ? 9 : battery.turn] : [AWAY, AWAY, 0])),
+    spareBottle: [hasSpareBottle(modules) ? SPARE_BOTTLE.x : AWAY, front - SPARE_BOTTLE.depth],
+    // Altura -1: não há rolo
+    coils: Array.from({ length: 17 }, (_, i) => WIRE_COILS[modules][i]).flatMap((coil) => (
+      coil ? [coil.x, front - coil.depth, coil.turn, coilBottom(coil)] : [AWAY, AWAY, 0, -1])),
+    gears: Array.from({ length: 3 }, (_, i) => SPARE_GEARS[modules][i]).flatMap((gear) => (
+      gear ? [gear.x, front - gear.depth] : [AWAY, AWAY])),
+    motors: Array.from({ length: 3 }, (_, i) => SPARE_MOTORS[modules][i]).flatMap((motor) => (
+      motor ? [motor.x, front - motor.depth, motor.turn, motor.bottom ?? 0] : [AWAY, AWAY, 0, 0])),
+    // Tipo 0: não há peça
+    parts: Array.from({ length: 19 }, (_, i) => SPARE_PARTS[modules][i]).flatMap((part) => (
+      part ? [part.x, front - part.depth, part.turn, PART_KINDS.indexOf(part.kind) + 1] : [AWAY, AWAY, 0, 0])),
     ambient,
     // No jogo a profundidade cresce para o fundo; no shader, z cresce para a frente.
     lamps: lamps.map(({ at: [x, y, depth], ...lamp }) => ({ ...lamp, at: [x, y, front - depth] })),
@@ -469,15 +494,22 @@ function waterPiece(x, y, depth, modules) {
   const leds = ledsOf(modules);
   const module = leds.reduce((near, led, i) => (Math.abs(x - led) < Math.abs(x - leds[near]) ? i : near), 0);
   const from = x - leds[module];
-  const spare = spareBottlesOf(modules).findIndex((at) => Math.hypot(x - at, depth - SPARE_BOTTLE.depth) < STATION.bottle.radius + 1);
-  if (spare >= 0) return `spare${spare}`;
+  if (hasSpareBottle(modules) && Math.hypot(x - SPARE_BOTTLE.x, depth - SPARE_BOTTLE.depth) < STATION.bottle.radius + 1) return 'spare';
+  const part = SPARE_PARTS[modules].findIndex((one) => (one.kind === 'tube'
+    ? x < one.x + 5 && Math.abs(depth - one.depth) < 6 : one.kind === 'tubeBack'
+      ? y < SPARE_TUBE.length + 2 && depth > one.depth - 6 && Math.abs(x - one.x + Math.sin(one.turn) * y) < 6 : y < 26 && Math.hypot(x - one.x, depth - one.depth) < 13));
+  if (part >= 0) return `part${part}`;
   const { pump, filter, valve, bottle, riser } = STATION;
-  if (from < pump.x + pump.halfWidth + 2 && y < pump.height + 12) return `pump${module}`;
+  // Antes da bomba: o registro fica embaixo dela
+  if (Math.abs(from - valve.x) < 13 && y > 26 && y < valve.height + 12 && depth < valve.depth + 17) return `valve${module}`;
+  // A etiqueta da bomba: sozinha, ganha mais pontos sem inchar a bomba inteira
+  if (depth < pump.depth - pump.halfDepth + 2 && Math.abs(from - pump.x + 2) < 24 && Math.abs(y - pump.bottom - 59) < 13) return `label${module}`;
+  if (from < pump.x + pump.halfWidth + 2 && y < pump.bottom + pump.height + 12) return `pump${module}`;
   // O cano de caneta que sai da garrafa
   if (Math.abs(from - riser.x) < 7 && y > 2) return `riser${module}`;
-  if (Math.abs(from - valve.x) < 13 && y > 26 && y < valve.height + 12 && depth < valve.depth + 17) return `valve${module}`;
+  if (Math.abs(from - bottle.x) < FOUNTAIN.radius + 3 && depth < bottle.depth - bottle.radius - 0.5) return `fountain${module}`;
   if (Math.hypot(from - bottle.x, depth - bottle.depth) < bottle.radius + 1) return `bottle${module}`;
-  if (Math.abs(from - filter.x) < filter.leg + 10 && y > 44) return `filter${module}`;
+  if (Math.abs(from - filter.x) < TOWER_HALF + 1 && y > 44) return `filter${module}`;
   return null;
 }
 
@@ -585,6 +617,20 @@ async function buildMesh(page, scene) {
     const loose = LOOSE_BATTERIES[scene.modules].findIndex((battery) =>
       Math.hypot(x - battery.x, z - edge + battery.depth) < (battery.turn === 'standing' ? 8 : 25));
     if (scene.activity === 'generate' && loose >= 0 && y < (LOOSE_BATTERIES[scene.modules][loose].turn === 'standing' ? 46 : 14)) piece = `battery${loose}`;
+    // Nos rolos de fio, cada volta tem só 3 mm
+    const coil = WIRE_COILS[scene.modules].findIndex((one) => Math.hypot(x - one.x, z - edge + one.depth) < COIL.radius + COIL.tail
+      && Math.floor((y - coilBottom(one)) / COIL_TALL) === 0);
+    if (scene.activity === 'generate' && coil >= 0) piece = `coil${coil}`;
+    const gear = SPARE_GEARS[scene.modules].findIndex((one) => Math.hypot(x - one.x, z - edge + one.depth) < GEAR_REACH + 1
+      && y < GEARS.gear.thick + 0.6);
+    if (scene.activity === 'generate' && gear >= 0) piece = `gear${gear}`;
+    const motor = SPARE_MOTORS[scene.modules].findIndex((one) => {
+      const [dx, dz] = [x - one.x, z - edge + one.depth];
+      const ahead = Math.sin(one.turn) * dx + Math.cos(one.turn) * dz;
+      return Math.abs(Math.cos(one.turn) * dx - Math.sin(one.turn) * dz) < MOTOR.radius + 0.6
+        && ahead < SPARE_MOTOR_ENDS.front + 0.6 && ahead > -SPARE_MOTOR_ENDS.back - 0.6 && Math.abs(y - (one.bottom ?? 0) - MOTOR.radius) < MOTOR.radius + 0.6;
+    });
+    if (scene.activity === 'generate' && motor >= 0) piece = `motor${motor}`;
     // Os sprinklers são pequenos e ficam perto do vidro: também precisam de mais pontos
     const { at, depth } = SPRINKLERS[scene.modules];
     const sprinkler = at.findIndex((middle) => Math.abs(x - middle) < 8);
@@ -606,7 +652,7 @@ async function buildMesh(page, scene) {
   }
   const furniture = [...pieces].flatMap(([piece, triangles]) =>
     cutCharts({ positions: light.positions, triangles })
-      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge)/.test(piece) ? 8 : piece === 'calendar' ? 6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve)/.test(piece) ? 3 : piece === 'closet' ? 1.2 : piece.startsWith('pump') ? 1.5 : 2 })));
+      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge)/.test(piece) ? 8 : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear)/.test(piece) ? 3 : piece === 'closet' ? 1.2 : /^(pump|part)/.test(piece) ? 1.5 : 2 })));
   const mesh = unwrap([...shell, ...furniture], ...layout.atlasSize(scene.activity, scene.modules), layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];

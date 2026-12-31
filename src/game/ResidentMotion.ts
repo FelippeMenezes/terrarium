@@ -3,9 +3,10 @@ import { BUNK } from '../sim/furniture';
 import type { Layout } from '../sim/layout';
 import { CHANGE } from '../sim/changing';
 import type { Resident } from '../sim/types';
-import { FRIDGE_SECONDS, SERVE_SECONDS, STEP_SECONDS } from '../sim/World';
+import { DRINK_SECONDS, FRIDGE_SECONDS, SERVE_SECONDS, STEP_SECONDS } from '../sim/World';
 import { IDLE_SECONDS, isLying, lieSeat, lieSwing, RUN_CYCLE, RUNG, WALK_CYCLE, type Clip } from './characters';
 import { jumpHeight } from './closetVisit';
+import { isDrinking } from './Fountain';
 import { fridgeVisit, PAN_SECONDS } from './Kitchen';
 import { isAsleep } from './snore';
 import { isTreatingWater, valveTurn } from './Valves';
@@ -126,6 +127,7 @@ export class ResidentMotion {
       if (isTreatingWater(resident)) {
         return resident.spot === 'valve' ? play('valve', valveTurn(resident.id, now).cycle) : play('inspect', seconds / 7);
       }
+      if (isDrinking(resident)) return play('drink', Math.max(0, lerp(resident.elapsed - STEP_SECONDS, resident.elapsed, progress)) / DRINK_SECONDS);
       if (resident.spot === 'fridge') {
         return play('fetch', fridgeVisit({ remaining: lerp(resident.remaining + STEP_SECONDS, resident.remaining, progress) }, FRIDGE_SECONDS));
       }

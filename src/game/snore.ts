@@ -36,7 +36,7 @@ export function letterAt(out: Letter, index: number, cycle: number, since: numbe
 }
 
 /** Boca, a partir do meio da cabeça: a mesma que o shader pinta (`face`, em ResidentModels.ts). */
-const MOUTH: Vec3 = [0, -5.35 * HEAD_SCALE, 9.4 * HEAD_SCALE];
+export const MOUTH: Vec3 = [0, -5.35 * HEAD_SCALE, 9.4 * HEAD_SCALE];
 const mouths = new Map<string, Vec3>();
 
 /** Onde fica a boca de quem dorme, a partir dos pés, em unidades do mapa: lado, altura e frente. */

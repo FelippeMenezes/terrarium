@@ -26,8 +26,13 @@ export const GRAVEL_HEIGHT = 80;
 /** Vão das portas nas paredes laterais: metade da largura e altura. */
 export const DOOR_HALF = 34;
 export const DOOR_HEIGHT = 98;
-/** Raio do cano do elevador. O meio dele fica em DOOR_DEPTH. */
+/** Raio do cano do elevador. */
 export const PIPE_RADIUS = 44;
+/**
+ * Do vidro até o meio do cano. Ele é mais largo que a porta: no mesmo centro dela, a luva da emenda passaria da frente do
+ * aquário. Por isso fica um pouco mais para o fundo.
+ */
+export const PIPE_DEPTH = DOOR_DEPTH + 6;
 /** Meia largura da faixa fechada do cano, entre as duas portas laterais. */
 export const STRIP_HALF = 28;
 

@@ -3,6 +3,7 @@ import type { Layout, Room } from '../sim/layout';
 import type { Resident } from '../sim/types';
 import { FRIDGE_SECONDS, RUN_SPEED } from '../sim/World';
 import { smooth } from './characters';
+import { type Fountain, fountainsOf, runFountains } from './Fountain';
 import { type FridgeDoor, fridgesOf, swingFridges } from './Kitchen';
 import { turnValves, type Valve, valvesOf } from './Valves';
 
@@ -40,12 +41,15 @@ export class Wheels {
   readonly valves: Valve[];
   /** E as portas das geladeiras: ver Kitchen.ts. */
   readonly fridges: FridgeDoor[];
-  /** Alguma roda, volante ou porta de geladeira girou neste quadro. */
+  /** E os jatos dos bebedouros: ver Fountain.ts. */
+  readonly fountains: Fountain[];
+  /** Alguma roda, volante, porta de geladeira ou jato se mexeu neste quadro. */
   moving = false;
 
   constructor(layout: Layout) {
     this.valves = valvesOf(layout);
     this.fridges = fridgesOf(layout);
+    this.fountains = fountainsOf(layout);
     this.all = layout.rooms.filter(({ activity }) => activity === 'generate').flatMap((room) =>
       wheelsOf(room.modules).map((x) => ({ room, x: room.left + room.width / 2 + x, floor: room.floor, angle: 0, speed: 0 })));
   }
@@ -54,7 +58,8 @@ export class Wheels {
     // Depois de uma travada longa, não tenta recuperar tudo.
     const time = Math.min(delta, 250);
     const swinging = swingFridges(this.fridges, residents, time, FRIDGE_SECONDS);
-    this.moving = turnValves(this.valves, residents, now) || swinging;
+    const running = runFountains(this.fountains, residents);
+    this.moving = turnValves(this.valves, residents, now) || swinging || running;
     for (const wheel of this.all) {
       const runner = residents.find((resident) => isRunningInWheel(resident)
         && resident.targetFloor === wheel.floor && Math.abs(resident.targetX - wheel.x) < 1);

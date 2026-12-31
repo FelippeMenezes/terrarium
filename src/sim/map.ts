@@ -30,10 +30,11 @@ export const BOARD_THICKNESS = GLASS_THICKNESS / 3;
  */
 export const WALL_WIDTH = BOARD_THICKNESS + GLASS_THICKNESS / 2;
 /**
- * Distância do vidro até o meio das portas laterais e do elevador. As portas passam na frente
- * dos móveis, que podem encostar na parede.
+ * Distância do vidro até o meio das portas laterais. Entre ele e a beirada delas sobram só 10 unidades, um terço do que
+ * já foi (pedido do dono), para deixar mais espaço livre atrás. As portas passam na frente dos móveis, que podem
+ * encostar na parede.
  */
-export const DOOR_DEPTH = 64;
+export const DOOR_DEPTH = 44;
 /** Distância do vidro até a parede do fundo. */
 export const BACK_WALL = 244;
 /** Corredor livre entre o vidro e os móveis. */
