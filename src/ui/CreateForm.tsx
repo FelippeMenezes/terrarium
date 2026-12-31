@@ -41,7 +41,7 @@ export function CreateForm() {
     const trimmed = name.trim();
     if (!trimmed) return;
     const look = { gender, build, skin, hair, hairStyle, outfit };
-    const resident = world.add({ name: trimmed, attributes, look });
+    const resident = world.bring({ name: trimmed, attributes, look });
     setFull(!resident);
     if (!resident) return;
     session.selectedId = resident.id;

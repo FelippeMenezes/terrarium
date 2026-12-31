@@ -17,6 +17,7 @@ import { Closets3D } from './Closets3D.ts';
 import { Curtains3D } from './Curtains3D.ts';
 import { Elevators3D } from './Elevators3D.ts';
 import { FarPhoto } from './FarPhoto.ts';
+import { Hatch3D } from './Hatch3D.ts';
 import { House3D } from './House3D.ts';
 import { Machinery3D } from './Machinery3D.ts';
 import { RoomMeshes } from './RoomMeshes.ts';
@@ -53,6 +54,7 @@ export class Scenery3D {
   private machinery3D!: Machinery3D;
   private toilets!: Toilets3D;
   private curtains!: Curtains3D;
+  private hatch!: Hatch3D;
   private readonly stoves: Stove[];
   private readonly panPose = restingPan();
   private readonly panLight = new Float32Array(LIGHT_SIZE);
@@ -126,6 +128,7 @@ export class Scenery3D {
     // Fora da foto da visão de longe, porque giram; e depois da profundidade das paredes, que podem cobri-las.
     this.machinery3D.draw(view, visible);
     this.curtains.draw(view, visible);
+    this.hatch.draw(view);
     this.tank.drawFrame(view);
     this.walls.draw(view);
     this.drawHidingPlaces(view);
@@ -278,6 +281,7 @@ export class Scenery3D {
     this.machinery3D = new Machinery3D(gl, this.machinery);
     this.toilets = new Toilets3D(gl, this.machinery.toilets, refresh);
     this.curtains = new Curtains3D(gl, this.machinery.curtains);
+    this.hatch = new Hatch3D(gl, this.machinery.lid);
     this.elevators = new Elevators3D(gl, this.layout, this.doors);
     this.shadows = new Shadows(gl);
     this.models = new ResidentModels(gl, refresh);

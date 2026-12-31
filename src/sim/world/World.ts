@@ -1,5 +1,5 @@
 // A porta de entrada da simulação. O World guarda os Reds, a planta e o sorteio, e oferece só o que o resto do jogo
-// precisa: criar um Red (`add`), achá-lo (`find`), mandá-lo a uma sala (`send`) e avançar o tempo (`step`).
+// precisa: criar um Red (`add`), trazê-lo de fora (`bring`), achá-lo (`find`), mandá-lo a uma sala (`send`) e avançar o tempo (`step`).
 // As regras ficam nos outros arquivos desta pasta, um por assunto.
 
 import { Layout, type Room } from '../aquarium/layout.ts';
@@ -9,13 +9,14 @@ import { createRandom } from '../random.ts';
 import { FULL_ENERGY } from '../residents/mood.ts';
 import { problemWith } from '../residents/newResident.ts';
 import type { NewResident, Resident } from '../types.ts';
+import { moveHatch } from './arrivals.ts';
 import { perform, startNextActivity } from './activities.ts';
 import { createResident } from './createResident.ts';
 import { move } from './moving.ts';
 import { isInsideToilet } from './quickStops.ts';
 import { isInBunk } from './romanceRoutine.ts';
 import { RESTING_ROOMS } from './roomChoice.ts';
-import { MAX_RESIDENTS } from './settings.ts';
+import { ARRIVAL_SECONDS, MAX_RESIDENTS, STEP_SECONDS } from './settings.ts';
 import { middleOf, type WorldState } from './WorldState.ts';
 
 /** O mundo do jogo. Não sabe que existe tela: por isso pode ser testado sozinho e, um dia, rodar em um servidor. */
@@ -23,24 +24,42 @@ export class World implements WorldState {
   readonly residents: Resident[] = [];
   readonly layout: Layout;
   readonly random: () => number;
+  readonly hatch = { open: 0, previousOpen: 0 };
+  /** Segundos até a próxima chegada. */
+  untilArrival = ARRIVAL_SECONDS;
   private nextId = 1;
 
-  /** Sem `layout`, sorteia um aquário a partir da mesma semente. */
-  constructor(seed: number, layout?: Layout) {
+  /**
+   * Sem `layout`, sorteia um aquário a partir da mesma semente. `stranger`: quem é a próxima pessoa encolhida, pela ordem
+   * de chegada. Sem ele, ninguém chega sozinho.
+   */
+  constructor(seed: number, layout?: Layout, private readonly stranger: ((position: number) => NewResident) | null = null) {
     this.layout = layout ?? new Layout(randomPlan(createRandom(seed)));
     this.random = createRandom(seed);
   }
 
   /**
-   * Põe um Red novo, à toa, em uma sala aberta. Devolve null quando o aquário está cheio. `energy`: quem o jogador cria
-   * chega com ela cheia; só os Reds que já estavam no aquário podem vir cansados.
+   * Põe um Red à toa em uma sala aberta, como se já morasse no aquário. Devolve null quando está cheio. `energy`: só os
+   * que já estavam aqui podem vir cansados.
    */
   add(data: NewResident, energy = FULL_ENERGY): Resident | null {
+    return this.admit(data, energy, null);
+  }
+
+  /**
+   * Traz de fora alguém que acabou de ser encolhido, com a energia cheia: ele espera a tampa da entrada abrir e entra a
+   * pé. Em um aquário sem entrada, já aparece dentro. Devolve null quando está cheio.
+   */
+  bring(data: NewResident): Resident | null {
+    return this.admit(data, FULL_ENERGY, this.layout.entrance);
+  }
+
+  private admit(data: NewResident, energy: number, entrance: Room | null): Resident | null {
     if (this.residents.length >= MAX_RESIDENTS) return null;
     // O painel só oferece o que serve. Chegar aqui é erro de programação, não escolha do jogador.
     const problem = problemWith(data);
     if (problem) throw new Error(problem);
-    const resident = createResident(this, this.nextId++, data, energy);
+    const resident = createResident(this, this.nextId++, data, energy, entrance);
     this.residents.push(resident);
     return resident;
   }
@@ -87,10 +106,21 @@ export class World implements WorldState {
     return true;
   }
 
+  /** A cada ARRIVAL_SECONDS chega mais um. Com o aquário cheio, a vez passa, e o relógio recomeça. */
+  private receiveStrangers(): void {
+    if (!this.stranger || !this.layout.entrance) return;
+    this.untilArrival -= STEP_SECONDS;
+    if (this.untilArrival > 0) return;
+    this.untilArrival += ARRIVAL_SECONDS;
+    this.bring(this.stranger(this.nextId - 1));
+  }
+
   /** Avança a simulação em um passo de STEP_SECONDS. */
   step(): void {
     // Antes de todos se mexerem: no quarto, um Red do casal move os dois
     for (const resident of this.residents) rememberPosition(resident);
+    this.receiveStrangers();
+    moveHatch(this);
     for (const resident of this.residents) {
       if (resident.state === 'moving') move(this, resident);
       else perform(this, resident);

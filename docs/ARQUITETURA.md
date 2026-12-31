@@ -35,17 +35,17 @@ Os dois mostram a mesma coisa, porque o que decide movimento e pose fica fora de
 
 ### `src/sim`: as regras
 
-- `aquarium/`: o prédio. `map.ts` tem as medidas; `layout.ts` lê a planta e calcula salas, portas e caminhos; `randomPlan.ts` sorteia uma planta; `glassFloor.ts` faz o andar de vidro; `readPlan.ts` lê plantas escritas como texto, para os testes
+- `aquarium/`: o prédio. `map.ts` tem as medidas; `layout.ts` lê a planta e calcula salas, portas e caminhos; `randomPlan.ts` sorteia uma planta; `glassFloor.ts` faz o andar de vidro; `entrance.ts` põe a sala por onde os Reds chegam; `readPlan.ts` lê plantas escritas como texto, para os testes
 - `furniture/`: o tamanho e o lugar de cada móvel, um arquivo por ambiente, em centímetros de verdade
 - `residents/`: o que um Red pode ser, vestir e comer, as habilidades dele (`attributes.ts`), o jeito dele (`mood.ts`) e os relógios do banheiro e do casal no quarto (`romance.ts`)
-- `world/`: a vida deles. `World.ts` é a porta de entrada; `settings.ts` tem os números que ditam o ritmo; os outros arquivos cuidam de um assunto cada (caminhada, passatempos de quem está à toa, cozinha, postos de trabalho, casal no quarto...)
+- `world/`: a vida deles. `World.ts` é a porta de entrada; `settings.ts` tem os números que ditam o ritmo; os outros arquivos cuidam de um assunto cada (caminhada, chegada pela tampa da entrada, passatempos de quem está à toa, cozinha, postos de trabalho, casal no quarto...)
 - `random.ts`: o sorteio com semente
 
 ### `src/game`: o desenho
 
 - `scene/`: o laço do jogo, a câmera e a mão do jogador
 - `residents/`: o corpo, as animações (`poses/`, um arquivo por assunto), o esqueleto e as roupas
-- `mechanisms/`: o que se mexe no cenário, só na aparência: portas, rodas, volantes, geladeiras
+- `mechanisms/`: o que se mexe no cenário, só na aparência: portas, rodas, volantes, geladeiras, a tampa da entrada
 - `scenery/`: medidas e cores do cenário que os dois modos dividem
 - `world3d/`: cada parte do mundo em 3D
 - `images/`: cada parte do mundo em fotos
@@ -62,6 +62,7 @@ Os dois mostram a mesma coisa, porque o que decide movimento e pose fica fora de
 ## Onde mexer para...
 
 - **mudar o ritmo do jogo:** `src/sim/world/settings.ts`
+- **mudar de quanto em quanto tempo chega um Red:** `ARRIVAL_SECONDS`, em `src/sim/world/settings.ts`; como ele entra, em `arrivals.ts`
 - **mudar o que um Red à toa faz:** `src/sim/world/chooseActivity.ts`
 - **mudar quem sai de uma sala de trabalho cheia:** `whoLeaves`, em `src/sim/world/workPosts.ts`
 - **criar uma roupa:** veja o README

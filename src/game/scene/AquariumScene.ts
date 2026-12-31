@@ -27,7 +27,7 @@ export class AquariumScene extends Phaser.Scene {
   /** Só sem placa de vídeo. */
   private sprites: ResidentSprites | null = null;
   private readonly doors = new Doors(world.layout);
-  private readonly machinery = new Machinery(world.layout);
+  private readonly machinery = new Machinery(world.layout, world.hatch);
   private map!: AquariumMap;
   private control!: CameraControl;
   /** Milissegundos que já passaram na tela e ainda não na simulação. */
@@ -82,7 +82,7 @@ export class AquariumScene extends Phaser.Scene {
       motion.update(progress, delta, this.time.now, visible, this.project);
     }
     this.doors.update(delta, this.motions.values());
-    this.machinery.update(delta, world.residents, this.time.now);
+    this.machinery.update(delta, world.residents, this.time.now, progress);
     this.map.drawMoving(visible);
     if (this.sprites) {
       this.sprites.draw(this.motions, session.selectedId);

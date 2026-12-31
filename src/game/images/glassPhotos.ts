@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import type { Layout } from '../../sim/aquarium/layout.ts';
-import { FLOORS, MODULE_WIDTH } from '../../sim/aquarium/map.ts';
-import { GLASS, glassDecks, glassWalls, JOINT, JOINT_HALF, onRoof, wallJoints } from '../scenery/glass.ts';
+import { FLOORS } from '../../sim/aquarium/map.ts';
+import { GLASS, glassRims, glassWalls, JOINT, JOINT_HALF, onRoof, type RimPart, wallJoints } from '../scenery/glass.ts';
 import { BOARD_THICKNESS, floorY, GLASS_THICKNESS, MAP_WIDTH, ROOM_INNER, SIDE_MARGIN } from '../scenery/rooms.ts';
 import { addPhoto, fillGradient } from './photo.ts';
 
@@ -16,17 +16,10 @@ const SCALE = 3;
 /** As emendas de cima e de baixo de uma parede cobrem a tábua e avançam um pouco sobre o vidro. */
 const OVER = JOINT_HALF - BOARD_THICKNESS / 2;
 const WALL_HEIGHT = ROOM_INNER.height + (BOARD_THICKNESS + OVER) * 2;
-/** Grossura do vidro deitado das salas de vidro: ele ocupa também o lugar da tábua. */
-const DECK_HEIGHT = GLASS_THICKNESS + BOARD_THICKNESS;
-
-/** Ao lado de uma sala de vidro (`bare`) não há tábua, e o vidro toma o lugar dela. */
-const extra = (bare: boolean) => (bare ? BOARD_THICKNESS : 0);
-const wallName = ([left, right]: readonly [boolean, boolean]) => `glass-wall-${Number(left)}${Number(right)}`;
-const deckName = (width: number) => `glass-deck-${width}`;
 
 /** Pinta todas as peças e diz onde cada uma vai. */
 export function addGlass(scene: Phaser.Scene, layout: Layout): GlassPiece[] {
-  return [...addJoints(scene, layout), ...addWalls(scene, layout), ...addDecks(scene, layout), ...addEnds(scene)];
+  return [...addJoints(scene, layout), ...addWalls(scene, layout), ...addRims(scene, layout), ...addEnds(scene)];
 }
 
 /** Uma foto na régua do mapa: `draw` pinta em unidades, e não em pontos da imagem. */
@@ -64,19 +57,12 @@ function addJoints(scene: Phaser.Scene, layout: Layout): GlassPiece[] {
 
 /** O vidro em pé de cada parede. */
 function addWalls(scene: Phaser.Scene, layout: Layout): GlassPiece[] {
-  const walls = glassWalls(layout);
-  for (const bare of new Map(walls.map((wall) => [wallName(wall.bare), wall.bare])).values()) {
-    const width = GLASS_THICKNESS + extra(bare[0]) + extra(bare[1]);
-    paint(scene, wallName(bare), width, WALL_HEIGHT, (context) => paintWall(context, width));
-  }
+  paint(scene, 'glass-wall', GLASS_THICKNESS, WALL_HEIGHT, (context) => paintWall(context, GLASS_THICKNESS));
   // Na frente até do elevador (22): metade do vidro fica na casa dele.
-  return walls.map(({ x, floor, bare }) => {
-    const [left, right] = [extra(bare[0]), extra(bare[1])];
-    return {
-      key: wallName(bare), left: x - GLASS_THICKNESS / 2 - left, top: floorY(floor) + BOARD_THICKNESS + OVER - WALL_HEIGHT,
-      width: GLASS_THICKNESS + left + right, height: WALL_HEIGHT, depth: 23,
-    };
-  });
+  return glassWalls(layout).map(({ x, floor }) => ({
+    key: 'glass-wall', left: x - GLASS_THICKNESS / 2, top: floorY(floor) + BOARD_THICKNESS + OVER - WALL_HEIGHT,
+    width: GLASS_THICKNESS, height: WALL_HEIGHT, depth: 23,
+  }));
 }
 
 /** O vidro em pé, com os reflexos e as emendas de metal. */
@@ -105,34 +91,34 @@ function paintWall(context: CanvasRenderingContext2D, width: number): void {
   }
 }
 
-/** O piso e o teto das salas de vidro, na frente das tábuas que estão nas fotos. */
-function addDecks(scene: Phaser.Scene, layout: Layout): GlassPiece[] {
-  const decks = glassDecks(layout);
-  for (const width of new Set(decks.map((deck) => deck.width))) {
-    paint(scene, deckName(width), width, DECK_HEIGHT, (context) => paintDeck(context, width));
-  }
-  return decks.map(({ left, width, floor, at }) => ({
-    key: deckName(width), left, top: at === 'floor' ? floorY(floor) : floorY(floor - 1) + BOARD_THICKNESS,
-    width, height: DECK_HEIGHT, depth: 0.65,
-  }));
+/** A beirada das salas de vidro, na frente da que está na foto. As de salas do mesmo tamanho usam a mesma imagem. */
+function addRims(scene: Phaser.Scene, layout: Layout): GlassPiece[] {
+  const painted = new Set<string>();
+  return glassRims(layout).map((part) => {
+    const [xs, ys] = [part.corners.map(([x]) => x), part.corners.map(([, y]) => y)];
+    const [left, top] = [Math.min(...xs), Math.min(...ys)];
+    const [width, height] = [Math.max(...xs) - left, Math.max(...ys) - top];
+    const key = `glass-rim-${part.corners.map(([x, y]) => `${Math.round(x - left)}.${Math.round(y - top)}`).join('-')}`;
+    if (!painted.has(key)) paint(scene, key, width, height, (context) => paintRim(context, part, left, top));
+    painted.add(key);
+    return { key, left, top, width, height, depth: 0.65 };
+  });
 }
 
-/** O vidro deitado, com um par de reflexos a cada tanto. */
-function paintDeck(context: CanvasRenderingContext2D, width: number): void {
-  const tall = DECK_HEIGHT;
-  fillGradient(context, 0, tall, GLASS);
-  context.fillRect(0, 0, width, tall);
-  for (let x = 40; x + tall + 70 < width; x += MODULE_WIDTH * 0.8) {
-    for (const [from, wide, alpha] of [[0, 36, 0.26], [60, 9, 0.18]] as const) {
-      context.fillStyle = `rgba(255, 255, 255, ${alpha})`;
-      context.beginPath();
-      context.moveTo(x + from + tall, 0);
-      context.lineTo(x + from + tall + wide, 0);
-      context.lineTo(x + from + wide, tall);
-      context.lineTo(x + from, tall);
-      context.fill();
-    }
-  }
+/** Um pedaço da beirada. `left` e `top`: onde a imagem dele começa, no mapa. */
+function paintRim(context: CanvasRenderingContext2D, { corners, from, to }: RimPart, left: number, top: number): void {
+  const [a, , , d] = corners;
+  // Nos lados a cor muda na horizontal; no piso e no teto, na vertical
+  const upright = corners[1][0] === a[0];
+  const gradient = upright
+    ? context.createLinearGradient(a[0] - left, 0, d[0] - left, 0)
+    : context.createLinearGradient(0, a[1] - top, 0, d[1] - top);
+  gradient.addColorStop(0, from);
+  gradient.addColorStop(1, to);
+  context.fillStyle = gradient;
+  context.beginPath();
+  for (const [x, y] of corners) context.lineTo(x - left, y - top);
+  context.fill();
 }
 
 /** Entre a última sala e a moldura, o vidro deitado continua, fora da foto da sala. */

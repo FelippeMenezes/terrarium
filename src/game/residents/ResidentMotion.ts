@@ -6,6 +6,7 @@ import { type Mood, moodOf } from '../../sim/residents/mood.ts';
 import { bunkHeight, climbed, ROMANCE } from '../../sim/residents/romance.ts';
 import { VISIT } from '../../sim/residents/toiletVisit.ts';
 import type { Resident } from '../../sim/types.ts';
+import { isOutside } from '../../sim/world/arrivals.ts';
 import { isRunning } from '../../sim/world/pace.ts';
 import { DRINK_SECONDS, FRIDGE_SECONDS, PAN_SECONDS, SERVE_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
 import { isDrinking } from '../mechanisms/fountains.ts';
@@ -67,7 +68,7 @@ export class ResidentMotion {
       this.screen = { ...this.screen, from: edge(-1), to: edge(1) };
     }
     const { x, y } = this.screen;
-    this.visible = x > area.left - 60 && x < area.right + 60 && y > area.top && y < area.bottom + 120;
+    this.visible = !isOutside(resident) && x > area.left - 60 && x < area.right + 60 && y > area.top && y < area.bottom + 120;
     if (this.visible) {
       this.pose(progress, now);
       this.mood = moodShown(resident.look, this.clip, moodOf(resident));

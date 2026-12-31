@@ -26,6 +26,7 @@ export const ACTIVITY_LABELS: Record<Activity, string> = {
   idle: 'ficar à toa',
   generate: 'gerar energia',
   glass: 'ficar à toa',
+  entrance: 'ficar à toa',
   water: 'tratar a água',
   cook: 'cozinhar',
   drink: 'beber água',

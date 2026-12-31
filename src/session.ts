@@ -13,7 +13,7 @@ const options = readUrlOptions(window.location.search);
 export const { forceCanvas } = options;
 
 /** O mundo do jogo. A semente é a hora em que ele abre: a vida dos Reds é diferente a cada vez. */
-export const world = new World(Date.now(), createDemoAquarium());
+export const world = new World(Date.now(), createDemoAquarium(), sampleRed);
 sampleEnergies(options.population, createRandom(Date.now())).forEach((energy, i) => world.add(sampleRed(i), energy));
 
 /** Aproximar, afastar, enquadrar o mapa inteiro ou seguir um Red. */

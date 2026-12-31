@@ -7,7 +7,8 @@ import type { Resident } from '../sim/types.ts';
 
 /** O que o Red faz agora, em uma frase. */
 function statusOf(resident: Resident): string {
-  const { state, activity, romance } = resident;
+  const { state, activity, romance, entering } = resident;
+  if (entering) return 'Agora: entrar no aquário';
   if (romance) return 'Agora: namorar';
   const label = ACTIVITY_LABELS[activity];
   if (state === 'doing') return `Agora: ${label}`;

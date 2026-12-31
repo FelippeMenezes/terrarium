@@ -47,6 +47,13 @@ export const SIT_SECONDS = 1.2;
 /** Segundos no bebedouro. É fixo: a pose e o jato seguem este relógio (fountains.ts). */
 export const DRINK_SECONDS = 7;
 
+// ---- Chegada de Reds novos ----
+
+/** De quanto em quanto tempo alguém encolhido chega ao aquário (regra do dono: 5 minutos). */
+export const ARRIVAL_SECONDS = 5 * 60;
+/** Segundos para desenroscar e tirar a tampa da entrada; para pôr de volta, o mesmo. */
+export const HATCH_SECONDS = 4;
+
 // ---- Ficar à toa e escolher a sala ----
 
 /** Quanto dura o que não tem tempo próprio: ficar à toa. */

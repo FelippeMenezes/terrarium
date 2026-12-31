@@ -1,4 +1,5 @@
 import type { Door, Layout, Room } from '../../sim/aquarium/layout.ts';
+import { isAllGlass } from '../../sim/furniture/index.ts';
 import type { Activity } from '../../sim/types.ts';
 import type { Doors } from '../mechanisms/Doors.ts';
 import { isUnlit } from '../scenery/roomLights.ts';
@@ -34,6 +35,7 @@ const TINT: Record<Activity, Color> = {
   idle: [0.9, 0.86, 0.8],
   generate: [0.9, 0.86, 0.8],
   glass: [1, 1, 1],
+  entrance: [1, 1, 1],
   water: [0.86, 0.92, 0.95],
   drink: [0.86, 0.92, 0.95],
   toilet: [0.86, 0.92, 0.95],
@@ -53,6 +55,8 @@ interface Parts {
   frames: Record<'board' | 'glass', MeshPart>;
   lamps: Record<'free' | 'locked', MeshPart>;
   shell: MeshPart;
+  /** O mesmo, com o buraco redondo da tampa da entrada no lugar da porta. */
+  hatchShell: MeshPart;
   /** A frente da laje embaixo de uma sala: esconde os pés de quem está no fundo dela, vista de baixo. */
   edge: MeshPart;
   /** A profundidade do piso e do teto de cada lado da porta: diante de um elevador, ficam no vidro. */
@@ -82,7 +86,8 @@ export class Walls3D {
         free: shapes.part(() => shapes.lamp('#7dff8a')),
         locked: shapes.part(() => shapes.lamp('#ff4a38')),
       },
-      shell: shapes.part(() => shapes.shell()),
+      shell: shapes.part(() => shapes.shell('door')),
+      hatchShell: shapes.part(() => shapes.shell('hatch')),
       edge: shapes.part(() => shapes.edge()),
       levels: {
         room: shapes.part(() => shapes.levels('room')),
@@ -97,6 +102,8 @@ export class Walls3D {
   draw(view: View): void {
     const { gl, mesh, parts, program: { uniforms } } = this;
     this.each(view, ({ leadsTo, locked, room, floor }, shaft) => {
+      // Ali quem desenha é o Hatch3D
+      if (leadsTo === 'outside') return;
       if (leadsTo === 'elevator') {
         if (floor > 0 && !this.layout.elevatorAt(shaft, floor - 1)) this.cut();
         mesh.draw(parts.niche);
@@ -104,7 +111,7 @@ export class Walls3D {
       }
       if (isUnlit(room)) gl.uniform3f(uniforms.uTint!, ...UNLIT);
       mesh.draw(parts.door);
-      mesh.draw(room.activity === 'glass' ? parts.frames.glass : parts.frames.board);
+      mesh.draw(isAllGlass(room.activity) ? parts.frames.glass : parts.frames.board);
       mesh.draw(locked ? parts.lamps.locked : parts.lamps.free);
     });
   }
@@ -130,7 +137,7 @@ export class Walls3D {
     const { gl, mesh, parts, program: { uniforms } } = this;
     gl.colorMask(false, false, false, false);
     this.each(view, ({ leadsTo }) => {
-      mesh.draw(parts.shell);
+      mesh.draw(leadsTo === 'outside' ? parts.hatchShell : parts.shell);
       mesh.draw(parts.levels[leadsTo === 'elevator' ? 'elevator' : 'room']);
     });
     for (const { left, width, floor } of rooms) {

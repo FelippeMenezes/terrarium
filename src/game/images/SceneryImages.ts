@@ -5,6 +5,7 @@ import type { Doors } from '../mechanisms/Doors.ts';
 import type { Machinery } from '../mechanisms/Machinery.ts';
 import type { Project } from '../residents/ResidentMotion.ts';
 import { pipeSide } from '../scenery/pipeBrand.ts';
+import { raisedGravel } from '../scenery/glass.ts';
 import {
   BOARD_THICKNESS, DOOR_HEIGHT, FLOOR_HEIGHT, floorY, GLASS_THICKNESS, GRAVEL_HEIGHT, MAP_HEIGHT, MAP_WIDTH, ROOM_INNER,
   SHAFT_WIDTH, SIDE_MARGIN, STRIP_HALF, TOP_MARGIN,
@@ -14,6 +15,7 @@ import { CurtainDrawings } from './CurtainDrawings.ts';
 import { cutTables } from './dinerTables.ts';
 import { GAP, gapNear, gapWidth } from './flatView.ts';
 import { addGlass } from './glassPhotos.ts';
+import { HatchDrawings } from './HatchDrawings.ts';
 import { MachineryDrawings } from './MachineryDrawings.ts';
 import { addPhoto } from './photo.ts';
 import { loadRoomPhotos, photoName } from './roomPhotos.ts';
@@ -52,7 +54,7 @@ export class SceneryImages {
   private readonly gaps: Gap[] = [];
   private readonly pipeDoors: PipeDoor[] = [];
   /** Quem desenha cada coisa que se mexe. Vazia até as fotos chegarem. */
-  private drawings: (MachineryDrawings | ToiletDrawings | CurtainDrawings)[] = [];
+  private drawings: (MachineryDrawings | ToiletDrawings | CurtainDrawings | HatchDrawings)[] = [];
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -73,7 +75,7 @@ export class SceneryImages {
     for (const piece of this.pieces) piece.image.setVisible(isVisible(piece, visible));
   }
 
-  /** Portas, máquinas, banheiros e cortinas, depois de se saber quanto cada um se mexeu. */
+  /** Portas, máquinas, banheiros, cortinas e a tampa da entrada, depois de se saber quanto cada um se mexeu. */
   drawMoving(visible: Phaser.Geom.Rectangle): void {
     this.drawDoors(visible);
     for (const drawing of this.drawings) drawing.draw(visible);
@@ -98,6 +100,7 @@ export class SceneryImages {
       new MachineryDrawings(scene, machinery, project),
       new ToiletDrawings(scene, machinery.toilets, project, photoName),
       new CurtainDrawings(scene, machinery.curtains, project, photoName),
+      new HatchDrawings(scene, layout, machinery.lid, photoName),
     ];
   }
 
@@ -202,6 +205,12 @@ export class SceneryImages {
         .setOrigin(0)
         .setDepth(1)
         .setDisplaySize(wide + OVERLAP, GRAVEL_HEIGHT);
+    }
+    // Embaixo da entrada não há tábua: o cascalho sobe até o vidro. É o alto da mesma foto, recortado.
+    for (const { left, right } of raisedGravel(this.layout)) {
+      const image = this.scene.add.image(left, MAP_HEIGHT - BOARD_THICKNESS, 'gravel').setOrigin(0).setDepth(1);
+      image.setDisplaySize(wide + OVERLAP, GRAVEL_HEIGHT)
+        .setCrop(0, 0, (image.width * (right - left)) / (wide + OVERLAP), (image.height * BOARD_THICKNESS) / GRAVEL_HEIGHT);
     }
   }
 

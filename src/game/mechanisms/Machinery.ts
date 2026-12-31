@@ -1,8 +1,10 @@
 import type { Layout } from '../../sim/aquarium/layout.ts';
 import type { SpotKind } from '../../sim/furniture/index.ts';
 import type { Resident } from '../../sim/types.ts';
+import type { Hatch } from '../../sim/world/WorldState.ts';
 import { FRIDGE_SECONDS } from '../../sim/world/settings.ts';
 import { type Curtain, curtainsOf, drawCurtains } from './curtains.ts';
+import { HatchLid } from './hatch.ts';
 import { type Fountain, fountainsOf, runFountains } from './fountains.ts';
 import { type FridgeDoor, fridgesOf, swingFridges } from './fridgeDoor.ts';
 import { slideToilets, type Toilet, toiletsOf } from './toilets.ts';
@@ -18,8 +20,8 @@ const MOVED_BY: ReadonlySet<SpotKind> = new Set<SpotKind>(['wheel', 'valve', 'fr
 const LONGEST_FRAME = 250;
 
 /**
- * Tudo o que se mexe nas salas de trabalho: rodas, volantes, geladeiras, bebedouros e banheiros, e as cortinas do quarto. É só visual, como as
- * portas: a simulação decide quem usa o quê, e aqui se calcula o que o jogador vê. Os dois modos de desenho leem daqui.
+ * Tudo o que se mexe nas salas de trabalho: rodas, volantes, geladeiras, bebedouros e banheiros, as
+ * cortinas do quarto e a tampa da entrada. É só visual, como as portas: a simulação decide quem usa o quê, e aqui se calcula o que o jogador vê. Os dois modos de desenho leem daqui.
  */
 export class Machinery {
   readonly wheels: Wheel[];
@@ -28,22 +30,27 @@ export class Machinery {
   readonly fountains: Fountain[];
   readonly toilets: Toilet[];
   readonly curtains: Curtain[];
+  readonly lid: HatchLid;
   /** Algo se mexeu neste quadro. Se nada se mexe em lugar nenhum, o desenho nem é refeito. */
   moving = false;
   /** Quem está usando alguma máquina agora. A lista é reaproveitada, para não criar outra a cada quadro. */
   private readonly operators: Operator[] = [];
 
-  constructor(layout: Layout) {
+  constructor(layout: Layout, hatch: Hatch) {
     this.wheels = wheelsIn(layout);
     this.valves = valvesOf(layout);
     this.fridges = fridgesOf(layout);
     this.fountains = fountainsOf(layout);
     this.toilets = toiletsOf(layout);
     this.curtains = curtainsOf(layout);
+    this.lid = new HatchLid(layout, hatch);
   }
 
-  /** `delta`: milissegundos desde o quadro anterior. `now`: relógio do jogo, também em milissegundos. */
-  update(delta: number, residents: readonly Operator[], now: number): void {
+  /**
+   * `delta`: milissegundos desde o quadro anterior. `now`: relógio do jogo, também em milissegundos. `progress`: de 0 a 1,
+   * quanto do próximo passo da simulação já passou.
+   */
+  update(delta: number, residents: readonly Operator[], now: number, progress: number): void {
     const { operators } = this;
     // Uma passada só por todos os Reds: depois, cada máquina procura entre os poucos que estão trabalhando.
     operators.length = 0;
@@ -60,6 +67,7 @@ export class Machinery {
       slideToilets(this.toilets, operators, time),
       drawCurtains(this.curtains, operators, time),
     ];
-    this.moving = changes.includes(true);
+    this.lid.update(progress);
+    this.moving = this.lid.moving || changes.includes(true);
   }
 }

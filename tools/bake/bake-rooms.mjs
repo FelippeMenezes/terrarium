@@ -7,10 +7,11 @@ import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/scenery/closetBrand.
 import * as layout from '../../src/game/scenery/rooms.ts';
 import { lightingOf } from '../../src/game/scenery/roomLights.ts';
 import {
-  AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, bunksOf, CHARGER, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FOUNTAIN, GEARS, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
+  AIR, AIR_OUTLET, airHolesOf, BATTERY, BUNK, bunksOf, CHARGER, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, KITCHEN, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PINION_HEIGHT, POWER, ROOMS,
   SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_TUBE, SPARE_PARTS, TOILET, SPRINKLERS, STATION, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH,
 } from '../../src/sim/furniture/index.ts';
 import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/aquarium/map.ts';
+import { aroundHole } from '../../src/game/scenery/hatchWall.ts';
 import { DOOR_HALF_ANGLE, TOILET_DOOR } from '../../src/game/mechanisms/toiletDoor.ts';
 import { cutCharts, extractSurface, flatten, normalOf, simplify, unwrap } from './mesh.js';
 import { openBrowser, requireGpu } from './browser.mjs';
@@ -132,6 +133,7 @@ try {
       gl.uniform2fv(at('uDiner'), room.stools);
       gl.uniform2f(at('uStool'), ...room.stool);
       gl.uniform1f(at('uOutlet'), room.outlet);
+      gl.uniform2f(at('uHatch'), ...room.hatch);
       gl.uniform3fv(at('uLoose'), room.loose);
       gl.uniform4fv(at('uParts'), room.parts);
       gl.uniform4fv(at('uCoils'), room.coils);
@@ -379,7 +381,7 @@ try {
     { name: 'shaft-front', piece: 101, size: [layout.SHAFT_WIDTH, layout.FLOOR_HEIGHT], eye: [0, 128] },
     { name: 'gravel', piece: 102, size: [3 * MODULE_WIDTH, layout.GRAVEL_HEIGHT], eye: [0, 128] },
   ];
-  const scenes = ROOMS.flatMap((activity, piece) => [1, 2, 3].map((modules) => ({
+  const scenes = ROOMS.flatMap((activity, piece) => sizesOf(activity).map((modules) => ({
     name: `${activity}-${modules}`, activity, modules, piece, room: roomOf(activity, modules),
   })));
   for (const { name, modules, piece, room } of scenes) {
@@ -461,6 +463,7 @@ function roomOf(activity, modules) {
     stool: [stool.radius, stool.height],
     sprinklers: [sprinklers.at[0], sprinklers.at[1] ?? AWAY, sprinklers.tube, front - sprinklers.depth],
     outlet: AIR_OUTLET[modules],
+    hatch: [HATCH.depth, HATCH.radius],
     // Em pé, o giro não importa: 9 é o aviso
     loose: Array.from({ length: 4 }, (_, i) => LOOSE_BATTERIES[modules][i]).flatMap((battery) => (
       battery ? [battery.x, front - battery.depth, battery.turn === 'standing' ? 9 : battery.turn] : [AWAY, AWAY, 0])),
@@ -492,7 +495,7 @@ function furnitureOf(activity, modules) {
     // Os beliches do quarto; nas outras, só os furos do canudo de ar, nos mesmos lugares. O resto fica em volta de cada LED.
     if (['bedroom', 'idle', 'generate', 'water', 'cook'].includes(activity)) return airHolesOf(modules);
     // Só o vidro
-    if (activity === 'glass') return [];
+    if (isAllGlass(activity)) return [];
     throw new Error(`Faltam os móveis do ambiente ${activity}`);
   };
   return list(places(), 12);
@@ -588,6 +591,8 @@ async function buildMesh(page, scene) {
     const turned = normalOf(points, [0, 1, 2]).n.reduce((sum, v, i) => sum + v * normal[i], 0) < 0;
     return flatten(points, turned ? [[0, 2, 1], [0, 3, 2]] : [[0, 1, 2], [0, 2, 3]], normal, scale);
   };
+  /** Vários quadriláteros da parede esquerda em um recorte só da textura. */
+  const ringed = (quads) => flatten(quads.flat(), quads.flatMap((_, i) => [[0, 2, 1], [0, 3, 2]].map((t) => t.map((v) => v + i * 4))), [1, 0, 0]);
   const wall = (from, to, bottom) =>
     quad([[from, bottom, back], [to, bottom, back], [to, H, back], [from, H, back]], [0, 0, 1]);
   const shell = [
@@ -600,9 +605,12 @@ async function buildMesh(page, scene) {
     ...[[-board, -1], [board - slab, 1]].map(([y, up]) =>
       quad([[-P, y, edge], [P, y, edge], [P, y, edge - recess], [-P, y, edge - recess]], [0, up, 0])),
     ...[-1, 1].flatMap((side) => [
-      // Em volta do vão da porta: atrás, na frente e em cima
-      ...[[back, deep, 0], [near, edge, 0], [deep, near, top]].map(([from, to, y]) =>
-        quad([[side * W, y, from], [side * W, y, to], [side * W, H, to], [side * W, H, from]], [-side, 0, 0])),
+      ...(side < 0 && scene.activity === 'entrance'
+        // Em volta do buraco redondo da tampa
+        ? [ringed(aroundHole().map((corners) => corners.map(([depth, y]) => [-W, y, edge - depth])))]
+        // Em volta do vão da porta: atrás, na frente e em cima
+        : [[back, deep, 0], [near, edge, 0], [deep, near, top]].map(([from, to, y]) =>
+          quad([[side * W, y, from], [side * W, y, to], [side * W, H, to], [side * W, H, from]], [-side, 0, 0]))),
       // A frente da tábua da parede e a beirada dela, do lado do vidro, que é do jogo (Tank3D.ts)
       quad([[side * W, 0, edge], [side * B, 0, edge], [side * B, H, edge], [side * W, H, edge]], [0, 0, 1]),
       quad([[side * B, 0, edge], [side * B, 0, edge - recess], [side * B, H, edge - recess], [side * B, H, edge]], [side, 0, 0]),

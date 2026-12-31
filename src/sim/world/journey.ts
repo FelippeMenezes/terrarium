@@ -52,12 +52,16 @@ function routeTo({ layout }: WorldState, { x, floor }: Resident, to: Stop): Stop
   return floor === near.floor || route[0]?.x === x ? route : [near, ...route];
 }
 
+/** Quanto ele anda em um passo da simulação. */
+export const strideOf = (resident: Resident): number =>
+  (isRunning(resident) ? runSpeed(resident) : walkSpeed(resident)) * STEP_SECONDS;
+
 /**
  * Dá um passo em direção a um ponto do andar. O trajeto tem três partes: vai de frente (ou de costas) até a faixa de
  * travessia (`lane`), cruza a sala de lado e, chegando ao ponto, entra até a profundidade final.
  */
 export function walk({ layout }: WorldState, resident: Resident, x: number, finalDepth: number): void {
-  const stride = (isRunning(resident) ? runSpeed(resident) : walkSpeed(resident)) * STEP_SECONDS;
+  const stride = strideOf(resident);
   const { x: fromX, depth: fromDepth, floor, lane } = resident;
   /** A profundidade mais perto da desejada em que se pode andar neste ponto, sem entrar em móvel nem parede. */
   const allowed = (depth: number, at: number) => clamp(depth, ...layout.depthRange(at, floor));

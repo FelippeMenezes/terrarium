@@ -1,5 +1,5 @@
 import type { Room } from '../../sim/aquarium/layout.ts';
-import { type Modules, ROOMS } from '../../sim/furniture/index.ts';
+import { isAllGlass, ROOMS, sizesOf } from '../../sim/furniture/index.ts';
 import { loadBinary, loadImage } from '../files.ts';
 import { isUnlit } from '../scenery/roomLights.ts';
 import { BOARD_THICKNESS, floorY } from '../scenery/rooms.ts';
@@ -12,9 +12,8 @@ import { createTexture } from '../webgl/textures.ts';
 /** Uma sala na memória da placa de vídeo. */
 interface RoomMesh { vertices: WebGLBuffer; indices: WebGLBuffer; count: number; texture: WebGLTexture }
 
-const SIZES: Modules[] = [1, 2, 3];
 /** Uma malha para cada ambiente e tamanho de sala. Salas iguais usam a mesma. */
-const KINDS = ROOMS.flatMap((activity) => SIZES.map((modules) => ({ activity, modules, name: `${activity}-${modules}` })));
+const KINDS = ROOMS.flatMap((activity) => sizesOf(activity).map((modules) => ({ activity, modules, name: `${activity}-${modules}` })));
 /** Bytes por ponto: x, y, profundidade (Int16) e u, v (Uint16). Ver bake-rooms.mjs. */
 const STRIDE = 10;
 /** Os números inteiros do arquivo valem 1/16 de unidade do mapa cada. */
@@ -84,7 +83,7 @@ export class RoomMeshes {
         gl.uniform1f(uniforms.uUnlit!, isUnlit(room) ? 1 : 0);
         this.place(mesh, room, room.floor);
         // A de vidro não tem tábua: o Tank3D desenha o teto dela
-        if (room.floor === 0 && room.activity !== 'glass') this.drawCeilingBoard(view, mesh, room);
+        if (room.floor === 0 && !isAllGlass(room.activity)) this.drawCeilingBoard(view, mesh, room);
       }
     }
   }

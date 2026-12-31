@@ -4,7 +4,7 @@ import { readUrlOptions } from './urlOptions.ts';
 
 describe('opções da URL', () => {
   it('sem nada no endereço, vale o padrão', () => {
-    expect(readUrlOptions('')).toEqual({ forceCanvas: false, population: 200 });
+    expect(readUrlOptions('')).toEqual({ forceCanvas: false, population: 100 });
   });
 
   it('aceita uma população dentro do limite e o modo sem placa de vídeo', () => {
@@ -17,7 +17,7 @@ describe('opções da URL', () => {
   });
 
   it.each(['-5', '1.5', '1e3', 'abc', '', 'Infinity', '99999999999', '<script>'])('recusa %j', (text) => {
-    expect(readUrlOptions(`?reds=${encodeURIComponent(text)}`).population).toBe(200);
+    expect(readUrlOptions(`?reds=${encodeURIComponent(text)}`).population).toBe(100);
   });
 
   it('ignora um modo de desenho que não existe', () => {

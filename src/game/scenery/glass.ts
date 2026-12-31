@@ -1,5 +1,7 @@
 import type { Layout } from '../../sim/aquarium/layout.ts';
-import { WALL_WIDTH, WORLD_WIDTH } from '../../sim/aquarium/map.ts';
+import { BOARD_THICKNESS, FLOORS, WALL_WIDTH, WORLD_WIDTH } from '../../sim/aquarium/map.ts';
+import { isAllGlass } from '../../sim/furniture/index.ts';
+import { floorY, ROOM_INNER, SIDE_MARGIN } from './rooms.ts';
 
 // O vidro que separa os ambientes e as emendas dele: medidas e lugares, iguais nos dois modos de desenho.
 
@@ -28,25 +30,56 @@ export function wallJoints({ doors }: Layout): Joint[] {
     .map(({ room, floor }) => ({ x: room.left + room.width, floor }));
 }
 
-/** `bare`: de que lados da parede, esquerda e direita, há uma sala de vidro. Ali não há tábua, e o vidro ocupa o lugar dela. */
-interface GlassWall extends Joint { bare: [left: boolean, right: boolean] }
-
 /** Vidro em pé nas paredes, com o meio na divisa das casas. Entre duas salas, é um só para as duas. */
-export function glassWalls(layout: Layout): GlassWall[] {
-  const isGlass = (x: number, floor: number) => x > 0 && x < WORLD_WIDTH && layout.roomAt(x, floor)?.activity === 'glass';
-  return layout.doors.filter(({ side, leadsTo }) => side === 1 || leadsTo !== 'room').map(({ room, side, floor }) => {
-    const x = room.left + side * room.width;
-    return { x, floor, bare: [isGlass(x - 1, floor), isGlass(x + 1, floor)] };
-  });
+export function glassWalls({ doors }: Layout): Joint[] {
+  return doors.filter(({ side, leadsTo }) => side === 1 || leadsTo !== 'room')
+    .map(({ room, side, floor }) => ({ x: room.left + side * room.width, floor }));
 }
 
-/** Trecho de vidro deitado que ocupa também o lugar da tábua. */
-export interface Deck { left: number; width: number; floor: number; at: 'floor' | 'ceiling' }
+type Point = [x: number, y: number];
+/** Um pedaço da beirada: dois cantos do lado da sala e dois do lado do vidro, em volta, com a cor de cada lado. */
+export interface RimPart { corners: [Point, Point, Point, Point]; from: string; to: string }
 
-/** O piso e o teto de cada sala de vidro, de uma parede à outra. */
-export const glassDecks = ({ rooms }: Layout): Deck[] => rooms.filter(({ activity }) => activity === 'glass')
-  .flatMap(({ left, width, floor }) => (['floor', 'ceiling'] as const)
-    .map((at) => ({ left: left + WALL_WIDTH, width: width - WALL_WIDTH * 2, floor, at })));
+/** Cores da beirada, da sala até o vidro. Continuam as que `clearGlass` (rooms.glsl) dá à frente da sala. */
+const RIM = { floor: ['#86acaa', '#8fb6b3'], ceiling: ['#5f8184', '#658a8c'], wall: ['#729c9a', '#7ba6a3'], corner: '#a3c8c4' } as const;
+/** Meia largura do fio claro das quinas. */
+const THREAD = 0.9;
+
+/**
+ * A beirada das salas de vidro. O vidro tem a mesma grossura em todo o aquário. Como nelas não há tábua, sobra o lugar
+ * dela, e ali o piso, o teto e as paredes da própria sala continuam até o vidro.
+ */
+export const glassRims = ({ rooms }: Layout): RimPart[] => rooms.filter(({ activity }) => isAllGlass(activity))
+  .flatMap(({ left, width, floor }): RimPart[] => {
+    const [from, to] = [left + WALL_WIDTH, left + width - WALL_WIDTH];
+    const [top, bottom] = [floorY(floor) - ROOM_INNER.height, floorY(floor)];
+    // Em volta, a partir do alto à esquerda
+    const inner: Point[] = [[from, top], [to, top], [to, bottom], [from, bottom]];
+    const outer = inner.map(([x, y]): Point => [
+      x + (x === from ? -BOARD_THICKNESS : BOARD_THICKNESS), y + (y === top ? -BOARD_THICKNESS : BOARD_THICKNESS),
+    ]);
+    const sides = [RIM.ceiling, RIM.wall, RIM.floor, RIM.wall].map(([near, far], i): RimPart => {
+      const next = (i + 1) % 4;
+      return { corners: [inner[i]!, inner[next]!, outer[next]!, outer[i]!], from: near, to: far };
+    });
+    const threads = inner.map(([x, y], i): RimPart => {
+      const [farX, farY] = outer[i]!;
+      return {
+        corners: [[x - THREAD, y], [x + THREAD, y], [farX + THREAD, farY], [farX - THREAD, farY]], from: RIM.corner, to: RIM.corner,
+      };
+    });
+    return [...sides, ...threads];
+  });
+
+/**
+ * Trechos em que o cascalho sobe até o vidro: embaixo das salas de vidro do último andar, onde as outras têm uma tábua.
+ * Na ponta do aquário, vai até a moldura.
+ */
+export const raisedGravel = ({ rooms }: Layout): { left: number; right: number }[] => rooms
+  .filter(({ activity, floor }) => floor === FLOORS - 1 && isAllGlass(activity))
+  .map(({ left, width }) => ({
+    left: left === 0 ? -SIDE_MARGIN : left, right: left + width === WORLD_WIDTH ? WORLD_WIDTH + SIDE_MARGIN : left + width,
+  }));
 
 /**
  * As do vidro em cima do aquário, iguais às do primeiro andar. O andar -1 não existe: é o que ficaria acima, e só a

@@ -1,4 +1,4 @@
-import { middlesOf, type Modules, type Obstacle, obstaclesOf, workSpotsOf } from '../furniture/index.ts';
+import { HATCH, middlesOf, type Modules, type Obstacle, obstaclesOf, workSpotsOf } from '../furniture/index.ts';
 import type { Activity, Stop } from '../types.ts';
 import {
   CELL_WIDTH, CELLS, DOOR_DEPTH, FLOORS, FREE_DEPTH, MODULE_CELLS, MODULE_WIDTH, SHAFT_WIDTH,
@@ -37,8 +37,8 @@ export interface Door {
   /** Meio da parede. */
   x: number;
   floor: number;
-  /** O que há do outro lado, mesmo que não se possa passar. */
-  leadsTo: 'elevator' | 'room' | null;
+  /** O que há do outro lado, mesmo que não se possa passar. `outside`: não é porta, e sim a tampa da sala de entrada. */
+  leadsTo: 'elevator' | 'room' | 'outside' | null;
   /** Não abre: não há nada do outro lado, ou uma das duas salas está trancada. */
   locked: boolean;
 }
@@ -97,6 +97,11 @@ export class Layout {
     return null;
   }
 
+  /** A sala por onde os Reds chegam, se houver. */
+  get entrance(): Room | null {
+    return this.rooms.find(({ activity }) => activity === 'entrance') ?? null;
+  }
+
   /** As portas de um andar, da esquerda para a direita. */
   doorsOf(floor: number): Door[] {
     return this.doorsByFloor[floor] ?? [];
@@ -118,7 +123,9 @@ export class Layout {
     if (!room) return [DOOR_DEPTH, DOOR_DEPTH];
     const inside = x - room.left;
     const slack = Math.max(0, Math.min(inside, room.width - inside) - EDGE);
-    let deepest = Math.min(FREE_DEPTH[room.activity] ?? UNFURNISHED_DEPTH, DOOR_DEPTH + slack);
+    // Na entrada, o lado esquerdo se afunila até a tampa, que fica mais para o fundo que as portas
+    const gate = room.activity === 'entrance' && inside < room.width / 2 ? HATCH.depth : DOOR_DEPTH;
+    let deepest = Math.min(FREE_DEPTH[room.activity] ?? UNFURNISHED_DEPTH, gate + slack);
     for (const { x: center, halfWidth, freeDepth } of this.obstacles.get(room)!) {
       const away = Math.max(0, Math.abs(inside - room.width / 2 - center) - halfWidth);
       deepest = Math.min(deepest, freeDepth + away);
@@ -126,7 +133,7 @@ export class Layout {
     // Na linha de um lugar de trabalho, o caminho segue até ele: a roda, o filtro ou o registro.
     const work = this.workSpots(room).find((spot) => Math.abs(inside - room.width / 2 - spot.x) < 1);
     if (work) deepest = work.depth;
-    return [Math.max(0, DOOR_DEPTH - slack), deepest];
+    return [Math.max(0, gate - slack), deepest];
   }
 
   /**
@@ -200,6 +207,10 @@ export class Layout {
         taken.add(at);
       }
     }
+    const entrance = plan.filter(({ kind }) => kind === 'entrance');
+    const fits = entrance.length === MAX_MODULES
+      && entrance.every(({ floor, cell }) => floor === entrance[0]!.floor && cell < MAX_MODULES * MODULE_CELLS);
+    if (entrance.length && !fits) throw new Error('A sala de entrada é uma só, grande e encostada na parede esquerda.');
   }
 
   /** Um andar, da esquerda para a direita: funde módulos iguais e vizinhos, até MAX_MODULES. */
@@ -261,7 +272,7 @@ export class Layout {
         const edge = room.left + side * room.width;
         const beyond = edge + (side ? 1 : -1) * (CELL_WIDTH / 2);
         const neighbor = beyond < 0 || beyond > CELLS * CELL_WIDTH ? undefined : this.spotAt(beyond, room.floor);
-        const leadsTo = !neighbor ? null : neighbor.elevator ? 'elevator' : 'room';
+        const leadsTo = !neighbor ? (room.activity === 'entrance' ? 'outside' : null) : neighbor.elevator ? 'elevator' : 'room';
         const door: Door = {
           room, side, x: edge - (side ? 1 : -1) * (WALL_WIDTH / 2), floor: room.floor, leadsTo,
           locked: !neighbor || room.locked || !!neighbor.room?.locked,
