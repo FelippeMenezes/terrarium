@@ -121,7 +121,7 @@ export class Scenery3D {
     const far = screenWidth / view.width < FAR_ZOOM;
     if (still && modules > MANY_MODULES) {
       this.farPhoto.paste(`${state},${this.roomMeshes.loaded},${this.closets.loaded}`, () => this.drawRooms(view));
-      this.walls.drawDepth(view);
+      this.walls.drawDepth(view, visible);
     } else this.drawRooms(view);
     // Fora da foto da visão de longe, porque giram; e depois da profundidade das paredes, que podem cobri-las.
     this.machinery3D.draw(view, visible);
