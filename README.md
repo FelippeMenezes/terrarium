@@ -1,6 +1,8 @@
 # Terrarium
 
-Simulador dos **Reduzidos**, ou **Reds**: pessoas encolhidas que moram em um aquário na parede de uma casa. Você cria cada Red, escolhe as habilidades e a aparência, e acompanha a vida dele. Os ambientes estão sendo refeitos em tamanho real: por enquanto, o aquário tem três quartos, três salas de gerar energia, onde os Reds correm em rodas de hamster, três de tratamento de água, onde eles cuidam do filtro e do registro, e três cozinhas, onde pegam comida na geladeira, cozinham e a põem no buffet. As cozinhas também têm mesas para dois, onde os Reds comem o que pegam no buffet. O último andar é todo de salas de vidro, sem nada dentro. O resto são salas vazias, boa parte delas trancada e de luz apagada.
+Você inventou uma arma que encolhe pessoas, mas não sabe como fazê-las voltar ao normal. Enquanto não descobre, quem você encolhe no dia a dia (vizinhos, policiais, políticos, bombeiros, professores, atendentes, cientistas...) vai morar no seu aquário, e precisa sustentá-lo.
+
+Simulador dos **Reduzidos**, ou **Reds**: pessoas encolhidas que moram em um aquário na parede de uma casa. Você cria cada Red, escolhe as habilidades e a aparência, e acompanha a vida dele. Os ambientes estão sendo refeitos em tamanho real: por enquanto, o aquário tem três quartos, três salas de gerar energia, onde os Reds correm em rodas de hamster, três de tratamento de água, onde eles cuidam do filtro e do registro, e três cozinhas, onde pegam comida na geladeira, cozinham e a põem no buffet. As cozinhas também têm mesas para dois, onde os Reds comem o que pegam no buffet. O último andar é todo de salas de vidro, sem nada dentro. No canto de baixo, à esquerda, fica a entrada, também de vidro. O resto são salas vazias, boa parte delas trancada e de luz apagada.
 
 ![Salas do aquário, com os Reds e o elevador](docs/terrarium.webp)
 
@@ -25,6 +27,10 @@ Depois, abra <http://localhost:5173>.
 - **Roda do mouse:** aproxima e afasta
 - **Clicar em um Red:** mostra como ele está
 - **Arrastar um Red:** carrega uma imagem vermelha dele; solte-a em uma sala aberta, e ele larga o que está fazendo e vai para lá. Perto da borda da tela, o mapa anda sozinho. Esc desiste
+
+## Como os Reds chegam
+
+A entrada tem, na parede da esquerda, uma tampa de pote de biscoito. A cada 5 minutos ela se desenrosca, alguém que você encolheu entra a pé, e ela se fecha. Quem você cria no painel passa pela mesma tampa, na hora. O painel mostra quanto falta para a próxima chegada. Com 400 Reds o aquário está cheio, e ninguém mais entra.
 
 ## VALORES
 
@@ -89,6 +95,7 @@ Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `C
 - **Prateleiras da cozinha grande:** dois pedaços de régua de madeira, de 9,2 x 3 cm, presos com palitos de fósforo
 - **Paredes da cozinha:** azulejos de metrô brancos, de 24 x 6,5 cm, com rejunte escuro: cabem três fileiras e meia; o piso é de caquinhos de cerâmica
 - **Cano de água contra incêndio:** tubos de caneta sextavada de 8 mm, emendados com tampas azuis; o sprinkler é a tampa borrifadora de um perfume, com anel de 15 mm
+- **Tampa da entrada:** tampa de rosca de um pote de biscoito, de uns 16 cm, o dobro da largura das outras portas
 - **Sala:** 22 cm de altura e 42 cm de largura por módulo
 
 ## Criar uma roupa
@@ -119,7 +126,7 @@ Os comandos abaixo refazem a arte. Só são necessários se você mudar os model
 ## Opções na URL
 
 - `?renderer=canvas`: força o modo sem placa de vídeo
-- `?reds=100`: muda a população inicial (padrão de 200, máximo de 400)
+- `?reds=50`: muda a população inicial (padrão de 100, máximo de 400)
 
 ## Publicar em uma hospedagem (Hostinger e parecidas)
 

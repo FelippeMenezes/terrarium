@@ -1,4 +1,5 @@
 import { RED_COLOR } from '../residents/characters.ts';
+import { aroundHole } from '../scenery/hatchWall.ts';
 import {
   BOARD_THICKNESS, DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLOOR_HEIGHT, GLASS_RECESS, GLASS_THICKNESS, PIPE_DEPTH, ROOM_INNER,
   SHAFT_WIDTH, WALL_WIDTH,
@@ -159,11 +160,17 @@ export class WallShapes extends MeshBuilder {
   }
 
   /** O que a malha da sala já desenha: serve só para refazer a profundidade. */
-  shell(): void {
+  shell(opening: 'door' | 'hatch'): void {
     const none: Color = [0, 0, 0];
-    this.side(OUTER, 0, NEAR, 0, TOP, none);
-    this.side(OUTER, NEAR, FAR, DOOR_HEIGHT, TOP, none);
-    this.side(OUTER, FAR, ROOM_INNER.depth, 0, TOP, none);
+    if (opening === 'door') {
+      this.side(OUTER, 0, NEAR, 0, TOP, none);
+      this.side(OUTER, NEAR, FAR, DOOR_HEIGHT, TOP, none);
+      this.side(OUTER, FAR, ROOM_INNER.depth, 0, TOP, none);
+    } else {
+      for (const corners of aroundHole()) {
+        this.face(corners.map(([depth, height]): Point => [OUTER, height, depth]) as [Point, Point, Point, Point], none);
+      }
+    }
     this.face([[SEAM, 0, 0], [OUTER, 0, 0], [OUTER, TOP, 0], [SEAM, TOP, 0]], none);
     this.face(
       [[INNER, 0, GLASS_RECESS], [SEAM, 0, GLASS_RECESS], [SEAM, TOP, GLASS_RECESS], [INNER, TOP, GLASS_RECESS]],

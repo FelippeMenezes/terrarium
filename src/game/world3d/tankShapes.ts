@@ -1,9 +1,7 @@
-import { MODULE_WIDTH } from '../../sim/aquarium/map.ts';
 import { createRandom } from '../../sim/random.ts';
-import { type Deck, GLASS, JOINT, JOINT_HALF } from '../scenery/glass.ts';
+import { GLASS, JOINT, JOINT_HALF, type RimPart } from '../scenery/glass.ts';
 import {
   BOARD_THICKNESS,
-  floorY,
   GLASS_RECESS,
   GLASS_THICKNESS,
   GRAVEL_HEIGHT,
@@ -40,7 +38,7 @@ const PEBBLES = ['#8f857e', '#b3a78f', '#7d726c', '#c4c0b8', '#5fa0a8', '#5fa0a8
 /** Distância média entre as pedrinhas: cascalho de 1,5 a 2 cm. Menor que isso, pesa demais. */
 const PEBBLE = 12;
 
-/** Quanto uma peça de vidro avança para cobrir a frente das tábuas, que ficam 4 à frente do vidro. */
+/** Quanto uma peça avança para cobrir a frente das tábuas, que ficam 4 à frente do vidro. */
 const OVER_BOARD = GLASS_RECESS + 0.4;
 
 /** Faixas horizontais de cor, entre a tábua do piso e a do teto de baixo. */
@@ -113,23 +111,17 @@ export function buildJoint(gl: WebGLRenderingContext): ColorMesh {
 
 /**
  * O vidro em pé de uma parede, do vidro de baixo até o de cima, e as duas emendas, que passam na frente
- * das tábuas do piso e do teto. Alturas a partir do piso, para baixo. `bareLeft` e `bareRight`: há uma sala de vidro
- * daquele lado, e ali o vidro avança até onde estaria a tábua.
+ * das tábuas do piso e do teto. Alturas a partir do piso, para baixo.
  */
-export function buildPane(gl: WebGLRenderingContext, bareLeft: boolean, bareRight: boolean): ColorMesh {
+export function buildPane(gl: WebGLRenderingContext): ColorMesh {
   const part = new GlassShapes();
-  const [left, right] = [
-    -GLASS_THICKNESS / 2 - (bareLeft ? BOARD_THICKNESS : 0),
-    GLASS_THICKNESS / 2 + (bareRight ? BOARD_THICKNESS : 0),
-  ];
-  const width = right - left;
-  // Mais largo, passa na frente da tábua, que ainda está na malha da sala
-  const lift = bareLeft || bareRight ? OVER_BOARD : 0;
+  const width = GLASS_THICKNESS;
+  const [left, right] = [-width / 2, width / 2];
   const [top, bottom] = [-ROOM_INNER.height - BOARD_THICKNESS, BOARD_THICKNESS];
   for (let i = 1; i < GLASS.length; i++) {
     const [[from, a], [to, b]] = [GLASS[i - 1]!, GLASS[i]!];
     const [start, end] = [hex(a), hex(b)];
-    part.patch([left + from * width, left + to * width], [top, bottom], lift, [start, end, end, start]);
+    part.patch([left + from * width, left + to * width], [top, bottom], 0, [start, end, end, start]);
   }
   // O mesmo reflexo inclinado do vidro deitado
   const white: Color = [255, 255, 255];
@@ -140,7 +132,7 @@ export function buildPane(gl: WebGLRenderingContext, bareLeft: boolean, bareRigh
       [at + 3, at + tall - 3, alpha, alpha * 0.6],
       [at + tall - 3, at + tall, alpha * 0.6, 0],
     ] as const) {
-      part.patch([left, right], [y, end], lift + 0.2, [white, white, white, white], [a, b], width);
+      part.patch([left, right], [y, end], 0.2, [white, white, white, white], [a, b], width);
     }
   }
   // Emendas: as do vidro deitado, viradas
@@ -160,22 +152,13 @@ export function buildPane(gl: WebGLRenderingContext, bareLeft: boolean, bareRigh
   return new ColorMesh(gl, part);
 }
 
-/** O piso e o teto das salas de vidro: um vidro só, da grossura do vidro mais a da tábua, com os reflexos. */
-export function buildDecks(gl: WebGLRenderingContext, decks: Deck[]): ColorMesh {
-  const part = new GlassShapes();
-  const tall = GLASS_THICKNESS + BOARD_THICKNESS;
-  const white: Color = [255, 255, 255];
-  for (const { left, width, floor, at } of decks) {
-    const top = at === 'floor' ? floorY(floor) : floorY(floor - 1) + BOARD_THICKNESS;
-    for (let i = 1; i < GLASS.length; i++) {
-      const [[from, a], [to, b]] = [GLASS[i - 1]!, GLASS[i]!];
-      const [start, end] = [hex(a), hex(b)];
-      part.patch([left, left + width], [top + from * tall, top + to * tall], OVER_BOARD, [start, start, end, end]);
-    }
-    for (let x = left + 40; x + tall + 70 < left + width; x += MODULE_WIDTH * 0.8) {
-      for (const [from, wide, alpha] of [[0, 36, 0.34], [60, 9, 0.24]] as const)
-        part.slash(x + from, wide, [top + 2, top + tall - 2], OVER_BOARD + 0.2, white, alpha);
-    }
+/** A beirada das salas de vidro: ver `glassRims`. */
+export function buildRims(gl: WebGLRenderingContext, rims: RimPart[]): ColorMesh {
+  const part = new MeshBuilder(3);
+  for (const { corners, from, to } of rims) {
+    const [a, b, c, d] = corners.map(([x, y], i) => (
+      part.vertex([x, y, GLASS_RECESS - OVER_BOARD], hex(i < 2 ? from : to)))) as [number, number, number, number];
+    part.quad(a, b, c, d);
   }
   return new ColorMesh(gl, part);
 }
@@ -206,49 +189,59 @@ export function buildFrame(gl: WebGLRenderingContext): ColorMesh {
   return new ColorMesh(gl, shapes);
 }
 
-/** Pedrinhas encostadas no vidro: cada uma é uma cúpula de poucos lados. */
-export function buildGravel(gl: WebGLRenderingContext): ColorMesh {
+/** Pedrinhas encostadas no vidro: cada uma é uma cúpula de poucos lados. `raised`: onde elas sobem, no lugar da tábua. */
+export function buildGravel(gl: WebGLRenderingContext, raised: { left: number; right: number }[]): ColorMesh {
   const shapes = new MeshBuilder(3);
   // Semente fixa: o cascalho é sempre o mesmo
   const random = createRandom(7);
   const vertex = (x: number, y: number, depth: number, color: Color, light: number) => (
     shapes.vertex([x, y, depth], lit(color, light)));
 
-  const soil = hex('#3a342e');
-  const [a, b, c, d] = [[LEFT, MAP_HEIGHT], [RIGHT, MAP_HEIGHT], [RIGHT, BOTTOM], [LEFT, BOTTOM]]
-    .map(([x, y]) => vertex(x!, y!, 6, soil, 1)) as [number, number, number, number];
-  shapes.quad(a, b, c, d);
+  const soil = (left: number, right: number, top: number, bottom: number, depth: number) => {
+    const [a, b, c, d] = [[left, top], [right, top], [right, bottom], [left, bottom]]
+      .map(([x, y]) => vertex(x!, y!, depth, hex('#3a342e'), 1)) as [number, number, number, number];
+    shapes.quad(a, b, c, d);
+  };
+  soil(LEFT, RIGHT, MAP_HEIGHT, BOTTOM, 6);
 
   const SIDES_OF_PEBBLE = 7;
+  /** `sink`: a altura média da pedrinha, a partir do alto do cascalho. */
+  const pebble = (x: number, sink: number) => {
+    const cx = x + (random() - 0.5) * 5;
+    const cy = MAP_HEIGHT + sink + (random() - 0.5) * 5;
+    const [wide, tall] = [6.4 + random() * 2.8, 5 + random() * 2.8];
+    const tilt = random() * Math.PI;
+    // Mais fundo, chega menos luz.
+    const shade = (0.8 + random() * 0.35) * (1 - (0.3 * (cy - MAP_HEIGHT)) / GRAVEL_HEIGHT);
+    const color = PEBBLES[Math.floor(random() * PEBBLES.length)]!;
+    const depth = -random() * 3;
+    const ring = (size: number, forward: number, lit: number) =>
+      Array.from({ length: SIDES_OF_PEBBLE }, (_, i) => {
+        const angle = (i / SIDES_OF_PEBBLE) * Math.PI * 2;
+        const [px, py] = [Math.cos(angle) * wide * size, Math.sin(angle) * tall * size];
+        const [rx, ry] = [px * Math.cos(tilt) - py * Math.sin(tilt), px * Math.sin(tilt) + py * Math.cos(tilt)];
+        // Luz de cima e da esquerda
+        const facing = (-rx * 0.4 - ry * 0.9) / 7;
+        return vertex(cx + rx, cy + ry, depth - forward, color, shade * (lit + facing * 0.35));
+      });
+    const outer = ring(1, 0, 0.55);
+    const inner = ring(0.6, 3.5, 1);
+    const top = vertex(cx, cy, depth - 4.6, color, shade * 1.12);
+    for (let i = 0; i < SIDES_OF_PEBBLE; i++) {
+      const j = (i + 1) % SIDES_OF_PEBBLE;
+      shapes.quad(outer[i]!, outer[j]!, inner[j]!, inner[i]!);
+      shapes.triangle(inner[i]!, inner[j]!, top);
+    }
+  };
+
   const rows = Math.ceil(GRAVEL_HEIGHT / PEBBLE) + 1;
   for (let row = 0; row < rows; row++) {
-    for (let x = LEFT + (row % 2 ? PEBBLE / 2 : 0); x <= RIGHT; x += PEBBLE) {
-      const cx = x + (random() - 0.5) * 5;
-      const cy = MAP_HEIGHT + row * PEBBLE + (random() - 0.5) * 5;
-      const [wide, tall] = [6.4 + random() * 2.8, 5 + random() * 2.8];
-      const tilt = random() * Math.PI;
-      // Mais fundo, chega menos luz.
-      const shade = (0.8 + random() * 0.35) * (1 - (0.3 * (cy - MAP_HEIGHT)) / GRAVEL_HEIGHT);
-      const color = PEBBLES[Math.floor(random() * PEBBLES.length)]!;
-      const depth = -random() * 3;
-      const ring = (size: number, forward: number, lit: number) =>
-        Array.from({ length: SIDES_OF_PEBBLE }, (_, i) => {
-          const angle = (i / SIDES_OF_PEBBLE) * Math.PI * 2;
-          const [px, py] = [Math.cos(angle) * wide * size, Math.sin(angle) * tall * size];
-          const [rx, ry] = [px * Math.cos(tilt) - py * Math.sin(tilt), px * Math.sin(tilt) + py * Math.cos(tilt)];
-          // Luz de cima e da esquerda
-          const facing = (-rx * 0.4 - ry * 0.9) / 7;
-          return vertex(cx + rx, cy + ry, depth - forward, color, shade * (lit + facing * 0.35));
-        });
-      const outer = ring(1, 0, 0.55);
-      const inner = ring(0.6, 3.5, 1);
-      const top = vertex(cx, cy, depth - 4.6, color, shade * 1.12);
-      for (let i = 0; i < SIDES_OF_PEBBLE; i++) {
-        const j = (i + 1) % SIDES_OF_PEBBLE;
-        shapes.quad(outer[i]!, outer[j]!, inner[j]!, inner[i]!);
-        shapes.triangle(inner[i]!, inner[j]!, top);
-      }
-    }
+    for (let x = LEFT + (row % 2 ? PEBBLE / 2 : 0); x <= RIGHT; x += PEBBLE) pebble(x, row * PEBBLE);
+  }
+  for (const { left, right } of raised) {
+    // Na frente da tábua, que continua na malha da sala
+    soil(left, right, MAP_HEIGHT - BOARD_THICKNESS, MAP_HEIGHT, -0.5);
+    for (let x = left + PEBBLE / 2; x <= right - PEBBLE / 2; x += PEBBLE) pebble(x, -PEBBLE / 2);
   }
   return new ColorMesh(gl, shapes);
 }

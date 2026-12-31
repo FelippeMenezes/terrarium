@@ -6,6 +6,7 @@ import { approach } from '../math.ts';
 import { FOOD_IDS } from '../residents/food.ts';
 import { VISIT } from '../residents/toiletVisit.ts';
 import type { Resident } from '../types.ts';
+import { passHatch } from './arrivals.ts';
 import { walk } from './journey.ts';
 import { moveAtTable } from './tableRoutine.ts';
 import {
@@ -22,6 +23,10 @@ import { lasting, pick, type WorldState } from './WorldState.ts';
 
 /** Um passo de quem está a caminho: sair do lugar em que estava, andar, pegar elevadores e se acomodar no destino. */
 export function move(world: WorldState, resident: Resident): void {
+  if (resident.entering) {
+    passHatch(world, resident);
+    return;
+  }
   if (resident.stool) {
     moveAtTable(world, resident, resident.stool);
     return;

@@ -19,7 +19,7 @@ type Shafts = number[];
  * Todos os jeitos de pôr `count` elevadores em um andar, com pelo menos um módulo entre eles e
  * nas pontas. São poucos, então listar tudo é mais simples que sortear e conferir.
  */
-function arrangements(count: number): Shafts[] {
+export function arrangements(count: number): Shafts[] {
   const modules = (CELLS - count) / MODULE_CELLS;
   const extend = (shafts: Shafts, before: number): Shafts[] => {
     if (shafts.length === count) return [shafts];
@@ -176,7 +176,7 @@ const isPartOf = ({ floor, cell }: Placement, room: Room): boolean =>
   floor === room.floor && cell * CELL_WIDTH >= room.left && cell * CELL_WIDTH < room.left + room.width;
 
 /** Dá para ir de qualquer sala aberta a qualquer outra? */
-function allConnected(layout: Layout): boolean {
+export function allConnected(layout: Layout): boolean {
   const [first, ...others] = layout.rooms.filter(({ locked }) => !locked).map(({ left, floor }) => ({ x: left, floor }));
   return others.every((room) => layout.reachable(first!, room));
 }

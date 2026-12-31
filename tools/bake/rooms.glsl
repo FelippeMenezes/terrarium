@@ -8,7 +8,7 @@ precision highp float;
 uniform vec2 uSize;      // tamanho da imagem, em unidades do jogo
 uniform float uScale;    // pixels por unidade
 uniform vec2 uOffset;    // canto do ladrilho, em pixels
-uniform int uPiece;      // ambiente (0 = quarto, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água e 5 = cozinha, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
+uniform int uPiece;      // ambiente (0 = quarto, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água, 5 = cozinha e 6 = entrada, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
 uniform float uHalf;     // salas: do meio até o lado de dentro da parede
 uniform float uAt[12];   // onde fica cada beliche e furo do canudo de ar: ver furnitureOf, em bake-rooms.mjs
 uniform vec3 uAmbient;   // luz da sala: ver roomLights.ts
@@ -85,6 +85,10 @@ const float H = 190., BACK = -150., FRONT = 14.;
 const float EYE_Z = 600.;
 /** Porta lateral: distância do vidro, meia largura e altura. Ver rooms.ts. */
 const vec3 DOOR_AT = vec3(44., 34., 98.);
+/** Tampa da entrada, só na parede esquerda dela: distância do vidro e raio, que é também a altura do meio. */
+uniform vec2 uHatch;
+/** Salas feitas só de vidro: a comum (3) e a de entrada (6). */
+#define ALL_GLASS (room == 3 || room == 6)
 
 const float WALL = 1., FLOOR = 2., SLABM = 3., WOOD = 4., CARD = 5., PENCIL = 6., COTTON = 7.,
   CLOTH = 8., METAL = 13., BLACK = 14., MATCH = 15.,
@@ -160,15 +164,20 @@ void shell(inout vec2 m, vec3 p) {
   float x = abs(p.x) - W;
   vec2 q = abs(vec2(p.z - uAisle - FRONT + DOOR_AT.x, p.y)) - DOOR_AT.yz;
   float gap = max(q.x, q.y);
+  bool hatch = room == 6 && p.x < 0.;
+  if (hatch) gap = length(vec2(p.z - uAisle - FRONT + uHatch.x, p.y - uHatch.y)) - uHatch.y;
   float front = FRONT + uAisle;
   add(m, max(max(max(-x, x - BOARD), max(p.z - front, -p.y)), -gap), WALL);
   add(m, max(max(max(BOARD - x, x - 60.), p.z - front + uSlab.z), -gap), uMode == 0 ? GLASS : WALL);
-  add(m, max(max(5. - x, x - 9.), gap), DOOR);
-  add(m, max(max(max(-1.5 - x, x), gap - 5.), -gap), WOOD);
+  // A tampa e a boca dela são do jogo
+  if (!hatch) {
+    add(m, max(max(5. - x, x - 9.), gap), DOOR);
+    add(m, max(max(max(-1.5 - x, x), gap - 5.), -gap), WOOD);
+  }
   float back = -230., middle = (back + FRONT + uAisle) * .5, deep = FRONT + uAisle - middle;
   slab(m, p, back, front);
   add(m, box(p - vec3(0, H + SLAB * .5, middle), vec3(900., SLAB * .5, deep), 1.6), SLABM);
-  if (room != 3) add(m, box(p - vec3(0, H - 3., BACK), vec3(700., 4., 3.5), 1.2), WOOD);
+  if (!ALL_GLASS) add(m, box(p - vec3(0, H - 3., BACK), vec3(700., 4., 3.5), 1.2), WOOD);
 }
 
 // ---------- Elevador de cano de PVC ----------
@@ -1203,7 +1212,7 @@ vec2 map(vec3 p) {
   if (uMode != 1) shell(m, p);
   if (room == 0) bedroom(m, p);
   if (room == 1 || room == 2 || room == 4 || room == 5) airAndPower(m, p);
-  if (room != 3) exhaust(m, p);
+  if (!ALL_GLASS) exhaust(m, p);
   if (room == 5) kitchen(m, p);
   if (room == 4) { waterworks(m, p); spareParts(m, p); toilet(m, p); }
   if (room == 2) generator(m, p);
@@ -1773,7 +1782,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
   if (id == STRIPE + 200.) { gloss = .55; return pipeColor(p) * .8; }
   id = mod(id, 100.);
   // Da sala de vidro, só não são de vidro a porta e a tábua do teto da sala de baixo
-  if (room == 3 && id != DOOR && !(id == FLOOR && p.y < -SLAB * .5)) return clearGlass(p, n, gloss, glow);
+  if (ALL_GLASS && id != DOOR && !(id == FLOOR && p.y < -SLAB * .5)) return clearGlass(p, n, gloss, glow);
   if (id == WALL) {
     if (room == LOOSE) return vec3(.1, .2, .22) * (.8 + .3 * noise(p.xy * .05));
     float side = abs(p.x) - W;

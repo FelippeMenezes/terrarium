@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { createDemoAquarium } from '../../setup/demoAquarium.ts';
 import { Layout } from '../../sim/aquarium/layout.ts';
-import { CELL_WIDTH, GLASS_THICKNESS } from '../../sim/aquarium/map.ts';
+import { BOARD_THICKNESS, CELL_WIDTH, GLASS_THICKNESS } from '../../sim/aquarium/map.ts';
 import { readPlan } from '../../sim/aquarium/readPlan.ts';
-import { glassDecks, glassJoints, glassWalls, onRoof } from './glass.ts';
-import { DOOR_DEPTH, DOOR_HALF, GLASS_RECESS, PIPE_DEPTH, PIPE_RADIUS } from './rooms.ts';
+import { glassJoints, glassRims, glassWalls, onRoof, raisedGravel } from './glass.ts';
+import { DOOR_DEPTH, DOOR_HALF, floorY, GLASS_RECESS, PIPE_DEPTH, PIPE_RADIUS, ROOM_INNER, SIDE_MARGIN } from './rooms.ts';
 
 /** Casas em que há emenda no primeiro andar. */
 const cells = (plan: string) => glassJoints(new Layout(readPlan([plan]))).map(({ x }) => x / CELL_WIDTH);
@@ -38,19 +39,26 @@ describe('vidro das paredes', () => {
     expect(walls.map(({ x }) => x / CELL_WIDTH)).toEqual([0, 3, 6, 7, 10]);
   });
 
-  it('toma o lugar da tábua só do lado das salas de vidro', () => {
-    const walls = glassWalls(new Layout(readPlan(['vs|v'])));
-    expect(walls.map(({ bare }) => bare)).toEqual([[false, true], [true, false], [false, false], [false, true], [true, false]]);
-    // A última sala encosta na ponta do aquário, e além dela não há nada
-    const edge = glassWalls(new Layout(readPlan(['iiii|iiii|v'])));
-    expect(edge.at(-1)!.bare).toEqual([true, false]);
+  it('nas salas de vidro, a sala vai até o vidro, que tem a mesma grossura das outras (pedido do dono)', () => {
+    const layout = new Layout(readPlan(['sv', 'ii']));
+    const room = layout.rooms.find(({ activity }) => activity === 'glass')!;
+    const corners = glassRims(layout).slice(0, 4).flatMap((part) => part.corners);
+    const [xs, ys] = [corners.map(([x]) => x), corners.map(([, y]) => y)];
+    // Em pé, o vidro tem metade de cada lado da divisa
+    expect(Math.min(...xs)).toBeCloseTo(room.left + GLASS_THICKNESS / 2);
+    expect(Math.max(...xs)).toBeCloseTo(room.left + room.width - GLASS_THICKNESS / 2);
+    // Deitado, fica entre o fim desta sala e o começo da tábua do teto da de baixo
+    expect(floorY(1) - ROOM_INNER.height - BOARD_THICKNESS - Math.max(...ys)).toBeCloseTo(GLASS_THICKNESS);
+    expect(Math.min(...ys)).toBeCloseTo(floorY(-1) + BOARD_THICKNESS + GLASS_THICKNESS);
   });
 
-  it('só as salas de vidro têm piso e teto de vidro', () => {
-    expect(glassDecks(new Layout(readPlan(['sv', 'ii']))).map(({ floor, at }) => [floor, at])).toEqual([
-      [0, 'floor'],
-      [0, 'ceiling'],
-    ]);
+  it('só as salas de vidro têm essa beirada', () => {
+    expect(glassRims(new Layout(readPlan(['si', 'ii'])))).toEqual([]);
+  });
+
+  it('no andar de baixo, o cascalho sobe só embaixo da entrada', () => {
+    const layout = createDemoAquarium();
+    expect(raisedGravel(layout)).toEqual([{ left: -SIDE_MARGIN, right: layout.entrance!.width }]);
   });
 
   it('cabe ao lado do cano do elevador, com a luva dele', () => {

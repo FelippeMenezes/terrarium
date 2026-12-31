@@ -1,10 +1,10 @@
 import type { Layout } from '../../sim/aquarium/layout.ts';
 import { FLOORS, MODULE_WIDTH } from '../../sim/aquarium/map.ts';
-import { glassDecks, glassJoints, glassWalls, JOINT_HALF, onRoof } from '../scenery/glass.ts';
+import { glassJoints, glassRims, glassWalls, JOINT_HALF, onRoof, raisedGravel } from '../scenery/glass.ts';
 import { BOARD_THICKNESS, FLOOR_HEIGHT, floorY, MAP_HEIGHT, MAP_WIDTH, WALL_WIDTH } from '../scenery/rooms.ts';
 import type { ColorMesh, Placement } from '../webgl/ColorMesh.ts';
 import type { View } from '../webgl/gl.ts';
-import { buildDecks, buildFrame, buildGlass, buildGravel, buildJoint, buildPane, buildShine } from './tankShapes.ts';
+import { buildFrame, buildGlass, buildGravel, buildJoint, buildPane, buildRims, buildShine } from './tankShapes.ts';
 
 /** Um lugar em que uma peça de vidro se repete: onde desenhar, e o trecho do andar que ela ocupa. */
 interface GlassPlace extends Placement { left: number; width: number; floor: number }
@@ -34,16 +34,16 @@ export class Tank3D {
   private readonly gravel: ColorMesh;
   /** As placas deitadas entre os andares, as emendas delas e os reflexos, na ordem em que são pintadas. */
   private readonly lying: RepeatedGlass[];
-  /** O piso e o teto das salas de vidro. null: não há nenhuma. */
-  private readonly decks: ColorMesh | null;
-  /** Vidros em pé. São 4 moldes: ao lado de uma sala de vidro, tomam o lugar da tábua. */
-  private readonly standing: RepeatedGlass[];
+  /** A beirada das salas de vidro. null: não há nenhuma. */
+  private readonly rims: ColorMesh | null;
+  /** Os vidros em pé. */
+  private readonly standing: RepeatedGlass;
 
   constructor(private readonly gl: WebGLRenderingContext, layout: Layout) {
     this.frame = buildFrame(gl);
-    this.gravel = buildGravel(gl);
-    const decks = glassDecks(layout);
-    this.decks = decks.length ? buildDecks(gl, decks) : null;
+    this.gravel = buildGravel(gl, raisedGravel(layout));
+    const rims = glassRims(layout);
+    this.rims = rims.length ? buildRims(gl, rims) : null;
 
     // O andar -1 é o vidro em cima do aquário.
     const plates = Array.from({ length: FLOORS + 1 }, (_, i): GlassPlace => (
@@ -56,10 +56,8 @@ export class Tank3D {
       new RepeatedGlass(buildShine(gl), shinePlaces(layout)),
     ];
 
-    const walls = glassWalls(layout);
-    this.standing = [false, true].flatMap((left) => [false, true].map((right) => (
-      new RepeatedGlass(buildPane(gl, left, right), walls.filter(({ bare }) => bare[0] === left && bare[1] === right)
-        .map(({ x, floor }) => ({ x, y: floorY(floor), left: x - WALL_WIDTH, width: WALL_WIDTH * 2, floor }))))));
+    this.standing = new RepeatedGlass(buildPane(gl), glassWalls(layout).map(({ x, floor }) => (
+      { x, y: floorY(floor), left: x - WALL_WIDTH, width: WALL_WIDTH * 2, floor })));
   }
 
   /** A moldura de metal, na frente de tudo. */
@@ -81,9 +79,9 @@ export class Tank3D {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     for (const glass of this.lying) glass.draw(view, first, last);
-    this.decks?.draw(view);
+    this.rims?.draw(view);
     // Um andar a mais: a emenda de cima fica no teto, que é da laje do andar de cima.
-    for (const glass of this.standing) glass.draw(view, first, last + 1);
+    this.standing.draw(view, first, last + 1);
     gl.disable(gl.BLEND);
   }
 }

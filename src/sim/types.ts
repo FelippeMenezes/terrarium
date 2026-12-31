@@ -11,6 +11,8 @@ export type Activity =
   | 'idle'
   /** Só tipo de sala: a vazia feita de vidro. Quem está nela fica à toa (`idle`). */
   | 'glass'
+  /** Só tipo de sala: a de vidro com a tampa por onde chegam os Reds. Quem está nela também fica à toa. */
+  | 'entrance'
   /** Ficar à toa no quarto, sem sair dele, por ordem do jogador. Quem só passa pelo quarto continua `idle`. */
   | 'bedroom'
   /** Correr nas rodas de hamster, para gerar energia elétrica. Não confundir com `Resident.energy`, a disposição dele. */
@@ -98,6 +100,8 @@ export interface Resident {
   onLane: boolean;
   /** Sala para onde o jogador o mandou, enquanto ele ainda sai do banheiro ou da cama. Nos outros casos parte na hora, e fica null. */
   sentTo: Stop | null;
+  /** Ainda não passou pela tampa da sala de entrada: espera do lado de fora ou está no meio dela. */
+  entering: boolean;
   /** Viagens de elevador que faltam até o destino. */
   route: Stop[];
   state: 'moving' | 'doing';

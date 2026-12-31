@@ -1,6 +1,9 @@
-// A ficha completa de um Red que acabou de chegar: à toa (regra do dono), em uma sala aberta sorteada.
+// A ficha completa de um Red novo, sempre à toa (regra do dono): em uma sala aberta sorteada ou, se chega durante o jogo,
+// do lado de fora da tampa da entrada.
 
 import { FIRST_LEVEL } from '../residents/attributes.ts';
+import type { Room } from '../aquarium/layout.ts';
+import { HATCH } from '../furniture/index.ts';
 import type { NewResident, Resident } from '../types.ts';
 import { anyPoint } from './journey.ts';
 import { isRunner } from './pace.ts';
@@ -8,12 +11,13 @@ import { RESTING_ROOMS } from './roomChoice.ts';
 import { REST_SECONDS } from './settings.ts';
 import { lasting, pick, type WorldState } from './WorldState.ts';
 
-/** Monta a ficha. Só o World a chama, e é ele que guarda o Red na lista. */
-export function createResident(world: WorldState, id: number, data: NewResident, energy: number): Resident {
+/** Monta a ficha. Só o World a chama, e é ele que guarda o Red na lista. `entrance`: a sala por onde ele entra, se não estiver lá dentro. */
+export function createResident(world: WorldState, id: number, data: NewResident, energy: number, entrance: Room | null = null): Resident {
   const open = world.layout.rooms.filter(({ locked }) => !locked);
   const quiet = open.filter(({ activity }) => RESTING_ROOMS.includes(activity));
-  const room = pick(world, quiet.length ? quiet : open);
-  const { x, depth } = anyPoint(world, room);
+  const room = entrance ?? pick(world, quiet.length ? quiet : open);
+  const target = anyPoint(world, room);
+  const { x, depth } = entrance ? { x: room.left + HATCH.outside, depth: HATCH.depth } : target;
   const { floor } = room;
   return {
     ...data,
@@ -43,14 +47,15 @@ export function createResident(world: WorldState, id: number, data: NewResident,
     seated: 0,
     previousSeated: 0,
     activity: 'idle',
-    targetX: x,
+    targetX: target.x,
     targetFloor: floor,
-    targetDepth: depth,
-    lane: 0,
+    targetDepth: target.depth,
+    lane: target.depth,
     onLane: true,
     sentTo: null,
+    entering: entrance !== null,
     route: [],
-    state: 'doing',
+    state: entrance ? 'moving' : 'doing',
     remaining: lasting(world, REST_SECONDS),
     elapsed: 0,
   };

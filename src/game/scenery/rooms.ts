@@ -1,7 +1,7 @@
 import {
   AISLE, BACK_WALL, BOARD_THICKNESS, DOOR_DEPTH, FLOORS, GLASS_THICKNESS, MODULE_WIDTH, SHAFT_WIDTH, WALL_WIDTH, WORLD_WIDTH,
 } from '../../sim/aquarium/map.ts';
-import type { Modules } from '../../sim/furniture/index.ts';
+import { isAllGlass, type Modules } from '../../sim/furniture/index.ts';
 import type { Activity } from '../../sim/types.ts';
 
 // Medidas do cenário. O jogo e a ferramenta que fotografa as peças (tools/bake)
@@ -56,7 +56,7 @@ const FURNISHED: Sizes = { 1: [1024, 512], 2: [1024, 1024], 3: [2048, 1024] };
 const BARE: Sizes = { 1: [512, 512], 2: [1024, 512], 3: [1024, 1024] };
 /** Tamanho da textura de uma sala. Potência de 2: placas antigas exigem. */
 export const atlasSize = (activity: Activity, modules: Modules) =>
-  (activity === 'idle' || activity === 'glass' ? BARE : FURNISHED)[modules];
+  (activity === 'idle' || isAllGlass(activity) ? BARE : FURNISHED)[modules];
 /** Lado máximo de uma textura, em pontos: placas antigas não aceitam mais. */
 export const MAX_TEXTURE = 2048;
 /** Triângulos por módulo, fora a casca da sala. Na vazia, são só os canudos, os fios, a LED, o encanamento e o exaustor. */

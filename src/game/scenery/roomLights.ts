@@ -1,6 +1,6 @@
 import type { Room } from '../../sim/aquarium/layout.ts';
 import { MODULE_WIDTH } from '../../sim/aquarium/map.ts';
-import { ledsOf, type Modules, POWER, ROOMS } from '../../sim/furniture/index.ts';
+import { isAllGlass, ledsOf, type Modules, POWER, ROOMS } from '../../sim/furniture/index.ts';
 import type { Activity } from '../../sim/types.ts';
 import { ROOM_INNER } from './rooms.ts';
 
@@ -41,17 +41,20 @@ const plain = (modules: Modules): Lighting => ({
   lamps: withFill(modules, leds(modules, [0.8, 0.88, 1], 0.95), (x) => lamp([x, 150, 110], [1, 0.9, 0.76], 0.55, 185)),
 });
 
+// Sem lâmpada nenhuma: a luz da casa atravessa o vidro por todos os lados
+const daylight = (): Lighting => ({
+  ambient: [0.5, 0.54, 0.55],
+  lamps: [
+    lamp([-90, 170, 0], [1, 0.97, 0.9], 0.75, 420),
+    lamp([90, 170, 0], [1, 0.97, 0.9], 0.55, 420),
+    lamp([0, 60, 200], [0.7, 0.9, 0.95], 0.3, 300),
+  ],
+});
+
 const ROOM_LIGHTS: Partial<Record<Activity, (modules: Modules) => Lighting>> = {
   idle: plain,
-  // Sem lâmpada nenhuma: a luz da casa atravessa o vidro por todos os lados
-  glass: () => ({
-    ambient: [0.5, 0.54, 0.55],
-    lamps: [
-      lamp([-90, 170, 0], [1, 0.97, 0.9], 0.75, 420),
-      lamp([90, 170, 0], [1, 0.97, 0.9], 0.55, 420),
-      lamp([0, 60, 200], [0.7, 0.9, 0.95], 0.3, 300),
-    ],
-  }),
+  glass: daylight,
+  entrance: daylight,
   // A mesma das salas vazias: neutra, para o verde das placas-mãe não mudar de cor
   generate: plain,
   // Um pouco mais quente que as outras, para dar fome
@@ -80,7 +83,7 @@ export function lightingOf(activity: Activity, modules: Modules): Lighting {
 }
 
 /** Luz apagada: a de toda sala trancada, menos a de vidro, que não tem lâmpada para apagar. */
-export const isUnlit = ({ locked, activity }: Pick<Room, 'locked' | 'activity'>): boolean => locked && activity !== 'glass';
+export const isUnlit = ({ locked, activity }: Pick<Room, 'locked' | 'activity'>): boolean => locked && !isAllGlass(activity);
 
 const SHAFT: Lighting = {
   ambient: [0.34, 0.38, 0.42],

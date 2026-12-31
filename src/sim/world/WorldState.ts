@@ -6,10 +6,14 @@ import type { Layout, Room } from '../aquarium/layout.ts';
 import type { Resident } from '../types.ts';
 import { type Duration, WALL_MARGIN } from './settings.ts';
 
+/** A tampa da sala de entrada: 0 = fechada, 1 = fora do lugar. O valor de antes serve ao desenho, para suavizar. */
+export interface Hatch { open: number; previousOpen: number }
+
 /** O que as regras podem ver e mudar do mundo. Elas recebem isto, e não a classe World, para não dependerem dela. */
 export interface WorldState {
   readonly residents: Resident[];
   readonly layout: Layout;
+  readonly hatch: Hatch;
   /** Sorteio de 0 a 1, com semente. A ORDEM das chamadas faz parte do resultado: trocá-la muda a história do jogo. */
   readonly random: () => number;
 }
