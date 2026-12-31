@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DOOR_HALF, ROOM_INNER } from '../../game/scenery/rooms.ts';
 import { BACK_WALL, CM, DOOR_DEPTH, FREE_DEPTH, MODULE_WIDTH, RED_HEIGHT_CM, WALL_WIDTH } from '../aquarium/map.ts';
-import { LAB, obstaclesOf, sizesOf, WATER, workSpotsOf } from './index.ts';
+import { AIR_OUTLET, LAB, middlesOf, type Modules, obstaclesOf, sizesOf, SPRINKLERS, WATER, workSpotsOf } from './index.ts';
 
 describe('Laboratório de tecnologia', () => {
   const { phone, console: panel, quantum, printer, drone, robot } = LAB;
@@ -14,8 +14,9 @@ describe('Laboratório de tecnologia', () => {
     { name: 'robô', x: robot.x + (robot.front - robot.back) / 2, depth: robot.depth, wide: (robot.front + robot.back) / 2, deep: robot.halfWidth },
   ];
 
-  it('por enquanto, só existe pequeno, com um lugar para cada tarefa, fora dos objetos', () => {
-    expect(sizesOf('lab')).toEqual([1]);
+  it('nos 3 tamanhos, com um lugar para cada tarefa, fora dos objetos', () => {
+    expect(sizesOf('lab')).toEqual([1, 2, 3]);
+    expect([1, 2, 3].map((modules) => workSpotsOf('lab', modules as Modules).length)).toEqual([3, 6, 9]);
     const spots = workSpotsOf('lab', 1);
     expect(spots.map(({ kind }) => kind)).toEqual(['spar', 'compute', 'fly']);
     // 12: do meio do corpo de um Red até a frente dele
@@ -42,6 +43,15 @@ describe('Laboratório de tecnologia', () => {
     const [, obstacle] = obstaclesOf('lab', 1);
     expect(obstacle!.freeDepth).toBeGreaterThan(DOOR_DEPTH);
     expect(front - obstacle!.freeDepth).toBeGreaterThanOrEqual(15);
+  });
+
+  it.each([1, 2, 3] as const)('com %i módulo(s), o drone sobe longe dos sprinklers e da saída de ar, e o computador quântico também', (modules) => {
+    const hanging = [...SPRINKLERS[modules].at, AIR_OUTLET[modules]];
+    for (const middle of middlesOf(modules)) for (const x of hanging) {
+      // 25: do meio do drone à ponta das hélices; 10: metade do que pende do teto
+      expect(Math.abs(middle + drone.x - x)).toBeGreaterThan(25 + 10);
+      expect(Math.abs(middle + quantum.x - x)).toBeGreaterThan(quantum.radius + 10);
+    }
   });
 
   it('nenhum objeto do chão encosta em outro', () => {

@@ -7,7 +7,7 @@ import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/scenery/closetBrand.
 import * as layout from '../../src/game/scenery/rooms.ts';
 import { lightingOf } from '../../src/game/scenery/roomLights.ts';
 import {
-  AIR, AIR_OUTLET, airHolesOf, BATTERY, BLISTER_LEAN, blisterReach, BLISTERS, BUNK, bunksOf, CHARGER, CLINIC, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, KITCHEN, LAB, ledsOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PILLS_ON_FLOOR, PINION_HEIGHT, POWER, ROOMS,
+  AIR, AIR_OUTLET, airHolesOf, BATTERY, BLISTER_LEAN, blisterReach, BLISTERS, BUNK, bunksOf, CHARGER, CLINIC, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, KITCHEN, LAB, ledsOf, middlesOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PILLS_ON_FLOOR, PINION_HEIGHT, POWER, ROOMS,
   SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_TUBE, SPARE_PARTS, TOILET, SPRINKLERS, STATION, STORAGE, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH,
 } from '../../src/sim/furniture/index.ts';
 import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/aquarium/map.ts';
@@ -752,12 +752,14 @@ function clinicPiece(x, y, depth, modules) {
 }
 
 /** O mesmo, no laboratório: cada objeto à parte. */
-function labPiece(x, y, depth) {
+function labPiece(at, y, depth, modules) {
+  const module = Math.min(modules - 1, Math.floor(at / MODULE_WIDTH + modules / 2));
+  const x = at - middlesOf(modules)[module];
   const { phone, console: panel, quantum, printer } = LAB;
-  if (Math.abs(x - phone.x) < phone.halfWidth + 1 && Math.abs(y - phone.y) < phone.halfTall + 1 && depth > BACK_WALL - phone.thick - 4) return 'phone';
-  if (Math.abs(x - panel.x) < panel.halfWidth + 2 && Math.abs(depth - panel.depth) < panel.halfLong + 3 && y < 72) return y > 24 ? 'panel' : 'eraser';
-  if (Math.hypot(x - quantum.x, depth - quantum.depth) < quantum.radius + 2 && y > 45) return 'quantum';
-  if (Math.abs(x - printer.x) < printer.halfWidth + 2 && Math.abs(depth - printer.depth) < printer.halfDepth + 2) return 'printer';
+  if (Math.abs(x - phone.x) < phone.halfWidth + 1 && Math.abs(y - phone.y) < phone.halfTall + 1 && depth > BACK_WALL - phone.thick - 4) return `phone${module}`;
+  if (Math.abs(x - panel.x) < panel.halfWidth + 2 && Math.abs(depth - panel.depth) < panel.halfLong + 3 && y < 72) return `${y > 24 ? 'panel' : 'eraser'}${module}`;
+  if (Math.hypot(x - quantum.x, depth - quantum.depth) < quantum.radius + 2 && y > 45) return `quantum${module}`;
+  if (Math.abs(x - printer.x) < printer.halfWidth + 2 && Math.abs(depth - printer.depth) < printer.halfDepth + 2) return `printer${module}`;
   return null;
 }
 
@@ -866,7 +868,7 @@ async function buildMesh(page, scene) {
     if (scene.activity === 'cook' && y < H - 32) piece = kitchenPiece(x, y, edge - z, scene.modules) ?? 'furniture';
     if (scene.activity === 'storage' && y < H - 32) piece = storagePiece(x, y, edge - z, scene.modules) ?? 'furniture';
     if (scene.activity === 'clinic' && y < H - 32) piece = clinicPiece(x, y, edge - z, scene.modules) ?? 'furniture';
-    if (scene.activity === 'lab' && y < H - 14) piece = labPiece(x, y, edge - z) ?? piece;
+    if (scene.activity === 'lab' && y < H - 14) piece = labPiece(x, y, edge - z, scene.modules) ?? piece;
     // O exaustor tem letras e avisos
     if (Math.abs(y - EXHAUST.y) < EXHAUST.half + 1) {
       const module = ledsOf(scene.modules).findIndex((led) => Math.abs(x - led - EXHAUST.x) < EXHAUST.half + 1);

@@ -1658,14 +1658,14 @@ void lab(inout vec2 m, vec3 p) {
   vec3 screen = PHONE_SIZE;
   add(m, roundedSlab(q - vec3(0, 0, screen.z * .5 + 1.), vec3(screen.xy, screen.z * .5), 7.), PHONE);
   add(m, cylz(vec3(abs(q.x) - screen.x * .6, q.y + screen.y + 3., q.z - 5.), 5., 3.2, .9), GOLD);
-  // O cabo dele, que faz uma barriga e entra no dedal do computador quântico
-  vec3 thimble = QUANTUM_AT + vec3(6., QUANTUM_TOP - 4. * QUANTUM_GAP - 12., 0) - PHONE_AT;
+  // O cabo dele, que sobe pela frente do cano de água e entra por cima na tampa do computador quântico (pedido do dono)
+  vec3 lid = QUANTUM_AT + vec3(0, QUANTUM_TOP, 0) - PHONE_AT;
   vec3 plug = vec3(-screen.x - 5., 0, screen.z * .5 + 1.);
   add(m, box(q - plug, vec3(5.5, 2.8, 2.2), 1.), PLASTIC);
-  vec3 from_ = plug - vec3(5., 0, 0);
-  for (float i = 1.; i < 7.; i++) {
-    float t = i / 6.;
-    vec3 to_ = mix(mix(plug - vec3(5., 0, 0), plug + vec3(-22., -52., 4.), t), mix(plug + vec3(-22., -52., 4.), thimble, t), t);
+  vec3 start = plug - vec3(5., 0, 0), from_ = start;
+  for (float i = 1.; i < 13.; i++) {
+    float t = i / 12., s = 1. - t;
+    vec3 to_ = s * s * s * start + 3. * s * s * t * vec3(lid.x + 22., start.y - 2., lid.z - 20.) + 3. * s * t * t * (lid + vec3(34., 40., 2.)) + t * t * t * (lid + vec3(12., 1., 0));
     add(m, cap(q, from_, to_, 1.6), PLASTIC);
     from_ = to_;
   }

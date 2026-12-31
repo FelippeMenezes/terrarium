@@ -298,6 +298,25 @@ describe('pesquisar no laboratório', () => {
     expect(steps).toBeGreaterThan(100);
   });
 
+  it.each([2, 3] as const)('com %i módulos: dois Reds em cada um, sem sair dele nem esperar', (modules) => {
+    const { world, middles, send, add } = workroom('l', modules);
+    const workers = Array.from({ length: modules * 2 }, (_, i) => add(i));
+    workers.forEach(send);
+    expect(workers.map(({ moduleAt }) => moduleAt)).toEqual(middles.flatMap((middle) => [middle, middle]));
+    run(world, 1500);
+    const flights = new Map<number, number>();
+    for (let i = 0; i < 4000; i++) {
+      world.step();
+      workers.forEach((worker, at) => {
+        expect([worker.activity, isWaiting(worker), hitsAny(worker)]).toEqual(['lab', false, false]);
+        expect(worker.moduleAt).toBe(middles[at >> 1]);
+        expect(worker.spot).not.toBe(workers[at ^ 1]!.spot);
+        if (worker.state === 'doing' && worker.spot === 'fly' && worker.elapsed < 0.05) flights.set(worker.id, (flights.get(worker.id) ?? 0) + 1);
+      });
+    }
+    for (const { id } of workers) expect(flights.get(id)).toBeGreaterThan(5);
+  });
+
   it('sozinho, começa pelo robô e repete o ciclo sem parar', () => {
     const { world, send, add } = workroom('l', 1);
     const worker = add(0);

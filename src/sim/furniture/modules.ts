@@ -15,8 +15,8 @@ export const isAllGlass = (activity: Activity): boolean => activity === 'glass' 
 /** Quantos módulos vizinhos e iguais formam a sala. */
 export type Modules = 1 | 2 | 3;
 
-/** Em que tamanhos um ambiente existe. A entrada é uma só, e grande; o laboratório, por enquanto, só o pequeno. */
-export const sizesOf = (activity: Activity): Modules[] => (activity === 'entrance' ? [3] : activity === 'lab' ? [1] : [1, 2, 3]);
+/** Em que tamanhos um ambiente existe. A entrada é uma só, e grande. */
+export const sizesOf = (activity: Activity): Modules[] => (activity === 'entrance' ? [3] : [1, 2, 3]);
 
 /** Uma medida para cada tamanho de sala. */
 export type BySize<T> = Record<Modules, T>;

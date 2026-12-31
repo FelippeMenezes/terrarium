@@ -54,8 +54,8 @@ type Sizes = Record<Modules, readonly [width: number, height: number]>;
 const FURNISHED: Sizes = { 1: [1024, 512], 2: [1024, 1024], 3: [2048, 1024] };
 /** Sem móveis, metade da memória dá a mesma nitidez. */
 const BARE: Sizes = { 1: [512, 512], 2: [1024, 512], 3: [1024, 1024] };
-/** O laboratório tem tela, teclas e portas miúdas até na sala pequena. */
-const DETAILED: Sizes = { ...FURNISHED, 1: [1024, 1024] };
+/** O laboratório tem tela e teclas miúdas: a mesma nitidez nas duas menores e, na grande, o que cabe sem passar da memória das outras. */
+const DETAILED: Sizes = { 1: [1024, 1024], 2: [2048, 1024], 3: [2048, 1024] };
 /** Tamanho da textura de uma sala. Potência de 2: placas antigas exigem. */
 export const atlasSize = (activity: Activity, modules: Modules) =>
   (activity === 'idle' || isAllGlass(activity) ? BARE : activity === 'lab' ? DETAILED : FURNISHED)[modules];

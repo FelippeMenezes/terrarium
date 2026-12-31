@@ -1,6 +1,6 @@
 // O laboratório de pesquisa tecnológica (`lab`). Tudo são objetos de tecnologia de hoje, no tamanho real, que no mundo dos Reds
 // viram equipamento de ponta. O que se faz ali está em world/workRounds.ts; o que a pesquisa rende, o dono ainda vai definir.
-// As medidas são por módulo, para os tamanhos maiores poderem repetir a sala pequena um dia.
+// As medidas são por módulo: as salas média e grande são a pequena repetida.
 
 import { BACK_WALL, CM, DOOR_DEPTH, MODULE_WIDTH, RED_HEIGHT_CM, WALL_WIDTH } from '../aquarium/map.ts';
 import type { FloorPoint } from './kitchen.ts';
