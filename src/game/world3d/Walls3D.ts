@@ -1,4 +1,4 @@
-import type { Door, Layout } from '../../sim/aquarium/layout.ts';
+import type { Door, Layout, Room } from '../../sim/aquarium/layout.ts';
 import type { Activity } from '../../sim/types.ts';
 import type { Doors } from '../mechanisms/Doors.ts';
 import { isUnlit } from '../scenery/roomLights.ts';
@@ -53,6 +53,8 @@ interface Parts {
   frames: Record<'board' | 'glass', MeshPart>;
   lamps: Record<'free' | 'locked', MeshPart>;
   shell: MeshPart;
+  /** A frente da laje embaixo de uma sala: esconde os pés de quem está no fundo dela, vista de baixo. */
+  edge: MeshPart;
   /** A profundidade do piso e do teto de cada lado da porta: diante de um elevador, ficam no vidro. */
   levels: Record<'room' | 'elevator', MeshPart>;
 }
@@ -81,6 +83,7 @@ export class Walls3D {
         locked: shapes.part(() => shapes.lamp('#ff4a38')),
       },
       shell: shapes.part(() => shapes.shell()),
+      edge: shapes.part(() => shapes.edge()),
       levels: {
         room: shapes.part(() => shapes.levels('room')),
         elevator: shapes.part(() => shapes.levels('elevator')),
@@ -121,15 +124,22 @@ export class Walls3D {
 
   /**
    * A foto da visão de longe não guarda a profundidade. Isto a devolve para as paredes e
-   * lajes, senão o cano apareceria na frente delas.
+   * lajes, senão o cano, a porta do banheiro e os Reds apareceriam na frente delas.
    */
-  drawDepth(view: View): void {
-    const { gl, mesh, parts } = this;
+  drawDepth(view: View, rooms: ReadonlySet<Room>): void {
+    const { gl, mesh, parts, program: { uniforms } } = this;
     gl.colorMask(false, false, false, false);
     this.each(view, ({ leadsTo }) => {
       mesh.draw(parts.shell);
       mesh.draw(parts.levels[leadsTo === 'elevator' ? 'elevator' : 'room']);
     });
+    for (const { left, width, floor } of rooms) {
+      // O andar -1 é a tábua em cima do primeiro
+      for (let level = floor === 0 ? -1 : floor; level <= floor; level++) {
+        gl.uniform3f(uniforms.uPlace!, left + WALL_WIDTH, floorY(level), width - WALL_WIDTH * 2);
+        mesh.draw(parts.edge);
+      }
+    }
     gl.colorMask(true, true, true, true);
   }
 

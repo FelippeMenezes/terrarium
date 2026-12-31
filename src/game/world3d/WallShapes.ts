@@ -179,6 +179,15 @@ export class WallShapes extends MeshBuilder {
     }
   }
 
+  /** A frente da laje embaixo de uma sala e o teto da de baixo, só para a profundidade. Tem 1 de largura: quem desenha a estica. */
+  edge(): void {
+    const none: Color = [0, 0, 0];
+    this.face([[0, 0, 0], [1, 0, 0], [1, SLAB, 0], [0, SLAB, 0]], none);
+    // No vidro, e não na tábua: se embaixo houver um elevador, o cano dele sobe até ali
+    const top = SLAB + BOARD_THICKNESS;
+    this.face([[0, top, 0], [1, top, 0], [1, top, BACK], [0, top, BACK]], none);
+  }
+
   /** O piso e o fundo da laje. A frente das tábuas não entra: a do elevador só é desenhada depois. */
   levels(leadsTo: 'room' | 'elevator'): void {
     const [floor, below] = leadsTo === 'room' ? [0, SLAB] : [FLOOR, SLAB + BOARD_THICKNESS];
