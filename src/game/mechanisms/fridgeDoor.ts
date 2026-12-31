@@ -63,15 +63,31 @@ type Point = [x: number, y: number];
 const LETTERS: Record<string, [...Point, ...Point][]> = {
   A: [[0, 0, 0.5, 1], [0.5, 1, 1, 0], [0.22, 0.32, 0.78, 0.32]],
   B: [[0, 0, 0, 1], [0, 1, 0.86, 1], [0, 0.5, 1, 0.5], [0, 0, 1, 0], [0.86, 0.5, 0.86, 1], [1, 0, 1, 0.5]],
+  D: [[0, 0, 0, 1], [0, 1, 0.75, 1], [0.75, 1, 1, 0.7], [1, 0.3, 1, 0.7], [0.75, 0, 1, 0.3], [0, 0, 0.75, 0]],
   E: [[0, 0, 0, 1], [0, 1, 1, 1], [0, 0.5, 0.85, 0.5], [0, 0, 1, 0]],
   G: [[0, 0, 0, 1], [0, 1, 1, 1], [0, 0, 1, 0], [1, 0, 1, 0.45], [0.55, 0.45, 1, 0.45]],
   L: [[0, 0, 0, 1], [0, 0, 1, 0]],
   O: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 0, 1, 1], [0, 0, 1, 0]],
   R: [[0, 0, 0, 1], [0, 1, 1, 1], [1, 0.45, 1, 1], [0, 0.45, 1, 0.45], [0.45, 0.45, 1, 0]],
   S: [[0, 1, 1, 1], [0, 0.5, 0, 1], [0, 0.5, 1, 0.5], [1, 0, 1, 0.5], [0, 0, 1, 0]],
+  T: [[0, 1, 1, 1], [0.5, 0, 0.5, 1]],
 };
+/** Onde vai um nome: o meio dele, o tamanho de uma letra e a distância de uma à outra. */
+interface NamePlace { text: string; x: number; y: number; letter: readonly [wide: number, tall: number]; step: number }
+/** Os traços de um nome, cada um um contorno de 4 cantos com esta grossura. */
+export const lettering = ({ text, x, y, letter: [wide, tall], step }: NamePlace, thick: number): Point[][] =>
+  [...text].flatMap((letter, i) => LETTERS[letter]!.map((stroke) => {
+    const left = x + (i - (text.length - 1) / 2) * step - wide / 2;
+    const [ax, ay, bx, by] = [left + stroke[0] * wide, y + stroke[1] * tall, left + stroke[2] * wide, y + stroke[3] * tall];
+    const reach = thick / 2 / Math.hypot(bx - ax, by - ay);
+    // Meio traço para a frente (u) e meio para o lado (v)
+    const [ux, uy] = [(bx - ax) * reach, (by - ay) * reach];
+    return [
+      [ax - ux + uy, ay - uy - ux], [bx + ux + uy, by + uy - ux], [bx + ux - uy, by + uy + ux], [ax - ux - uy, ay - uy + ux],
+    ] as Point[];
+  }));
 /** Marca de brincadeira, em letras de metal, no alto da porta. */
-const NAME = { text: 'BRASGELO', x: WIDE / 2, y: 98, letter: [4.2, 6.2], step: 6.6 } as const;
+const NAME: NamePlace = { text: 'BRASGELO', x: WIDE / 2, y: 98, letter: [4.2, 6.2], step: 6.6 };
 /**
  * O nome da geladeira, em pedaços de 4 cantos: primeiro o contorno escuro e, por cima, o prateado. São formas, e não uma
  * imagem, porque a porta se mexe e é desenhada assim nos dois modos.
@@ -79,23 +95,7 @@ const NAME = { text: 'BRASGELO', x: WIDE / 2, y: 98, letter: [4.2, 6.2], step: 6
 export const DOOR_NAME: { outline: Point[]; out: [from: number, to: number]; color: string }[] = ([
   { thick: 2.5, out: [THICK, THICK + 0.5], color: '#4d5357' },
   { thick: 1.35, out: [THICK + 0.5, THICK + 1], color: '#e4e7e9' },
-] as const).flatMap(({ thick, out, color }) => [...NAME.text].flatMap((letter, i) => LETTERS[letter]!.map((stroke) => {
-  const [wide, tall] = NAME.letter;
-  const left = NAME.x + (i - (NAME.text.length - 1) / 2) * NAME.step - wide / 2;
-  const [ax, ay, bx, by] = [
-    left + stroke[0] * wide,
-    NAME.y + stroke[1] * tall,
-    left + stroke[2] * wide,
-    NAME.y + stroke[3] * tall,
-  ];
-  const reach = thick / 2 / Math.hypot(bx - ax, by - ay);
-  // Meio traço para a frente (u) e meio para o lado (v)
-  const [ux, uy] = [(bx - ax) * reach, (by - ay) * reach];
-  const outline: Point[] = [
-    [ax - ux + uy, ay - uy - ux], [bx + ux + uy, by + uy - ux], [bx + ux - uy, by + uy + ux], [ax - ux - uy, ay - uy + ux],
-  ];
-  return { outline, out: [...out], color };
-})));
+] as const).flatMap(({ thick, out, color }) => lettering(NAME, thick).map((outline) => ({ outline, out: [...out], color })));
 /** Até onde a porta abre, em radianos. Mais que isso, ela atravessaria a parede lateral. */
 const WIDEST = 1.45;
 /** Em quantos milissegundos ela acompanha a mão. */

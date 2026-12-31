@@ -21,6 +21,7 @@ import { addPhoto } from './photo.ts';
 import { loadRoomPhotos, photoName } from './roomPhotos.ts';
 import { cutGurneys } from './gurneyPhotos.ts';
 import { cutDesks } from './deskPhotos.ts';
+import { LabDrawings } from './LabDrawings.ts';
 import { StorageDrawings } from './StorageDrawings.ts';
 import { addShaftPhotos, pipeName } from './shaftPhotos.ts';
 import { ToiletDrawings } from './ToiletDrawings.ts';
@@ -57,7 +58,7 @@ export class SceneryImages {
   private readonly gaps: Gap[] = [];
   private readonly pipeDoors: PipeDoor[] = [];
   /** Quem desenha cada coisa que se mexe. Vazia até as fotos chegarem. */
-  private drawings: (MachineryDrawings | ToiletDrawings | CurtainDrawings | HatchDrawings | StorageDrawings)[] = [];
+  private drawings: (MachineryDrawings | ToiletDrawings | CurtainDrawings | HatchDrawings | StorageDrawings | LabDrawings)[] = [];
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -105,6 +106,7 @@ export class SceneryImages {
       new CurtainDrawings(scene, machinery.curtains, project, photoName),
       new HatchDrawings(scene, layout, machinery.lid, photoName),
       new StorageDrawings(scene, machinery.storage, project, photoName),
+      new LabDrawings(scene, machinery.lab, project),
     ];
   }
 

@@ -54,7 +54,10 @@ export type Clip =
   | 'settle'
   | 'write'
   | 'browse'
-  | 'ponder';
+  | 'ponder'
+  | 'spar'
+  | 'compute'
+  | 'fly';
 const LENGTHS: Record<Clip, number> = {
   walk: 14,
   /** Parado. Os instantes de cada foto estão em RIDE_TIMES. */
@@ -116,6 +119,10 @@ const LENGTHS: Record<Clip, number> = {
   /** No ambiente clínico: olha as cartelas; depois o relógio e o esqueleto, e pensa. */
   browse: 7,
   ponder: 9,
+  /** No laboratório: dá um soco no robô, pensa diante do telão e pilota o drone. */
+  spar: 10,
+  compute: 9,
+  fly: 9,
 };
 
 /** Primeiro quadro e quantidade de quadros de cada animação, em sequência na folha. */
@@ -151,27 +158,28 @@ const ROMANCE_CLIPS: readonly Clip[] = ['chat', 'kiss', 'climb'];
 /** As do depósito, as do ambiente clínico e as da mesa, que serve aos dois. */
 const STORAGE_CLIPS: readonly Clip[] = ['drawer', 'tin', 'pills'];
 const CLINIC_CLIPS: readonly Clip[] = ['browse', 'ponder'];
+const LAB_CLIPS: readonly Clip[] = ['spar', 'compute', 'fly'];
 const DESK_CLIPS: readonly Clip[] = ['settle', 'write'];
 /**
  * As fotos de um Red, no modo de imagens, são divididas em folhas: uma comum, que serve a todos os jeitos, e uma pequena
- * por jeito. Repetir a folha inteira para cada um multiplicaria a memória. As do casal, do depósito, do ambiente clínico e da mesa
+ * por jeito. Repetir a folha inteira para cada um multiplicaria a memória. As do casal, do depósito, do ambiente clínico, do laboratório e da mesa
  * só são pedidas quando alguém precisa delas.
  */
 export type SheetPart = 'common' | ExtraPart | Mood;
 /** As folhas que poucos usam, pedidas só na hora. */
-export const EXTRA_PARTS = ['romance', 'storage', 'clinic', 'desk'] as const;
+export const EXTRA_PARTS = ['romance', 'storage', 'clinic', 'lab', 'desk'] as const;
 export type ExtraPart = (typeof EXTRA_PARTS)[number];
 const COMMON_CLIPS = (Object.keys(LENGTHS) as Clip[]).filter((clip) => !MOOD_CLIPS.includes(clip) && !ROMANCE_CLIPS.includes(clip)
-  && !STORAGE_CLIPS.includes(clip) && !CLINIC_CLIPS.includes(clip) && !DESK_CLIPS.includes(clip));
+  && !STORAGE_CLIPS.includes(clip) && !CLINIC_CLIPS.includes(clip) && !LAB_CLIPS.includes(clip) && !DESK_CLIPS.includes(clip));
 const CLIPS_IN: Record<SheetPart, readonly Clip[]> = {
   common: COMMON_CLIPS, healthy: MOOD_CLIPS, tired: MOOD_CLIPS, exhausted: MOOD_CLIPS, dissatisfied: DISSATISFIED_CLIPS,
-  romance: ROMANCE_CLIPS, storage: STORAGE_CLIPS, clinic: CLINIC_CLIPS, desk: DESK_CLIPS,
+  romance: ROMANCE_CLIPS, storage: STORAGE_CLIPS, clinic: CLINIC_CLIPS, lab: LAB_CLIPS, desk: DESK_CLIPS,
 };
 /** Os quadros que vão em cada folha. */
 export const PART_FRAMES: Record<SheetPart, readonly number[]> = {
   common: framesOf(COMMON_CLIPS), healthy: framesOf(MOOD_CLIPS), tired: framesOf(MOOD_CLIPS), exhausted: framesOf(MOOD_CLIPS),
   dissatisfied: framesOf(DISSATISFIED_CLIPS), romance: framesOf(ROMANCE_CLIPS),
-  storage: framesOf(STORAGE_CLIPS), clinic: framesOf(CLINIC_CLIPS), desk: framesOf(DESK_CLIPS),
+  storage: framesOf(STORAGE_CLIPS), clinic: framesOf(CLINIC_CLIPS), lab: framesOf(LAB_CLIPS), desk: framesOf(DESK_CLIPS),
 };
 /** Esta folha tem esta animação? */
 export const partHas = (part: SheetPart, clip: Clip): boolean => CLIPS_IN[part].includes(clip);
@@ -189,13 +197,15 @@ export const IDLE_SECONDS = 9.6;
 const RIDE_TIMES = [0, 0.13, 0.19, 0.32, 0.45, 0.51, 0.6, 0.66, 0.84, 0.95];
 /** Os de `drink`: mais fotos ao se curvar e ao se endireitar. */
 const DRINK_TIMES = [0, 0.05, 0.1, 0.16, 0.34, 0.5, 0.66, 0.79, 0.85, 0.91];
+/** Os de `spar`: mais fotos no soco. */
+const SPAR_TIMES = [0, 0.1, 0.19, 0.36, 0.44, 0.48, 0.52, 0.61, 0.68, 0.88];
 /** Trecho de `drink` em que o botão está apertado e há água no bebedouro. */
 export const DRINK_JET = { from: 0.12, to: 0.78 };
 /** Animações de fotos em instantes desiguais. */
-const TIMES: Partial<Record<Clip, number[]>> = { ride: RIDE_TIMES, drink: DRINK_TIMES };
+const TIMES: Partial<Record<Clip, number[]>> = { ride: RIDE_TIMES, drink: DRINK_TIMES, spar: SPAR_TIMES };
 
 /** Têm começo e fim, em vez de se repetir. */
-const ENDING: ReadonlySet<Clip> = new Set<Clip>(['fetch', 'pan', 'serve', 'take', 'sit', 'sitAway', 'drink', 'slide', 'squat', 'kiss', 'climb', 'drawer', 'tin', 'pills', 'settle', 'browse', 'ponder']);
+const ENDING: ReadonlySet<Clip> = new Set<Clip>(['fetch', 'pan', 'serve', 'take', 'sit', 'sitAway', 'drink', 'slide', 'squat', 'kiss', 'climb', 'drawer', 'tin', 'pills', 'settle', 'browse', 'ponder', 'spar', 'fly']);
 /** Esta animação tem começo e fim? */
 export const hasEnd = (clip: Clip): boolean => ENDING.has(clip);
 

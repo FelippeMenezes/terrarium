@@ -1,5 +1,5 @@
 // Os postos de trabalho das salas de energia (rodas) e de água (registros e filtros), e quem dá a vez em qualquer sala de
-// trabalho cheia. As regras são do dono. Na cozinha, no depósito e no ambiente clínico não há posto fixo: os Reds se revezam
+// trabalho cheia. As regras são do dono. Na cozinha, no depósito, no ambiente clínico e no laboratório não há posto fixo: os Reds se revezam
 // (pairs.ts).
 
 import type { Room } from '../aquarium/layout.ts';
@@ -26,7 +26,7 @@ export const firstFreePost = (world: WorldState, room: Room, resident: Resident)
 
 /**
  * Quem sai da sala cheia para outro entrar: o que tem menos da habilidade daquele trabalho (WORK_ATTRIBUTE: Vigor na
- * energia, Observação na água, Agilidade na cozinha). No depósito e no ambiente clínico, que ainda não têm a sua, e no empate, o de menos pontos somando todos os VALORES. Se ainda houver empate, um deles, por
+ * energia, Observação na água, Agilidade na cozinha). No depósito, no ambiente clínico e no laboratório, que ainda não têm a sua, e no empate, o de menos pontos somando todos os VALORES. Se ainda houver empate, um deles, por
  * sorteio. Quem ainda está a caminho também conta, menos quem está chegando agora (`newcomer`).
  */
 export function whoLeaves(world: WorldState, room: Room, newcomer: Resident): Resident | undefined {

@@ -19,9 +19,9 @@ import { ResidentSprite, type Sheets } from './ResidentSprite.ts';
 import { SelectionOutline } from './SelectionOutline.ts';
 import { TOILET_LAYER } from './ToiletDrawings.ts';
 
-/** As folhas que o trabalho dele pede: as da sala e a da mesa, que serve às duas. */
+/** As folhas que o trabalho dele pede: as da sala e a da mesa, que serve ao depósito e ao ambiente clínico. */
 const extraFor = ({ activity }: Resident): ExtraPart[] =>
-  activity === 'storage' || activity === 'clinic' ? [activity, 'desk'] : [];
+  activity === 'storage' || activity === 'clinic' ? [activity, 'desk'] : activity === 'lab' ? ['lab'] : [];
 
 /** Reds desenhados com imagens prontas, para PCs sem placa de vídeo. */
 export class ResidentSprites {
@@ -144,7 +144,7 @@ export class ResidentSprites {
     const [common, key] = await Promise.all([
       loadResidentSheet(this.scene, look, 'common'), loadResidentSheet(this.scene, look, mood),
     ]);
-    return { common, energy: { mood, key }, dissatisfied: null, romance: null, storage: null, clinic: null, desk: null };
+    return { common, energy: { mood, key }, dissatisfied: null, romance: null, storage: null, clinic: null, lab: null, desk: null };
   }
 
   /**
@@ -169,7 +169,7 @@ export class ResidentSprites {
   }
 
   /**
-   * Pede a folha que falta quando a energia muda o jeito dele, ou quando ele vai a um trabalho de que não gosta, ao depósito ou ao ambiente clínico, ou forma um casal. Só para
+   * Pede a folha que falta quando a energia muda o jeito dele, ou quando ele vai a um trabalho de que não gosta, ao depósito, ao ambiente clínico ou ao laboratório, ou forma um casal. Só para
    * quem está na tela: fotografar custa caro. Até ela chegar, segue com as que tem.
    */
   private keepMood(resident: Resident, sprite: ResidentSprite): void {

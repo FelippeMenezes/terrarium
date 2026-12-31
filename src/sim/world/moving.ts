@@ -10,13 +10,16 @@ import { passHatch } from './arrivals.ts';
 import { walk } from './journey.ts';
 import { followOwnPath, hasOwnPath, moveAtTable } from './tableRoutine.ts';
 import {
+  COMPUTE_SECONDS,
   COOK_SECONDS,
   DRINK_SECONDS,
   ELEVATOR_SPEED,
+  FLY_SECONDS,
   FRIDGE_SECONDS,
   REST_SECONDS,
   SEARCH_SECONDS,
   SERVE_SECONDS,
+  SPAR_SECONDS,
   STEP_SECONDS,
   WORK_SECONDS,
 } from './settings.ts';
@@ -66,12 +69,15 @@ function begin(world: WorldState, resident: Resident): void {
 
 /** Quanto tempo se fica em cada lugar. Os fixos são os que têm uma animação com começo e fim. */
 function secondsAt(world: WorldState, { spot, activity }: Resident): number {
-  // Na cozinha, no depósito ou no ambiente clínico, à espera da vez: pergunta de novo a cada passo
+  // Onde se trabalha em dupla, à espera da vez: pergunta de novo a cada passo
   if (!spot && (activity === 'cook' || activity === 'eat' || hasRound(activity))) return 0;
   switch (spot) {
     case 'fridge': return FRIDGE_SECONDS;
     case 'buffet': case 'buffetSide': return SERVE_SECONDS;
     case 'drawer': case 'tin': case 'pills': return SEARCH_SECONDS;
+    case 'spar': return SPAR_SECONDS;
+    case 'compute': return lasting(world, COMPUTE_SECONDS);
+    case 'fly': return FLY_SECONDS;
     case 'fountain': return DRINK_SECONDS;
     case 'toilet': return VISIT.seconds;
     case 'stove': return lasting(world, COOK_SECONDS);

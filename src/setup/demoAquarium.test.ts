@@ -11,8 +11,12 @@ describe('aquário que está no ar', () => {
     expect(roomsOf(activity).some(({ locked }) => locked)).toBe(false);
   });
 
-  it('da entrada se chega aos três depósitos e aos três ambientes clínicos', () => {
+  it('o laboratório existe só no tamanho pequeno, e não toma o lugar de mais nada', () => {
+    expect(roomsOf('lab').map(({ modules, locked }) => ({ modules, locked }))).toEqual([{ modules: 1, locked: false }]);
+  });
+
+  it('da entrada se chega aos três depósitos e aos três ambientes clínicos e ao laboratório', () => {
     const entrance = { x: layout.entrance!.left + 1, floor: layout.entrance!.floor };
-    expect([...roomsOf('storage'), ...roomsOf('clinic')].every(({ left, floor }) => layout.reachable(entrance, { x: left, floor }))).toBe(true);
+    expect([...roomsOf('storage'), ...roomsOf('clinic'), ...roomsOf('lab')].every(({ left, floor }) => layout.reachable(entrance, { x: left, floor }))).toBe(true);
   });
 });

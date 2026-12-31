@@ -37,7 +37,7 @@ Os dois mostram a mesma coisa, porque o que decide movimento e pose fica fora de
 ### `src/sim`: as regras
 
 - `aquarium/`: o prédio. `map.ts` tem as medidas; `layout.ts` lê a planta e calcula salas, portas e caminhos; `randomPlan.ts` sorteia uma planta; `glassFloor.ts` faz o andar de vidro; `entrance.ts` põe a sala por onde os Reds chegam; `readPlan.ts` lê plantas escritas como texto, para os testes
-- `furniture/`: o tamanho e o lugar de cada móvel, um arquivo por ambiente, em centímetros de verdade. O do depósito é `storage.ts`, e o do ambiente clínico, `clinic.ts`: quem trabalha nos dois segue `world/workRounds.ts`. `ownPaths.ts` junta os lugares a que só se chega contornando um móvel
+- `furniture/`: o tamanho e o lugar de cada móvel, um arquivo por ambiente, em centímetros de verdade. O do depósito é `storage.ts`, e o do ambiente clínico, `clinic.ts`, e o do laboratório, `lab.ts`: quem trabalha nos três segue `world/workRounds.ts`. O robô e o drone do laboratório se mexem: as contas estão em `game/mechanisms/labMachines.ts`, e a forma, em `labShapes.ts`. `ownPaths.ts` junta os lugares a que só se chega contornando um móvel
 - `residents/`: o que um Red pode ser, vestir e comer, as habilidades dele (`attributes.ts`), o jeito dele (`mood.ts`) e os relógios do banheiro e do casal no quarto (`romance.ts`)
 - `world/`: a vida deles. `World.ts` é a porta de entrada; `settings.ts` tem os números que ditam o ritmo; os outros arquivos cuidam de um assunto cada (caminhada, chegada pela tampa da entrada, passatempos de quem está à toa, cozinha, postos de trabalho, casal no quarto...)
 - `random.ts`: o sorteio com semente

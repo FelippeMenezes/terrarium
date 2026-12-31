@@ -15,7 +15,7 @@ import { RESTING_ROOMS } from './roomChoice.ts';
 import { STEP_SECONDS, WORK_SECONDS } from './settings.ts';
 import { goToBuffet, goToTable } from './tableRoutine.ts';
 import { firstFreePost, isPost, whoLeaves } from './workPosts.ts';
-import { finishTask, hasRound, keepWriting, startRound } from './workRounds.ts';
+import { finishTask, hasRound, startRound, stretchTask } from './workRounds.ts';
 import { lasting, type WorldState } from './WorldState.ts';
 
 /** Começa outra atividade. `ordered`: a sala que o jogador escolheu. Sem ela, ele fica à toa, e escolhe sozinho. */
@@ -39,7 +39,7 @@ function useRoom(world: WorldState, resident: Resident, room: Room): void {
   else standIn(world, resident, room);
 }
 
-/** Na cozinha, no depósito e no ambiente clínico: vai para o primeiro módulo com vaga. Com a sala cheia, alguém sai para ele entrar. */
+/** Nas salas em que se trabalha em dupla: vai para o primeiro módulo com vaga. Com a sala cheia, alguém sai para ele entrar. */
 function joinPair(world: WorldState, resident: Resident, room: Room): void {
   const free = firstFreeModule(world, room, resident);
   const leaving = free === undefined ? whoLeaves(world, room, resident) : undefined;
@@ -78,7 +78,7 @@ export function perform(world: WorldState, resident: Resident): void {
   resident.remaining -= STEP_SECONDS;
   resident.elapsed += STEP_SECONDS;
   if (resident.spot === 'stove') tendStove(world, resident);
-  if (resident.spot === 'desk') keepWriting(world, resident);
+  if (hasRound(resident.activity)) stretchTask(world, resident);
   if (resident.spot === 'toilet') visitToilet(resident);
   if (resident.remaining <= 0) finish(world, resident);
   else if (resident.activity === 'bedroom') seekPartner(world, resident);

@@ -35,7 +35,7 @@ export const PAN_SECONDS = 1.3;
 export const COOK_SECONDS: Duration = { least: 8, extra: 6 };
 /** Segundos para pôr a comida no buffet. Também é fixo: a pose tem começo e fim. */
 export const SERVE_SECONDS = 2.8;
-/** Quantos trabalham juntos em cada módulo da cozinha e do depósito (regra do dono). */
+/** Quantos trabalham juntos em cada módulo da cozinha, do depósito, do ambiente clínico e do laboratório (regra do dono). */
 export const WORKERS_PER_MODULE = 2;
 /** Segundos à mesa, comendo. */
 export const EAT_SECONDS: Duration = { least: 12, extra: 6 };
@@ -54,6 +54,14 @@ export const WRITE_SECONDS: Duration = { least: 10, extra: 6 };
 /** Segundos olhando as cartelas, e pensando diante do relógio e do esqueleto. São fixos: as poses seguem estes relógios. */
 export const BROWSE_SECONDS = 6;
 export const PONDER_SECONDS = 9;
+
+// ---- Laboratório ----
+
+/** Segundos lutando com o robô, e pilotando o drone. São fixos: o robô, o drone e as poses seguem estes relógios (labMachines.ts). */
+export const SPAR_SECONDS = 4.6;
+export const FLY_SECONDS = 9;
+/** Quanto se pensa diante do telão, sozinho. Com um parceiro, quem dita é ele: ver workRounds.ts. */
+export const COMPUTE_SECONDS: Duration = { least: 9, extra: 5 };
 
 // ---- Paradas rápidas, na sala de água ----
 

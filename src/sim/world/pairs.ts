@@ -1,4 +1,4 @@
-// As salas em que se trabalha em dupla, dois Reds por módulo: a cozinha, o depósito e o ambiente clínico (regra do dono). Aqui se vê quem divide
+// As salas em que se trabalha em dupla, dois Reds por módulo: a cozinha, o depósito, o ambiente clínico e o laboratório (regra do dono). Aqui se vê quem divide
 // cada módulo; o que cada dupla faz, e em que ordem, está em kitchenRoutine.ts e workRounds.ts.
 
 import type { Room } from '../aquarium/layout.ts';

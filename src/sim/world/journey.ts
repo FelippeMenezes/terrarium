@@ -16,15 +16,18 @@ interface Destination {
   spot?: SpotKind | null;
   /** Por que profundidade cruzar a sala. Sem ela, um sorteio, para nem todos andarem na mesma linha. */
   lane?: number;
+  /** Em linha reta. Só para um lugar da mesma sala, sem nada no meio. */
+  direct?: boolean;
 }
 
 /** Manda o Red a um ponto de uma sala. Ele larga o lugar em que estava e reserva o novo. */
-export function travel(world: WorldState, resident: Resident, room: Room, { x, depth, spot = null, lane }: Destination): void {
+export function travel(world: WorldState, resident: Resident, room: Room, { x, depth, spot = null, lane, direct = false }: Destination): void {
   resident.spot = spot;
   resident.targetX = x;
   resident.targetFloor = room.floor;
   resident.targetDepth = depth;
   resident.lane = lane ?? between(world, LANES.from, LANES.to);
+  resident.direct = direct;
   resident.onLane = false;
   resident.route = routeTo(world, resident, { x, floor: room.floor });
   resident.state = 'moving';
@@ -58,7 +61,7 @@ export const strideOf = (resident: Resident): number =>
 
 /**
  * Dá um passo em direção a um ponto do andar. O trajeto tem três partes: vai de frente (ou de costas) até a faixa de
- * travessia (`lane`), cruza a sala de lado e, chegando ao ponto, entra até a profundidade final.
+ * travessia (`lane`), cruza a sala de lado e, chegando ao ponto, entra até a profundidade final. Com `direct`, é uma reta só.
  */
 export function walk({ layout }: WorldState, resident: Resident, x: number, finalDepth: number): void {
   const stride = strideOf(resident);
@@ -66,7 +69,12 @@ export function walk({ layout }: WorldState, resident: Resident, x: number, fina
   /** A profundidade mais perto da desejada em que se pode andar neste ponto, sem entrar em móvel nem parede. */
   const allowed = (depth: number, at: number) => clamp(depth, ...layout.depthRange(at, floor));
 
-  if (!resident.onLane) {
+  if (resident.direct) {
+    const far = Math.hypot(x - fromX, finalDepth - fromDepth);
+    const part = far <= stride ? 1 : stride / far;
+    resident.x = part === 1 ? x : fromX + (x - fromX) * part;
+    resident.depth = part === 1 ? finalDepth : fromDepth + (finalDepth - fromDepth) * part;
+  } else if (!resident.onLane) {
     const goal = allowed(lane, fromX);
     resident.depth = approach(fromDepth, goal, stride);
     resident.onLane = resident.depth === goal;

@@ -35,6 +35,8 @@ export interface Pose {
   board?: Board;
   /** A espátula: onde fica o cabo e para onde aponta. */
   tool?: Tool;
+  /** O controle remoto do drone: onde está e como está virado. */
+  remote?: { at: Vec3; turn: Mat3 };
   /** A ponta do lápis, quando se escreve sem a prancheta. */
   pencil?: Vec3;
   /** A comida, quando não está entre as duas mãos. */
@@ -52,6 +54,7 @@ export interface Solved {
   board?: Board;
   tool?: Tool;
   pencil?: Vec3;
+  remote?: Pose['remote'];
   foodAt?: Vec3;
   /** quadril, peito, pescoço, 2x (ombro, cotovelo, punho), 2x (coxa, joelho, tornozelo) */
   joints: Vec3[];
