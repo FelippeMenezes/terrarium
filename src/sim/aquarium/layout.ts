@@ -1,4 +1,4 @@
-import { CLOSET, closetsOf, hasCloset, type Modules, type Obstacle, obstaclesOf, workSpotsOf } from '../furniture/index.ts';
+import { middlesOf, type Modules, type Obstacle, obstaclesOf, workSpotsOf } from '../furniture/index.ts';
 import type { Activity, Stop } from '../types.ts';
 import {
   CELL_WIDTH, CELLS, DOOR_DEPTH, FLOORS, FREE_DEPTH, MODULE_CELLS, MODULE_WIDTH, SHAFT_WIDTH,
@@ -123,10 +123,7 @@ export class Layout {
       const away = Math.max(0, Math.abs(inside - room.width / 2 - center) - halfWidth);
       deepest = Math.min(deepest, freeDepth + away);
     }
-    // Na linha de um armário, o caminho segue até as portas dele.
-    if (hasCloset(room.activity) && closetsOf(room.modules).some((at) => Math.abs(inside - room.width / 2 - at) < 1))
-      deepest = CLOSET.reach;
-    // E na de um lugar de trabalho, até ele: a roda, o filtro ou o registro.
+    // Na linha de um lugar de trabalho, o caminho segue até ele: a roda, o filtro ou o registro.
     const work = this.workSpots(room).find((spot) => Math.abs(inside - room.width / 2 - spot.x) < 1);
     if (work) deepest = work.depth;
     return [Math.max(0, DOOR_DEPTH - slack), deepest];
@@ -243,6 +240,11 @@ export class Layout {
       const [a, b] = [above, elevator].map(({ x, floor }) => this.areas[this.spotAt(x, floor)!.corridor]!);
       this.areas.forEach((area, i) => { if (area === b) this.areas[i] = a!; });
     }
+  }
+
+  /** O meio de cada módulo dela, no mapa, da esquerda para a direita. */
+  modulesOf({ left, width, modules }: Room): number[] {
+    return middlesOf(modules).map((x) => left + width / 2 + x);
   }
 
   /** Os lugares de trabalho dela, a partir do meio. */

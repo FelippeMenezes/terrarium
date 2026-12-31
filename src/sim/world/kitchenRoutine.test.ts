@@ -2,122 +2,134 @@ import { describe, expect, it } from 'vitest';
 import { Layout } from '../aquarium/layout.ts';
 import { readPlan } from '../aquarium/readPlan.ts';
 import { KITCHEN_POSTS } from '../furniture/index.ts';
-import { someone } from './testHelpers.ts';
+import type { Resident } from '../types.ts';
+import { run, someone } from './testHelpers.ts';
 import { World } from './World.ts';
 
-describe('cozinhar e comer', () => {
-  it('na cozinha, pega na geladeira, cozinha, põe no buffet e vai embora, nesta ordem', () => {
-    const world = new World(54, new Layout(readPlan(['ic|cc', 'i|i'])));
-    for (let i = 0; i < 25; i++) world.add(someone);
-    const next: Record<string, string> = { fridge: 'stove', stove: 'buffet' };
-    const last = new Map<number, string>();
-    let [served, left] = [0, 0];
-    for (let i = 0; i < 9000; i++) {
-      const before = world.residents.map((resident) => ({ ...resident, needs: { ...resident.needs } }));
-      world.step();
-      const used = new Set<string>();
-      world.residents.forEach((resident, at) => {
-        const { id, spot, state, activity, meal, cooked, x, depth, targetX, targetFloor, needs } = resident;
-        const was = before[at]!;
-        // É trabalho: não mata a fome nem recupera nada
-        if (was.activity === 'cook')
-          for (const need of ['food', 'energy', 'fun'] as const)
-            expect(needs[need]).toBeLessThanOrEqual(was.needs[need]);
-        if (activity === 'eat') return;
-        if (activity !== 'cook') {
-          expect([meal, cooked]).toEqual([null, false]);
-          if (was.activity === 'cook' && last.get(id) === 'buffet') left++;
-          last.delete(id);
-          return;
-        }
-        if (!spot) return;
-        expect(used.has(`${targetFloor} ${targetX}`)).toBe(false);
-        used.add(`${targetFloor} ${targetX}`);
-        if (spot === 'stove') expect(meal).not.toBeNull();
-        if (spot === 'buffet') expect(cooked && meal !== null).toBe(true);
-        if (state !== 'doing' || last.get(id) === spot) return;
-        expect(world.layout.roomAt(x, targetFloor)!.activity).toBe('cook');
-        expect(depth).toBe(KITCHEN_POSTS[spot as keyof typeof KITCHEN_POSTS].depth);
-        // Do buffet, só se volta à geladeira
-        expect(spot).toBe(next[last.get(id) ?? ''] ?? 'fridge');
-        last.set(id, spot);
-        if (spot === 'buffet') served++;
-      });
-    }
-    expect(served).toBeGreaterThan(10);
-    expect(left).toBeGreaterThan(5);
-  });
+type Modules = 1 | 2 | 3;
 
-  it.each([['ic|i', 1], ['icc|i', 2], ['iccc|i', 3]] as const)(
-    'quem vai comer pega a comida no buffet, senta-se, come e segue; no máximo dois por mesa, e nunca quem acabou de cozinhar (%s)',
-    (plan, modules) => {
-      const world = new World(55, new Layout(readPlan([plan, 'i|i'])));
-      for (let i = 0; i < 6 + modules * 8; i++) world.add(someone);
-      let [meals, together, cooks] = [0, 0, 0];
-      const steps = new Map<number, string[]>();
-      for (let i = 0; i < 20000; i++) {
-        const before = world.residents.map((resident) => ({ ...resident, food: resident.needs.food }));
+/** Uma cozinha deste tamanho e quem o jogador manda para ela. */
+function kitchen(modules: Modules, seed = 91) {
+  const world = new World(seed, new Layout(readPlan([`i${'c'.repeat(modules)}|i`])));
+  const room = world.layout.rooms.find(({ activity }) => activity === 'cook')!;
+  const middles = world.layout.modulesOf(room);
+  return {
+    world,
+    room,
+    middles,
+    send: ({ id }: Resident) => expect(world.send(id, room.left + room.width / 2, room.floor)).toBe(true),
+    /** Com ritmos bem diferentes: descansados e exaustos, andando e correndo. */
+    add: (i: number) => {
+      const resident = world.add(someone, [100, 10, 50, 10][i % 4])!;
+      resident.running = i % 3 === 0;
+      return resident;
+    },
+  };
+}
+
+/** Parado sem fazer nada: à espera de um lugar, ou com a comida pronta e sem onde pôr. */
+const isWaiting = ({ state, spot, remaining, elapsed }: Resident) => state === 'doing' && (!spot || (elapsed > 0 && remaining <= 0));
+
+describe('cozinhar', () => {
+  it.each([[1, 0], [1, 10], [2, 0], [2, 10], [3, 0], [3, 10]] as const)(
+    'com %i módulo(s) e %i Reds à toa por perto: dois por módulo, em ciclo, em ações opostas, sem um esperar o outro',
+    (modules, others) => {
+      const { world, middles, send, add } = kitchen(modules);
+      const cooks = Array.from({ length: modules * 2 }, (_, i) => add(i));
+      cooks.forEach(send);
+      for (let i = 0; i < others; i++) add(i);
+      expect(cooks.map(({ kitchenAt }) => kitchenAt)).toEqual(middles.flatMap((middle) => [middle, middle]));
+      // O tempo de todos chegarem e de cada dupla se acertar
+      run(world, 1000);
+      const next: Record<string, string> = { fridge: 'stove', stove: 'buffet', buffet: 'fridge' };
+      const last = new Map<number, string>();
+      const served = new Map<number, number>();
+      for (let i = 0; i < 6000; i++) {
         world.step();
-        world.residents.forEach((resident, at) => {
-          const was = before[at]!;
-          const { id, activity, state, spot, stool, meal, cooked, seated, needs } = resident;
-          // Ninguém dá um salto, nem ao se sentar
-          expect(Math.hypot(resident.x - was.x, resident.depth - was.depth)).toBeLessThan(21);
-          if (was.activity === 'cook' && activity !== 'cook') {
-            cooks++;
-            expect(activity).not.toBe('eat');
-          }
-          if (activity === 'eat' && (was.activity !== 'eat' || !steps.has(id))) steps.set(id, []);
-          const eating = activity === 'eat' && state === 'doing' && stool !== null;
-          if (eating) expect([seated, meal !== null, cooked]).toEqual([1, true, true]);
-          // Só mata a fome quem come
-          if (needs.food > was.food) expect(eating || (was.stool !== null && was.state === 'doing')).toBe(true);
-          const step = activity === 'eat' && state === 'doing' && spot;
-          const taken = steps.get(id);
-          if (step && taken && taken.at(-1) !== step) taken.push(step);
-          if (activity !== 'eat' && was.activity === 'eat') {
-            expect([taken![0], taken!.length, meal]).toEqual(['buffet', 2, null]);
-            expect(['stoolFront', 'stoolBack']).toContain(taken![1]);
-            meals++;
-          }
+        cooks.forEach((cook, at) => {
+          const { id, spot, state, meal, cooked, x, depth, kitchenAt } = cook;
+          expect(isWaiting(cook)).toBe(false);
+          expect(cook.activity).toBe('cook');
+          expect(kitchenAt).toBe(middles[at >> 1]);
+          // Nunca os dois na mesma etapa
+          expect(spot).not.toBe(cooks[at ^ 1]!.spot);
+          if (state !== 'doing') return;
+          const post = KITCHEN_POSTS[spot as keyof typeof KITCHEN_POSTS];
+          expect(x).toBeCloseTo(kitchenAt + post.x, 5);
+          expect(depth).toBe(post.depth);
+          if (spot === 'stove') expect(meal).not.toBeNull();
+          if (spot === 'buffet') expect(cooked && meal !== null).toBe(true);
+          if (last.get(id) === spot) return;
+          if (last.has(id)) expect(spot).toBe(next[last.get(id)!]);
+          last.set(id, spot!);
+          if (spot === 'buffet') served.set(id, (served.get(id) ?? 0) + 1);
         });
-        const seats = world.residents.flatMap(({ stool, tableAt }) => (stool ? [`${stool} ${tableAt}`] : []));
-        expect(seats.length).toBeLessThanOrEqual(modules * 2);
-        expect(new Set(seats).size).toBe(seats.length);
-        if (world.residents.filter(({ stool, state }) => stool && state === 'doing').length > modules) together++;
       }
-      expect(meals).toBeGreaterThan(20);
-      expect(cooks).toBeGreaterThan(3);
-      // Mais da metade das cadeiras ocupadas ao mesmo tempo: na sala grande, isso é mais raro
-      expect(together).toBeGreaterThan(20);
+      for (const { id } of cooks) expect(served.get(id)).toBeGreaterThan(15);
     },
   );
 
-  it('quem o jogador chama no meio da refeição se levanta e contorna a mesa antes de sair', () => {
-    const world = new World(57, new Layout(readPlan(['ic|i'])));
-    for (let i = 0; i < 6; i++) world.add(someone);
-    const eater = () => world.residents.find(({ stool, state }) => stool && state === 'doing');
-    for (let i = 0; i < 9000 && !eater(); i++) world.step();
-    const resident = eater()!;
-    const start = resident.depth;
-    expect(world.send(resident.id, 100, 0)).toBe(true);
-    expect(resident.meal).toBeNull();
-    world.step();
-    expect([resident.depth, resident.seated < 1]).toEqual([start, true]);
-    for (let i = 0; i < 200 && resident.stool; i++) world.step();
-    expect([resident.stool, resident.seated, resident.tucked]).toEqual([null, 0, 0]);
+  it('sozinho no módulo, repete o ciclo sem parar', () => {
+    const { world, middles, send, add } = kitchen(3);
+    const cook = add(0);
+    send(cook);
+    expect(cook.kitchenAt).toBe(middles[0]);
+    run(world, 500);
+    let served = 0;
+    for (let i = 0; i < 6000; i++) {
+      const { spot } = cook;
+      world.step();
+      expect(isWaiting(cook)).toBe(false);
+      if (spot === 'buffet' && cook.spot === 'fridge') served++;
+    }
+    expect(served).toBeGreaterThan(15);
   });
 
-  it('na cozinha cheia, quem o jogador manda espera a vez e acaba servindo', () => {
-    const world = new World(55, new Layout(readPlan(['ic|i'])));
-    const kitchen = world.layout.rooms.find(({ activity }) => activity === 'cook')!;
-    const residents = Array.from({ length: 6 }, () => world.add(someone)!);
-    for (const { id } of residents) world.send(id, kitchen.left + kitchen.width / 2, 0);
-    const served = new Set<number>();
-    for (let i = 0; i < 4000 && served.size < residents.length; i++) {
+  it('só vai para outro módulo quem encontra o primeiro com dois, e uma vaga aberta é a próxima a ser ocupada', () => {
+    const { world, middles, send, add } = kitchen(2);
+    const [first, second, third] = [add(0), add(1), add(2)] as const;
+    [first, second, third].forEach(send);
+    expect([first, second, third].map(({ kitchenAt }) => kitchenAt)).toEqual([middles[0], middles[0], middles[1]]);
+    world.send(first.id, 100, 0);
+    const fourth = add(3);
+    send(fourth);
+    expect(fourth.kitchenAt).toBe(middles[0]);
+  });
+
+  it('com a cozinha cheia, sai quem tem menos Agilidade; no empate, menos pontos; e o novo fica com o módulo dele', () => {
+    const { world, middles, send, add } = kitchen(2);
+    const withPoints = (agility: number, total: number) => {
+      const resident = add(0);
+      resident.attributes = { vigor: 0, agility, charm: 0, observation: 0, reasoning: 0, stamina: 0, luck: total - agility };
+      return resident;
+    };
+    const cooks = [withPoints(3, 8), withPoints(2, 9), withPoints(2, 7), withPoints(4, 4)];
+    cooks.forEach(send);
+    run(world, 700);
+    const newcomer = withPoints(0, 0);
+    send(newcomer);
+    expect(cooks.map(({ activity }) => activity === 'cook')).toEqual([true, true, false, true]);
+    expect(newcomer).toMatchObject({ activity: 'cook', kitchenAt: middles[1] });
+    expect(cooks[2]).toMatchObject({ meal: null, cooked: false });
+    // Agora quem tem menos é o recém-chegado
+    const another = withPoints(5, 5);
+    send(another);
+    expect([newcomer.activity === 'cook', another.kitchenAt]).toEqual([false, middles[1]]);
+  });
+
+  it('quem perde o parceiro segue cozinhando, e a dupla nova volta a se acertar', () => {
+    const { world, send, add } = kitchen(1);
+    const [stays, leaves] = [add(0), add(1)] as const;
+    [stays, leaves].forEach(send);
+    run(world, 1000);
+    world.send(leaves.id, 100, 0);
+    for (let i = 0; i < 1000; i++) { world.step(); expect(isWaiting(stays)).toBe(false); }
+    const replacement = add(2);
+    send(replacement);
+    run(world, 600);
+    for (let i = 0; i < 2000; i++) {
       world.step();
-      for (const { id, spot, state } of residents) if (spot === 'buffet' && state === 'doing') served.add(id);
+      expect([isWaiting(stays), isWaiting(replacement)]).toEqual([false, false]);
     }
-    expect(served.size).toBe(residents.length);
   });
 });

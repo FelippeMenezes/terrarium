@@ -3,8 +3,6 @@ import type { Food } from '../../sim/residents/food.ts';
 
 // O que se vê em cima da chapa da cozinha: onde ficam as frigideiras e a cor de cada comida, crua e pronta.
 
-/** Quanto dura segurar o cabo e pôr a comida na frigideira, ou tirá-la e soltar o cabo. */
-export const PAN_SECONDS = 1.3;
 /** Onde fica quem cozinha, em cada sanduicheira. A frigideira é desenhada a partir deste ponto. */
 export interface Stove { room: Room; x: number; floor: number }
 /** Todas as sanduicheiras do aquário. */

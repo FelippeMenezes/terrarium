@@ -1,4 +1,4 @@
-import type { Personality } from '../../../sim/types.ts';
+import type { Mood } from '../../../sim/residents/mood.ts';
 import { ANKLE, type Face, type Figure, thighOf } from './body.ts';
 import type { Mat3, Vec3 } from './vectors.ts';
 
@@ -25,14 +25,10 @@ export interface Arm {
 /** Uma pose: o que uma animação devolve para um instante. O que falta fica no descanso. */
 export interface Pose {
   hip: Vec3;
-  /** Giro do corpo inteiro em volta do quadril (deitar). Tronco e braços vão junto; os pés, não. */
-  root?: Mat3;
   pelvis?: Vec3; chest?: Vec3; head?: Vec3;
   feet: [Foot, Foot];
   /** Para onde os joelhos apontam. */
   knees?: [Vec3, Vec3];
-  /** Direção dos pés quando o corpo não está em pé. */
-  footing?: Mat3;
   arms: [Arm, Arm];
   food?: boolean;
   /** A prancheta: onde está e como está virada. */
@@ -67,7 +63,7 @@ export interface Solved {
 }
 
 export type Body = Figure & Face;
-export type Act = (t: number, b: Body, name: Personality) => Pose;
+export type Act = (t: number, b: Body, name: Mood) => Pose;
 
 /** Quanto um corpo largo afasta os braços do tronco. */
 export const roomy = (b: Body) => Math.max(0, Math.max(b.hip, b.waist) - b.chest * 0.9) * 0.05;

@@ -2,13 +2,13 @@ import type { Layout, Room } from '../../sim/aquarium/layout.ts';
 import { GEARS, WHEEL, wheelsOf } from '../../sim/furniture/index.ts';
 import { smooth } from '../../sim/math.ts';
 import type { Resident } from '../../sim/types.ts';
-import { RUN_SPEED } from '../../sim/world/settings.ts';
+import { wheelSpeed } from '../../sim/world/pace.ts';
 
 // As rodas de hamster da sala de gerar energia e as engrenagens no meio delas. É só visual: quem corre, e por quanto
 // tempo, é com a simulação.
 
 /** Quanto a roda gira por segundo, em radianos, para acompanhar os pés de quem corre. */
-const FULL_SPEED = RUN_SPEED / WHEEL.radius;
+const spinOf = (runner: Pick<Resident, 'energy' | 'look'>) => wheelSpeed(runner) / WHEEL.radius;
 /** Em quantos milissegundos ela pega velocidade e, vazia, a perde. */
 const PUSHED = 220;
 const LOOSE = 1300;
@@ -26,9 +26,9 @@ export interface Wheel {
   speed: number;
 }
 
-type Runner = Pick<Resident, 'id' | 'spot' | 'state' | 'targetX' | 'targetFloor'>;
+type Runner = Pick<Resident, 'id' | 'spot' | 'state' | 'targetX' | 'targetFloor' | 'energy' | 'look'>;
 
-/** Está correndo dentro de uma roda, e não a caminho dela. */
+/** Está correndo dentro de uma roda (ou andando, se for grávida), e não a caminho dela. */
 export const isRunningInWheel = ({ spot, state }: Pick<Runner, 'spot' | 'state'>) => spot === 'wheel' && state === 'doing';
 /** Para que lado corre na roda: 1 = direita, -1 = esquerda. Sempre o mesmo para cada Red. */
 export const wheelSide = ({ id }: Pick<Runner, 'id'>): 1 | -1 => (id % 2 ? 1 : -1);
@@ -59,7 +59,7 @@ export function spinWheels(wheels: readonly Wheel[], operators: readonly Runner[
     if (!runner && wheel.speed === 0) continue;
     moving = true;
     // Os pés empurram o chão da roda para trás.
-    const goal = runner ? -wheelSide(runner) * FULL_SPEED : 0;
+    const goal = runner ? -wheelSide(runner) * spinOf(runner) : 0;
     wheel.speed += (goal - wheel.speed) * (1 - Math.exp(-delta / (runner ? PUSHED : LOOSE)));
     if (!runner && Math.abs(wheel.speed) < STOPPED) wheel.speed = 0;
     wheel.angle = (wheel.angle + (wheel.speed * delta) / 1000) % (Math.PI * 2);

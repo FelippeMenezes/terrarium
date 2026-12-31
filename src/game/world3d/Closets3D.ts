@@ -1,37 +1,30 @@
-import type { Room } from '../../sim/aquarium/layout.ts';
+import type { Layout, Room } from '../../sim/aquarium/layout.ts';
+import { CM } from '../../sim/aquarium/map.ts';
 import { CLOSET } from '../../sim/furniture/index.ts';
 import { loadImage } from '../files.ts';
-import type { ClosetDoors } from '../mechanisms/ClosetDoors.ts';
-import { CARDBOARD, cardboardLight, CLOSET_FRONT } from '../mechanisms/closetVisit.ts';
 import { CLOSET_BRANDS, CLOSET_SHEET } from '../scenery/closetBrand.ts';
+import { AJAR, type Closet, closetsIn, leafPoint } from '../scenery/closets.ts';
 import { floorY } from '../scenery/rooms.ts';
 import { type Color, hex } from '../webgl/color.ts';
 import { createProgram, PROJECT, useProgram, type Program, type View } from '../webgl/gl.ts';
 import { Mesh, MeshBuilder } from '../webgl/Mesh.ts';
 import { createTexture } from '../webgl/textures.ts';
 
-// As portas dos armários: duas caixas de creme dental achatadas. O armário e as roupas fazem parte da malha da sala
-// (tools/bake), e a estampa das folhas, da imagem closet-boxes.webp.
+// As portas dos armários (scenery/closets.ts). A estampa das folhas vem da imagem closet-boxes.webp.
 
 const VERTEX = `
-  attribute vec4 aPoint;   // distância da dobradiça, altura, grossura e lado (-1 ou 1)
+  attribute vec4 aPoint;   // a partir do meio do armário, do piso e do vidro; e lado (-1 ou 1)
   attribute vec2 aUv;
   attribute vec4 aColor;   // opacidade 0 = usa a imagem
   uniform vec2 uPlace;     // meio do armário e altura do piso
-  uniform vec2 uTurn;      // cosseno e seno do giro
   uniform vec2 uBoxes;     // coluna da caixa de cada folha: esquerda e direita
   varying vec2 vUv;
   varying vec4 vColor;
   ${PROJECT}
   void main() {
-    vec3 p = aPoint.xyz;
-    float side = aPoint.w, light = .66 + .34 * abs(uTurn.x);
-    // A mesma conta de leafPoint, em closetVisit.ts
-    p.x = side * (${CLOSET.halfWidth.toFixed(2)} - aPoint.x * uTurn.x - aPoint.z * uTurn.y);
-    p.z = ${CLOSET_FRONT.toFixed(2)} - aPoint.x * uTurn.y + aPoint.z * uTurn.x;
-    gl_Position = project(vec3(uPlace.x + p.x, uPlace.y - p.y, p.z), p.z);
-    vUv = vec2((aUv.x + (side < 0. ? uBoxes.x : uBoxes.y)) / ${CLOSET_BRANDS.length.toFixed(1)}, aUv.y);
-    vColor = vec4(aColor.rgb * light, aColor.a);
+    gl_Position = project(vec3(uPlace.x + aPoint.x, uPlace.y - aPoint.y, aPoint.z), aPoint.z);
+    vUv = vec2((aUv.x + (aPoint.w < 0. ? uBoxes.x : uBoxes.y)) / ${CLOSET_BRANDS.length.toFixed(1)}, aUv.y);
+    vColor = aColor;
   }`;
 const FRAGMENT = `
   precision mediump float;
@@ -47,20 +40,29 @@ const TINT: Color = [0.72, 0.76, 0.98];
 /** Lados em potência de 2, para ter versões menores (mipmap) e não cintilar de longe. */
 const SHEET = 1024;
 
+/** De lado, a folha pega menos luz. */
+const LIGHT = 0.66 + 0.34 * Math.cos(AJAR);
+/** Papelão cru, com que as portas são forradas por dentro (pedido do dono): já na luz fria do quarto. */
+const CARDBOARD = { color: '#9b8169', wave: 0.7 * CM };
+/** As ondas de dentro do papelão marcam a folha, como nas paredes das salas vazias. `along`: a partir da dobradiça. */
+const cardboardLight = (along: number) => 0.94 + 0.06 * Math.cos((along / CARDBOARD.wave) * Math.PI * 2);
 /** Sem a luz do quarto, que `quad` põe. */
 const LINING = hex(CARDBOARD.color).map((c, i) => c / TINT[i]!) as Color;
 
-type Corner = [x: number, height: number, depth: number, light?: number];
+/** `along`: a partir da dobradiça; `back`: para trás da folha. */
+type Corner = [along: number, height: number, back: number, light?: number];
 
 /** As portas dos armários do quarto. O resto do armário vem na malha da sala. */
 export class Closets3D {
   private readonly program: Program;
   private readonly builder = new MeshBuilder(6);
   private readonly mesh: Mesh;
+  private readonly closets: Closet[];
   /** null: as estampas ainda estão chegando. */
   private texture: WebGLTexture | null = null;
 
-  constructor(private readonly gl: WebGLRenderingContext, private readonly doors: ClosetDoors, onLoad: () => void) {
+  constructor(private readonly gl: WebGLRenderingContext, layout: Layout, onLoad: () => void) {
+    this.closets = closetsIn(layout);
     this.addLeaf(-1);
     this.addLeaf(1);
     this.program = createProgram(gl, VERTEX, FRAGMENT, ['aPoint', 'aUv', 'aColor']);
@@ -70,6 +72,11 @@ export class Closets3D {
     });
   }
 
+  /** As estampas já chegaram? */
+  get loaded(): boolean {
+    return this.texture !== null;
+  }
+
   /** Desenha as portas dos armários destas salas. */
   draw(view: View, rooms: ReadonlySet<Room>): void {
     const { gl, program: { uniforms }, texture } = this;
@@ -77,13 +84,10 @@ export class Closets3D {
     useProgram(gl, this.program, view);
     this.mesh.bind();
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    for (const closet of this.doors.closets) {
-      const { room, x, brands: [left, right] } = closet;
+    for (const { room, x, brands: [left, right] } of this.closets) {
       if (!rooms.has(room)) continue;
-      const angle = this.doors.angle(closet);
       gl.uniform2f(uniforms.uBoxes!, CLOSET_BRANDS.indexOf(left), CLOSET_BRANDS.indexOf(right));
       gl.uniform2f(uniforms.uPlace!, room.left + room.width / 2 + x, floorY(room.floor));
-      gl.uniform2f(uniforms.uTurn!, Math.cos(angle), Math.sin(angle));
       this.mesh.draw();
     }
   }
@@ -105,11 +109,13 @@ export class Closets3D {
    * dela (0 a 1, a partir do alto à esquerda da caixa) cai em cada canto.
    */
   private quad(corners: [Corner, Corner, Corner, Corner], color: Color, side: number, print?: [number, number][]): void {
-    const [a, b, c, d] = corners.map(([x, height, depth, light = 1], i) => (
-      this.builder.vertex(
-        [x, height, depth, side, ...(print?.[i] ?? [0, 0])],
-        color.map((channel, j) => 255 * light * (print ? 1 : (channel / 255) * TINT[j]!)), print ? 0 : 255,
-      ))) as [number, number, number, number];
+    const [a, b, c, d] = corners.map(([along, height, back, light = 1], i) => {
+      const { x, depth } = leafPoint(along, -back);
+      return this.builder.vertex(
+        [side * x, height, depth, side, ...(print?.[i] ?? [0, 0])],
+        color.map((channel, j) => 255 * LIGHT * light * (print ? 1 : (channel / 255) * TINT[j]!)), print ? 0 : 255,
+      );
+    }) as [number, number, number, number];
     this.builder.quad(a, b, c, d);
   }
 

@@ -2,8 +2,9 @@
 // O desenho e o painel não se conhecem. Os dois leem o `world` e trocam recados pela `session`.
 
 import { createDemoAquarium } from './setup/demoAquarium.ts';
-import { sampleRed } from './setup/sampleReds.ts';
+import { sampleEnergies, sampleRed } from './setup/sampleReds.ts';
 import { readUrlOptions } from './setup/urlOptions.ts';
+import { createRandom } from './sim/random.ts';
 import { World } from './sim/world/World.ts';
 
 const options = readUrlOptions(window.location.search);
@@ -13,7 +14,7 @@ export const { forceCanvas } = options;
 
 /** O mundo do jogo. A semente é a hora em que ele abre: a vida dos Reds é diferente a cada vez. */
 export const world = new World(Date.now(), createDemoAquarium());
-for (let i = 0; i < options.population; i++) world.add(sampleRed(i));
+sampleEnergies(options.population, createRandom(Date.now())).forEach((energy, i) => world.add(sampleRed(i), energy));
 
 /** Aproximar, afastar, enquadrar o mapa inteiro ou seguir um Red. */
 type CameraRequest = 'in' | 'out' | 'all' | { follow: number };

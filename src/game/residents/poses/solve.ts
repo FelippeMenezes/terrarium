@@ -1,18 +1,17 @@
 import { smooth } from '../../../sim/math.ts';
-import { CHANGE } from '../../../sim/residents/changing.ts';
-import type { Personality } from '../../../sim/types.ts';
-import { jumpSpin } from '../../mechanisms/closetVisit.ts';
+import type { Mood } from '../../../sim/residents/mood.ts';
 import type { Clip } from '../characters.ts';
-import { asleep, climb, lie, lieSide } from './bed.ts';
 import {
   ARM, collarOf, FACES, type FigureId, FIGURES, HEAD, legOf, NECK, shoulderOf, SPINE, SPINE_BENDS, thighOf,
 } from './body.ts';
-import { change } from './changing.ts';
-import { carry, cook, fetch, pan, serve } from './cooking.ts';
+import { carry, cook, fetch, pan, serve, take } from './cooking.ts';
 import { eat, sit } from './eating.ts';
+import { wave } from './curves.ts';
 import { type Act, type Body, ELBOW, type Solved } from './pose.ts';
+import { chat, climb, kiss } from './romance.ts';
+import { withBelly } from './pregnancy.ts';
 import { run } from './running.ts';
-import { dance, dangle, ride } from './standing.ts';
+import { dangle, ride } from './standing.ts';
 import { bathe, seated, slide, squat } from './toilet.ts';
 import {
   add, apply, bend, between, type Mat3, mul, rotX, rotY, rotZ, scale, sub, turned, undo, unit, type Vec3,
@@ -25,11 +24,10 @@ import { WORK_YAW } from './workYaw.ts';
 
 const ACTS: Record<Clip, Act> = {
   slide, squat, seated, bathe,
-  dangle, inspect, valve, drink, change, fetch, cook, pan, serve, carry, carryAway: carry, carryToward: carry,
+  dangle, inspect, valve, drink, fetch, cook, pan, serve, take, carry, carryAway: carry, carryToward: carry,
   eatAway: eat, sit, sitAway: sit,
-  walk, away: walk, toward: walk, run, runAway: run, runToward: run, ride, eat, dance, lie, lieSide, climb,
-  sleep: (t, b, name) => asleep(lie(1, b), t, name),
-  sleepSide: (t, b, name) => asleep(lieSide(1, b), t, name),
+  chat, kiss, climb,
+  walk, away: walk, toward: walk, run, runAway: run, runToward: run, ride, eat,
 };
 /** Para onde o corpo aponta quando o jogo não diz. */
 const YAW: Record<Clip, number> = {
@@ -43,38 +41,46 @@ const YAW: Record<Clip, number> = {
   carry: 1.25,
   carryAway: Math.PI - 0.22,
   carryToward: 0.2,
-  dance: 0.2,
-  climb: Math.PI - 0.16,
   dangle: 0.35,
-  change: Math.PI,
   ...WORK_YAW,
-  lie: 0,
-  lieSide: 0,
-  sleep: 0,
-  sleepSide: 0,
 };
+
+/** Animações de quem trabalha: as mãos estão ocupadas, e o jeito aparece só no rosto e na cabeça. */
+const WORKING: ReadonlySet<Clip> = new Set<Clip>([
+  'inspect', 'valve', 'fetch', 'cook', 'pan', 'serve', 'carry', 'carryAway', 'carryToward',
+]);
+/** O que o jeito soma à cabeça de quem trabalha. Começa e termina em zero, para emendar com a animação seguinte. */
+function attitude(mood: Mood, t: number): Vec3 {
+  // Contrariado: balança a cabeça, dizendo que não
+  if (mood === 'dissatisfied') return [0.05, wave(t * 2) * 0.2, 0];
+  if (mood === 'exhausted') return [0.2, 0, wave(t) * 0.06];
+  return [mood === 'tired' ? 0.07 : 0, 0, 0];
+}
 
 /** Os dois lados do corpo: +1 é o esquerdo do Red. */
 const SIDES = [1, -1] as const;
 
-/** Nas fotos, o giro do salto vai junto. */
-const photoYaw = (clip: Clip, t: number) => YAW[clip] + (clip === 'change' ? jumpSpin(t * CHANGE.seconds) : 0);
+/** A pose, antes de virar juntas. A grávida exausta não apoia as mãos nos joelhos: a barriga não deixa. */
+function poseOf(clip: Clip, t: number, mood: Mood, b: Body, pregnant: boolean) {
+  if (!pregnant) return ACTS[clip](t, b, mood);
+  return withBelly(ACTS[clip](t, b, clip === 'ride' && mood === 'exhausted' ? 'tired' : mood), clip, t, b);
+}
 
 /** Converte a pose em juntas, giros e expressão. `yaw`: no jogo 3D, quem gira o Red é o caminho. */
-export function solve(clip: Clip, t: number, personality: Personality, figure: FigureId, yaw = photoYaw(clip, t)): Solved {
-  const b: Body = { ...FIGURES[figure], ...FACES[personality] };
-  const pose = ACTS[clip](t, b, personality);
-  const root = pose.root ?? turned([0, 0, 0]);
-  const hips = mul(root, turned(pose.pelvis ?? [0, 0, 0]));
-  const chest = mul(root, turned(pose.chest ?? [0, 0, 0]));
-  const head = mul(root, turned(pose.head ?? [0, 0, 0]));
+export function solve(clip: Clip, t: number, mood: Mood, figure: FigureId, yaw = YAW[clip], pregnant = false): Solved {
+  const b: Body = { ...FIGURES[figure], ...FACES[mood] };
+  const pose = poseOf(clip, t, mood, b, pregnant);
+  const hips = turned(pose.pelvis ?? [0, 0, 0]);
+  const chest = turned(pose.chest ?? [0, 0, 0]);
+  const lean = pose.head ?? [0, 0, 0];
+  const head = turned(WORKING.has(clip) ? add(lean, attitude(mood, t)) : lean);
   // A coluna se curva em três partes: a bacia, a cintura, que fica no meio do caminho, e as costas.
-  const spine = mul(root, turned(between(pose.pelvis ?? [0, 0, 0], pose.chest ?? [0, 0, 0], 0.5)));
+  const spine = turned(between(pose.pelvis ?? [0, 0, 0], pose.chest ?? [0, 0, 0], 0.5));
   const [low, high] = SPINE_BENDS;
   const spineAt = add(pose.hip, apply(hips, [0, SPINE * low, 0]));
   const chestAt = add(add(spineAt, apply(spine, [0, SPINE * (high - low), 0])), apply(chest, [0, SPINE * (1 - high), 0]));
   const neckAt = add(chestAt, apply(chest, [0, NECK, 0]));
-  const neckTurn = mul(root, turned(between(pose.chest ?? [0, 0, 0], pose.head ?? [0, 0, 0], 0.5)));
+  const neckTurn = turned(between(pose.chest ?? [0, 0, 0], pose.head ?? [0, 0, 0], 0.5));
   const headAt = add(neckAt, add(apply(neckTurn, [0, HEAD * 0.45, 0.35]), apply(head, [0, HEAD * 0.55, 0.25])));
   const joints: Vec3[] = [pose.hip, chestAt, neckAt];
   const collars: Mat3[] = [];
@@ -99,7 +105,7 @@ export function solve(clip: Clip, t: number, personality: Personality, figure: F
       const goal = between(hand, to, reach);
       const line = sub(goal, shoulder);
       const wrist = add(shoulder, scale(line, Math.min(1, (ARM * 2 - 0.1) / Math.hypot(...line))));
-      const drop = apply(root, [side * outward, up, front]);
+      const drop: Vec3 = [side * outward, up, front];
       joints.push(shoulder, bend(shoulder, wrist, ARM, between(unit(sub(elbow, shoulder)), unit(drop), reach)), wrist);
     }
   });
@@ -113,11 +119,10 @@ export function solve(clip: Clip, t: number, personality: Personality, figure: F
   });
 
   const turn = rotY(yaw);
-  const footing = mul(turn, pose.footing ?? rotY(0));
   /** `extra`: o quanto os dedos dobram além do pé. */
   const footTurn = (i: 0 | 1, extra = 0) => {
     const { pitch, out = 0 } = pose.feet[i];
-    return mul(footing, mul(rotY(SIDES[i] * out), rotX(-pitch - extra)));
+    return mul(turn, mul(rotY(SIDES[i] * out), rotX(-pitch - extra)));
   };
   return {
     food: !!pose.food,

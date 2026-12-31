@@ -76,7 +76,7 @@ describe('andar pelo aquário', () => {
 
   it('troca de elevador quando um só não chega ao destino', () => {
     // O primeiro elevador só vai do andar 0 ao 1, e o segundo, do 1 ao 2.
-    const layout = new Layout(readPlan(['s|', 'p|s|', '....e|']));
+    const layout = new Layout(readPlan(['s|', 'e|s|', '....i|']));
     const world = new World(2, layout);
     for (let i = 0; i < 10; i++) world.add(someone);
     const visited = new Set<number>();

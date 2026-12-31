@@ -26,6 +26,10 @@ describe('dados de um Red novo', () => {
     }
   });
 
+  it('recusa quem já chega com barriga de grávida', () => {
+    expect(problemWith(withLook({ pregnant: true }))).not.toBeNull();
+  });
+
   it('recusa VALORES fora das regras', () => {
     expect(problemWith({ ...good, attributes: { ...good.attributes, luck: 10 } })).not.toBeNull();
   });

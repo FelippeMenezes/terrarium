@@ -2,9 +2,9 @@
 // photoStudio.ts.
 
 import { CM, RED_HEIGHT_CM } from '../../sim/aquarium/map.ts';
-import { BUNK } from '../../sim/furniture/index.ts';
 import { smooth } from '../../sim/math.ts';
-import { CHANGE } from '../../sim/residents/changing.ts';
+import type { Mood } from '../../sim/residents/mood.ts';
+import type { Look } from '../../sim/types.ts';
 
 /** Tamanho de um quadro em unidades do Red. O chão fica em GROUND, contando do topo. */
 export const FRAME_WIDTH = 64;
@@ -21,14 +21,8 @@ export type Clip =
   | 'walk'
   | 'ride'
   | 'eat'
-  | 'dance'
-  | 'sleep'
   | 'away'
   | 'toward'
-  | 'lie'
-  | 'climb'
-  | 'lieSide'
-  | 'sleepSide'
   | 'run'
   | 'runAway'
   | 'runToward'
@@ -42,7 +36,7 @@ export type Clip =
   | 'cook'
   | 'pan'
   | 'serve'
-  | 'change'
+  | 'take'
   | 'eatAway'
   | 'sit'
   | 'sitAway'
@@ -50,26 +44,20 @@ export type Clip =
   | 'slide'
   | 'squat'
   | 'seated'
-  | 'bathe';
+  | 'bathe'
+  | 'chat'
+  | 'kiss'
+  | 'climb';
 const LENGTHS: Record<Clip, number> = {
   walk: 14,
   /** Parado. Os instantes de cada foto estão em RIDE_TIMES. */
   ride: 10,
   /** Sentado à mesa, de frente para o vidro, comendo com as mãos. */
   eat: 8,
-  dance: 14,
-  sleep: 6,
   /** Andando para o fundo da sala, de costas. */
   away: 10,
   /** Voltando para a frente. */
   toward: 10,
-  /** De em pé, junto à cama, até deitado. De trás para frente, é o levantar. */
-  lie: 18,
-  /** Subindo a escada do beliche, de costas. De trás para frente, é a descida. */
-  climb: 10,
-  /** Deitar de ladinho. O começo é igual a `lie`: ver lieFrame. */
-  lieSide: 8,
-  sleepSide: 6,
   /** Correndo de lado, para o fundo e para a frente. */
   run: 10,
   runAway: 6,
@@ -92,8 +80,8 @@ const LENGTHS: Record<Clip, number> = {
   pan: 6,
   /** Pondo a comida pronta no buffet. */
   serve: 6,
-  /** Abrindo o armário e trocando de roupa em um salto giratório. Os instantes estão em CHANGE_TIMES. */
-  change: 20,
+  /** Pegando comida pronta pelo lado do buffet. */
+  take: 5,
   /** O mesmo `eat`, na cadeira de costas para o vidro. */
   eatAway: 8,
   /** Sentando-se à mesa, de frente e de costas para o vidro. De trás para a frente, levanta. */
@@ -108,6 +96,10 @@ const LENGTHS: Record<Clip, number> = {
   seated: 4,
   /** Tomando banho: esfrega o cabelo e depois um braço. */
   bathe: 10,
+  /** O casal no quarto: conversa, se beija e sobe na cama. De trás para a frente, desce. */
+  chat: 8,
+  kiss: 5,
+  climb: 8,
 };
 
 /** Primeiro quadro e quantidade de quadros de cada animação, em sequência na folha. */
@@ -126,6 +118,40 @@ const SHADOW_CLIPS: Clip[] = ['squat', 'seated', 'bathe'];
 export const isShadowOnly = (frame: number) =>
   SHADOW_CLIPS.some((clip) => frame >= CLIPS[clip].start && frame < CLIPS[clip].start + CLIPS[clip].length);
 
+/** Os quadros destas animações, na numeração da folha completa. */
+const framesOf = (clips: readonly Clip[]): number[] =>
+  clips.flatMap((clip) => Array.from({ length: CLIPS[clip].length }, (_, i) => CLIPS[clip].start + i));
+
+/**
+ * Animações em que o corpo todo muda com a energia. Nas outras, só o rosto mudaria, e isso mal se vê nas fotos.
+ */
+const MOOD_CLIPS: readonly Clip[] = ['walk', 'away', 'toward', 'run', 'runAway', 'runToward', 'ride'];
+/** As de quem está em um trabalho que não combina com ele. */
+const DISSATISFIED_CLIPS: readonly Clip[] = [
+  'run', 'ride', 'inspect', 'valve', 'fetch', 'pan', 'cook', 'serve', 'carry', 'carryAway', 'carryToward',
+];
+/** As do casal no quarto. */
+const ROMANCE_CLIPS: readonly Clip[] = ['chat', 'kiss', 'climb'];
+/**
+ * As fotos de um Red, no modo de imagens, são divididas em folhas: uma comum, que serve a todos os jeitos, e uma pequena
+ * por jeito. Repetir a folha inteira para cada um multiplicaria a memória. A do casal só é pedida quando ele se forma.
+ */
+export type SheetPart = 'common' | 'romance' | Mood;
+const COMMON_CLIPS = (Object.keys(LENGTHS) as Clip[]).filter((clip) => !MOOD_CLIPS.includes(clip) && !ROMANCE_CLIPS.includes(clip));
+const CLIPS_IN: Record<SheetPart, readonly Clip[]> = {
+  common: COMMON_CLIPS, healthy: MOOD_CLIPS, tired: MOOD_CLIPS, exhausted: MOOD_CLIPS, dissatisfied: DISSATISFIED_CLIPS,
+  romance: ROMANCE_CLIPS,
+};
+/** Os quadros que vão em cada folha. */
+export const PART_FRAMES: Record<SheetPart, readonly number[]> = {
+  common: framesOf(COMMON_CLIPS), healthy: framesOf(MOOD_CLIPS), tired: framesOf(MOOD_CLIPS), exhausted: framesOf(MOOD_CLIPS),
+  dissatisfied: framesOf(DISSATISFIED_CLIPS), romance: framesOf(ROMANCE_CLIPS),
+};
+/** Esta folha tem esta animação? */
+export const partHas = (part: SheetPart, clip: Clip): boolean => CLIPS_IN[part].includes(clip);
+/** O jeito fotografado em cada folha. */
+export const moodIn = (part: SheetPart): Mood => (part === 'common' || part === 'romance' ? 'healthy' : part);
+
 /** Segundos de um ciclo de quem está parado: longo, para o jeito de ficar em pé não parecer relógio. */
 export const IDLE_SECONDS = 9.6;
 /**
@@ -133,21 +159,15 @@ export const IDLE_SECONDS = 9.6;
  * (troca a perna de apoio, vira a cabeça) e raras onde ele fica quieto.
  */
 const RIDE_TIMES = [0, 0.13, 0.19, 0.32, 0.45, 0.51, 0.6, 0.66, 0.84, 0.95];
-/** Os de `change`, em segundos: a mesma ideia, com mais fotos no ar, uma a cada oitavo do salto. */
-const CHANGE_TIMES = [
-  0, 0.3, 0.55, 0.7, 0.85, 1, 1.25, 1.65,
-  ...Array.from({ length: 8 }, (_, i) => CHANGE.jump.from + ((i + 0.01) / 8) * (CHANGE.jump.to - CHANGE.jump.from)),
-  CHANGE.jump.to, 2.8, 3, 3.4,
-].map((seconds) => seconds / CHANGE.seconds);
 /** Os de `drink`: mais fotos ao se curvar e ao se endireitar. */
 const DRINK_TIMES = [0, 0.05, 0.1, 0.16, 0.34, 0.5, 0.66, 0.79, 0.85, 0.91];
 /** Trecho de `drink` em que o botão está apertado e há água no bebedouro. */
 export const DRINK_JET = { from: 0.12, to: 0.78 };
 /** Animações de fotos em instantes desiguais. */
-const TIMES: Partial<Record<Clip, number[]>> = { ride: RIDE_TIMES, change: CHANGE_TIMES, drink: DRINK_TIMES };
+const TIMES: Partial<Record<Clip, number[]>> = { ride: RIDE_TIMES, drink: DRINK_TIMES };
 
 /** Têm começo e fim, em vez de se repetir. */
-const ENDING: ReadonlySet<Clip> = new Set<Clip>(['fetch', 'pan', 'serve', 'change', 'sit', 'sitAway', 'drink', 'slide', 'squat']);
+const ENDING: ReadonlySet<Clip> = new Set<Clip>(['fetch', 'pan', 'serve', 'take', 'sit', 'sitAway', 'drink', 'slide', 'squat', 'kiss', 'climb']);
 /** Esta animação tem começo e fim? */
 export const hasEnd = (clip: Clip): boolean => ENDING.has(clip);
 
@@ -165,39 +185,6 @@ export function frameAt(clip: Clip, cycle: number): number {
 }
 /** Ponto do ciclo em que esse quadro é fotografado. */
 export const frameTime = (clip: Clip, index: number): number => TIMES[clip]?.[index] ?? index / CLIPS[clip].length;
-
-// Deitar, de 0 (em pé, junto à cama) a 1 (deitado). A pose (poses/) e o caminho
-// (ResidentMotion.ts) usam estas mesmas curvas, para mãos e corpo andarem juntos.
-
-/** Sobe, com as mãos no colchão, até sentar na beirada. */
-export const lieSeat = (t: number) => smooth(t, 0.2, 0.42);
-/** Puxa as pernas e escorrega para dentro da cama. */
-export const lieSwing = (t: number) => smooth(t, 0.56, 0.76);
-/** Tomba de costas, até o travesseiro. */
-export const lieFall = (t: number) => smooth(t, 0.66, 1);
-/**
- * Quanto as fotos de `lie` são tiradas mais para cima: sentado, os pés balançam abaixo do chão
- * do quadro e sairiam cortados. Quem desenha a foto desconta o mesmo tanto.
- */
-export const lieLift = (t: number) => 12 * (lieSeat(t) - lieSwing(t));
-
-/** Vira de lado e encolhe as pernas. Só depois de as pernas já estarem na cama. */
-export const lieRoll = (t: number) => smooth(t, 0.7, 1);
-/** Antes deste quadro de `lie`, deitar de costas e de ladinho são iguais. */
-export const SIDE_FROM = CLIPS.lie.length - LENGTHS.lieSide;
-/** Está se deitando ou se levantando? */
-export const isLying = (clip: Clip) => clip === 'lie' || clip === 'lieSide';
-
-/** Quadro da folha para o ponto `t` de deitar. As fotos do começo servem às duas maneiras. */
-export function lieFrame(clip: Clip, t: number): { frame: number; time: number } {
-  const last = CLIPS.lie.length - 1;
-  const index = Math.round(t * last);
-  const side = clip === 'lieSide' && index >= SIDE_FROM;
-  return { frame: side ? CLIPS.lieSide.start + index - SIDE_FROM : CLIPS.lie.start + index, time: index / last };
-}
-
-/** Distância entre os degraus da escada do beliche. Em um ciclo de `climb`, sobem-se dois. */
-export const RUNG = BUNK.rise / BUNK.rungs;
 
 /** Do meio do corpo até onde o pé toca o chão. */
 export const STEP_REACH = 10.5;
@@ -230,6 +217,9 @@ export const isTravelling = (clip: Clip) => (
   clip === 'walk' || clip === 'away' || clip === 'toward' || clip === 'run' || clip === 'runAway' || clip === 'runToward'
   || clip === 'carry' || clip === 'carryAway' || clip === 'carryToward'
 );
+/** O jeito com que ele aparece nesta animação. A grávida anda sempre como quem está exausto (regra do dono). */
+export const moodShown = (look: Look, clip: Clip, mood: Mood): Mood =>
+  (look.pregnant && isTravelling(clip) ? 'exhausted' : mood);
 /** O ponto da foto que fica no lugar do Red: os pés. */
 export const ORIGIN_Y = GROUND / FRAME_HEIGHT;
 

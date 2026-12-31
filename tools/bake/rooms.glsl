@@ -8,7 +8,7 @@ precision highp float;
 uniform vec2 uSize;      // tamanho da imagem, em unidades do jogo
 uniform float uScale;    // pixels por unidade
 uniform vec2 uOffset;    // canto do ladrilho, em pixels
-uniform int uPiece;      // ambiente (0 = dormitório, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água e 5 = cozinha, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
+uniform int uPiece;      // ambiente (0 = quarto, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água e 5 = cozinha, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
 uniform float uHalf;     // salas: do meio até o lado de dentro da parede
 uniform float uAt[12];   // onde fica cada beliche e furo do canudo de ar: ver furnitureOf, em bake-rooms.mjs
 uniform vec3 uAmbient;   // luz da sala: ver roomLights.ts
@@ -64,7 +64,7 @@ uniform vec3 uWall;       // enfeites da parede da cozinha: x do relógio, do ca
 uniform sampler2D uWatch; // a frente do relógio (paint-watch.js)
 uniform sampler2D uBadge; // a marca da sanduicheira (paint-badge.js)
 uniform sampler2D uCalendar; // e a do calendário (paint-calendar.js)
-uniform vec2 uSleeper;   // profundidade do quadril de quem dorme; e o lado da escada
+uniform vec2 uBunk;      // profundidade do travesseiro, a partir do vidro; e o meio da escada, a partir do meio do beliche
 uniform float uAisle;    // piso livre na frente dos móveis (0 nas peças avulsas)
 uniform vec2 uEye;       // posição da câmera: lado e altura
 uniform highp int uMode;       // 0 = foto, 1 = campo de distância dos móveis, 2 = textura da malha
@@ -201,7 +201,7 @@ void shaft(inout vec2 m, vec3 p) {
   add(m, back, STRIPE + 200.);
   add(m, max(collars(p), p.z), STRIPE + 200.);
 }
-// ---------- Dormitório ----------
+// ---------- Quarto ----------
 /** O mais próximo entre `count` móveis iguais, a partir da posição `first` de uAt. */
 int nearest(float x, int first, int count) {
   int best = first;
@@ -222,10 +222,10 @@ void boxBed(inout vec2 m, vec3 p) {
   add(m, tray, CARD);
   float foam = box(p - vec3(0, 13.5, 0), vec3(b.x - 2.4, 9., b.z - 2.4), 4.);
   add(m, foam + noise(p.xz * .12) * .6, COTTON);
-  // Travesseiro: uma bolinha de algodão achatada, onde a cabeça chega
-  vec3 k = p - vec3(0, 23., uBedDepth - uSleeper.x - 34.);
+  // Travesseiro: uma bolinha de algodão achatada, na ponta do fundo
+  vec3 k = p - vec3(0, 23., uBedDepth - uBunk.x);
   add(m, smin(ell(k - vec3(-7., 0, 0), vec3(14., 6., 12.5)), ell(k - vec3(7., 0, 0), vec3(14., 6., 12.5)), 5.) + noise(p.xz * .4 + p.y * .4) * .8, COTTON);
-  // Coberta: um paninho de limpar tela, estendido embaixo de quem dorme
+  // Coberta: um paninho de limpar tela, estendido no meio da cama
   float fold = sin(p.z * .22 + p.x * .1) * .5 + sin(p.x * .3 - p.z * .08) * .3;
   float cover = box(p - vec3(0, 19.5, 8.), vec3(b.x + 1.2, 3.6, 38.), 2.5) - fold * .4;
   add(m, cover * .8, CLOTH);
@@ -242,7 +242,7 @@ void bunkBed(inout vec2 m, vec3 p) {
   vec3 k = vec3(abs(p.x) - b.x - 2.6, p.y - 64., abs(p.z) - b.z + 12.);
   add(m, cyl(k, 64., .35 * uCm, .6), PENCIL);
   // Escada de fósforos longos, com 3 mm de grossura
-  vec3 l = p - vec3(uSleeper.y, 0, b.z + 3.4);
+  vec3 l = p - vec3(uBunk.y, 0, b.z + 3.4);
   add(m, cap(vec3(abs(l.x) - 13., l.yz), vec3(0), vec3(0, uRise + 34., 0), 1.6), MATCH);
   float gap = uRise / uRungs;
   float at = clamp(floor(l.y / gap + .5), 1., uRungs) * gap;
@@ -1168,13 +1168,13 @@ void wardrobe(inout vec2 m, vec3 p) {
   add(m, max(shoe, -s.y), SHOE);
 }
 
-void dormitory(inout vec2 m, vec3 p) {
+void bedroom(inout vec2 m, vec3 p) {
   airAndPower(m, p);
   int bed = BED;
   bunkBed(m, vec3((p.x - uAt[bed]) * INNER(bed), p.y, p.z - BED_Z));
   wardrobe(m, vec3(inModule(p.x), p.yz));
 
-  // Tapete acolchoado, onde os Reds deitam
+  // Tapete acolchoado
   float rug = 2. * W / floor(W / 49. + .5);
   vec3 t = vec3(mod(p.x + W, rug) - rug * .5, p.y, p.z - 44.);
   float puff = .9 * sin(t.x * .2) * sin(t.z * .2);
@@ -1201,7 +1201,7 @@ vec2 map(vec3 p) {
     return m;
   }
   if (uMode != 1) shell(m, p);
-  if (room == 0) dormitory(m, p);
+  if (room == 0) bedroom(m, p);
   if (room == 1 || room == 2 || room == 4 || room == 5) airAndPower(m, p);
   if (room != 3) exhaust(m, p);
   if (room == 5) kitchen(m, p);
@@ -1828,7 +1828,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
   if (id == SLABM) return wood(p.xz, vec3(.3, .17, .1)) * (p.y < H + 1. ? .8 : 1.);
   if (id == WOOD) { gloss = .2; return wood(abs(n.y) > .6 ? p.xz : p.xy, vec3(.42, .26, .16)); }
   if (id == CARD) {
-    // A marca pequena na ponta da caixa, embaixo dos pés de quem dorme, e uma grande no lado
+    // A marca pequena na ponta da caixa, virada para o vidro, e uma grande no lado
     // de fora da tampa, que se vê de baixo.
     int bed = BED;
     float x = p.x - uAt[bed];
@@ -1850,7 +1850,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
   }
   if (id == MATCH) {
     int bed = BED;
-    return (p.x - uAt[bed]) * INNER(bed) - uSleeper.y > 14.8 ? vec3(.6, .06, .04) : vec3(.66, .47, .26) * (.85 + .25 * noise(p.xy * vec2(.4, .9)));
+    return (p.x - uAt[bed]) * INNER(bed) - uBunk.y > 14.8 ? vec3(.6, .06, .04) : vec3(.66, .47, .26) * (.85 + .25 * noise(p.xy * vec2(.4, .9)));
   }
   if (id == DOOR) { gloss = .35; return abs(p.y - 46.) < 2. ? vec3(.8, .7, .5) : vec3(.8, .02, .02); }
   if (id == COTTON) { gloss = .02; return vec3(.86, .87, .92); }

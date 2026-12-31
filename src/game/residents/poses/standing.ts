@@ -1,9 +1,9 @@
 import { lerp, smooth } from '../../../sim/math.ts';
-import { ANKLE, SPINE, thighOf } from './body.ts';
+import { ANKLE, isHeavy, SPINE, thighOf } from './body.ts';
 import { curve, during, loop, TAU, wave } from './curves.ts';
-import { type Act, type Arm, type Body, type Foot, planted, roomy } from './pose.ts';
+import { type Act, type Arm, type Body, type Foot, planted, type Pose, roomy } from './pose.ts';
 
-// Sem sair do lugar: parado, dançando ou pendurado pelo cursor.
+// Sem sair do lugar: parado ou pendurado pelo cursor.
 
 /** Para onde se olha, ao longo do ciclo: demora em um lado, volta e depois procura o outro. */
 const GLANCE = [
@@ -32,16 +32,53 @@ const folded = (b: Body): [Arm, Arm] => {
 };
 
 /**
+ * Parado, exausto: curvado, com as mãos nos joelhos, ofega. No meio do ciclo se endireita um pouco, enxuga a testa,
+ * cambaleia e se curva outra vez.
+ */
+const catchBreath = (t: number, b: Body): Pose => {
+  /** 1 em pé, quase reto; 0 debruçado. */
+  const up = during(t, 0.44, 0.9, 0.09);
+  const wipe = during(t, 0.55, 0.8, 0.06);
+  // Ofega depressa debruçado e mais devagar em pé
+  const panting = wave(t * 10);
+  const sway = wave(t * 2) * up;
+  const bow = lerp(0.82, 0.24, up);
+  const stand = b.hipY - lerp(2.6, 0.4, up);
+  const arm = (side: number): Arm => {
+    const [x] = thighOf(b);
+    const resting: Arm = {
+      swing: 0.5, out: 0.2 + roomy(b), bend: 0.3, turn: 0.1, wrist: [0.3, 0], elbow: [1, 0, -0.4],
+      // Um pouco acima do joelho, na frente da coxa
+      to: [side * (x + 3.6), b.hipY * 0.57, 4.6 + b.leg * 0.5], reach: 1 - up,
+    };
+    if (side > 0 || wipe === 0) return resting;
+    // Em pé, a mão direita passa na testa, de um lado para o outro
+    return { ...resting, to: [-1.5 + wave(t * 8) * 2, stand + SPINE + 15.6, 9.6], reach: wipe, wrist: [0.2, 0] };
+  };
+  return {
+    hip: [sway * 0.8, stand, lerp(-3.4, -0.4, up)],
+    pelvis: [bow * 0.45, 0, sway * 0.05],
+    chest: [bow + panting * 0.035, sway * 0.08, -sway * 0.05],
+    head: [lerp(0.42, 0.2, up) - wipe * 0.2 + panting * 0.03, sway * 0.12, sway * 0.06],
+    feet: [planted(b, 1, 0.6, 0.3), planted(b, -1, -0.4, 0.3)],
+    arms: [arm(1), arm(-1)],
+    gaze: [0, -0.3], breath: panting * 0.9, mouthOpen: 0.45 + panting * 0.2, eyeOpen: b.eye * (1 - wipe * 0.7),
+  };
+};
+
+/**
  * Parado: o peso em uma perna, e no meio do ciclo ele passa para a outra. Respira, olha em volta (os
- * olhos chegam antes da cabeça, e a cabeça, antes dos ombros) e faz um gesto da sua personalidade.
+ * olhos chegam antes da cabeça, e a cabeça, antes dos ombros) e faz um gesto do seu jeito. O do corpo robusto bem
+ * disposto é alisar a barriga.
  */
 export const ride: Act = (t, b, name) => {
+  if (name === 'exhausted') return catchBreath(t, b);
   /** 1 com o peso na perna esquerda; -1, na direita. */
   const weight = 1 - 2 * smooth(t, 0.42, 0.53) + 2 * smooth(t, 0.91, 1);
   const breathing = wave(t * 3);
   const glance = curve(GLANCE, t);
   const eyes = curve(GLANCE, loop(t + 0.015)) - glance;
-  const stoop = name === 'lazy' ? 0.17 : name === 'grumpy' ? 0.04 : 0;
+  const stoop = name === 'tired' ? 0.17 : name === 'dissatisfied' ? 0.04 : 0;
   const hang = (side: number): Arm => ({
     // Do lado do quadril alto, o braço encosta no corpo e dobra um pouco mais.
     swing: 0.03 - stoop * 0.5 + breathing * 0.015, out: 0.14 + roomy(b) + breathing * 0.012,
@@ -49,11 +86,11 @@ export const ride: Act = (t, b, name) => {
   });
   const arms: [Arm, Arm] = [hang(1), hang(-1)];
   let [yawn, tap] = [0, 0];
-  if (name === 'grumpy') {
+  if (name === 'dissatisfied') {
     arms.splice(0, 2, ...folded(b));
     // O pé livre bate no chão, impaciente.
     tap = during(t, 0.6, 0.86) * (0.5 - 0.5 * Math.cos((t - 0.6) * 24 * TAU));
-  } else if (name === 'social') {
+  } else if (name === 'healthy' && !isHeavy(b)) {
     // Mão na cintura
     arms[1] = {
       ...arms[1],
@@ -62,7 +99,7 @@ export const ride: Act = (t, b, name) => {
       elbow: [1, 0.1, -0.5],
       wrist: [0.2, 0],
     };
-  } else if (name === 'glutton') {
+  } else if (name === 'healthy') {
     // Alisa a barriga
     const rub = t * 12 * TAU;
     arms[1] = {
@@ -91,51 +128,6 @@ export const ride: Act = (t, b, name) => {
     gaze: [Math.max(-1, Math.min(1, glance * 0.8 + eyes * 5)), 0.04],
     breath: breathing * 0.45,
     mouthOpen: yawn * 0.9, eyeOpen: yawn > 0 ? b.eye * (1 - yawn * 0.85) : undefined,
-  };
-};
-
-/** Dançar, na festa. */
-export const dance: Act = (t, b, name) => {
-  const side = wave(t);
-  if (name === 'grumpy') {
-    // Ranzinza não dança: braços cruzados e o pé batendo no ritmo.
-    const tap = Math.max(0, wave(t * 2));
-    return {
-      hip: [-0.9, b.hipY - 0.1, 0], pelvis: [0, 0, -0.06], chest: [-0.05, 0, 0.06],
-      head: [0.06, side * 0.14, 0.05],
-      feet: [{ ...planted(b, 1, 1.5, 0.35), pitch: tap * 0.35 }, planted(b, -1)],
-      arms: folded(b),
-      gaze: [side * 0.4, 0],
-    };
-  }
-  // Passo para o lado, dois por ciclo: os joelhos marcam cada batida e o quadril chega antes do peito.
-  const low = name === 'lazy' ? 0.5 : 1;
-  const dip = 0.5 - 0.5 * Math.cos(t * 2 * TAU);
-  const late = wave(t - 0.07);
-  const free = (s: number) => Math.max(0, -s * side) ** 1.5;
-  const arm = (s: number): Arm => {
-    const up = 0.5 + 0.5 * s * late;
-    return {
-      swing: lerp(0.2, 2.2, up * low),
-      out: 0.4 + up * 0.35 * low,
-      bend: lerp(1.5, 0.9, up * low),
-      turn: 0.1,
-      wrist: [0.1, late * 0.3],
-    };
-  };
-  const foot = (s: number): Foot => ({
-    at: [s * (thighOf(b)[0] + 1.8) + side * 0.6, ANKLE + free(s) * 2.6 * low, 0.6 + free(s) * 1.2],
-    pitch: -free(s) * 0.5 * low,
-    out: 0.3,
-  });
-  return {
-    hip: [side * 2.4, b.hipY - 1.1 - (1 - dip) * 1.3 * low, 0],
-    pelvis: [0.02, side * 0.12, side * 0.16 * low],
-    chest: [0.04, -late * 0.2, -late * 0.12],
-    head: [0.03 + (1 - dip) * 0.07, late * 0.12, late * 0.1],
-    feet: [foot(1), foot(-1)],
-    arms: [arm(1), arm(-1)],
-    mouthOpen: name === 'lazy' ? 0 : 0.6, smile: name === 'lazy' ? 0.6 : 1.3,
   };
 };
 

@@ -2,9 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { Layout, type Room } from '../aquarium/layout.ts';
 import { FLOORS } from '../aquarium/map.ts';
 import { readPlan } from '../aquarium/readPlan.ts';
-import { WHEEL_DEPTH } from '../furniture/index.ts';
-import { CHANGE } from '../residents/changing.ts';
-import { PAJAMAS } from '../residents/wardrobe.ts';
 import type { Resident } from '../types.ts';
 import { someone } from './testHelpers.ts';
 import { World } from './World.ts';
@@ -24,7 +21,7 @@ describe('quando o jogador manda um Red para uma sala', () => {
     expect(done()).toBe(true);
   };
   const arrived = (world: World, resident: Resident, room: Room) => () => (
-    resident.state === 'doing' && !resident.changing && world.layout.roomAt(resident.x, resident.floor) === room
+    resident.state === 'doing' && world.layout.roomAt(resident.x, resident.floor) === room
   );
 
   it('ele larga o que está fazendo e vai para lá, a pé e de elevador', () => {
@@ -38,18 +35,6 @@ describe('quando o jogador manda um Red para uma sala', () => {
     }
   });
 
-  it('na sala das rodas, corre em uma livre; se não houver, espera em pé', () => {
-    const world = new World(9, new Layout(readPlan(['i|g'])));
-    const room = world.layout.rooms[1]!;
-    const residents = [1, 2, 3].map(() => world.add(someone)!);
-    for (const resident of residents) send(world, resident, room);
-    expect(residents.map(({ spot }) => spot).sort()).toEqual([null, 'wheel', 'wheel'].sort());
-    for (const resident of residents) until(world, resident, () => resident.state === 'doing');
-    const standing = residents.find(({ spot }) => !spot)!;
-    expect(standing.activity).toBe('idle');
-    expect(standing.depth).toBeLessThan(WHEEL_DEPTH);
-  });
-
   it('obedece mesmo no meio do elevador, para qualquer andar', () => {
     for (const target of [0, 1, 2, 3, 4, 5]) {
       const world = new World(5, new Layout(readPlan(['i|i', 'i|i', 'i|i'])));
@@ -61,89 +46,12 @@ describe('quando o jogador manda um Red para uma sala', () => {
     }
   });
 
-  it('de pijama, passa antes pelo armário, e só então vai', () => {
-    const world = new World(7, new Layout(readPlan(['s|i'])));
-    const [bedroom, idle] = world.layout.rooms as [Room, Room];
-    const resident = world.add(someone)!;
-    const moments: [string, () => boolean][] = [
-      ['dormindo', () => resident.inBed === 1 && resident.state === 'doing'],
-      ['deitando', () => resident.inBed > 0.4 && resident.inBed < 0.6 && !resident.leavingBed],
-      ['subindo a escada', () => resident.climbed > 0.4 && resident.climbed < 0.6 && !resident.leavingBed],
-    ];
-    for (const [, reached] of moments) {
-      send(world, resident, bedroom);
-      // Nem sempre lhe cabe a cama de cima: tenta de novo até acontecer.
-      for (let i = 0; i < 40000 && !reached(); i++) world.step();
-      expect(reached()).toBe(true);
-      expect(send(world, resident, idle)).toBe(true);
-      until(world, resident, () => {
-        if (world.layout.roomAt(resident.x, resident.floor) !== bedroom) expect(resident.look.outfit).not.toBe(PAJAMAS);
-        return arrived(world, resident, idle)();
-      });
-      expect(resident.sentTo).toBeNull();
-      expect([resident.inBed, resident.climbed]).toEqual([0, 0]);
-    }
-  });
-
-  it('chamado de volta ao quarto enquanto ia se vestir, volta para a cama', () => {
-    const world = new World(7, new Layout(readPlan(['s|i'])));
-    const [bedroom, idle] = world.layout.rooms as [Room, Room];
-    const resident = world.add(someone)!;
-    send(world, resident, bedroom);
-    until(world, resident, () => resident.inBed === 1);
-    send(world, resident, idle);
-    until(world, resident, () => resident.changing === 'daywear' && resident.inBed === 0);
-    expect(send(world, resident, bedroom)).toBe(true);
-    expect(resident.changing).toBeNull();
-    until(world, resident, () => resident.inBed === 1);
-    expect(resident.look.outfit).toBe(PAJAMAS);
-  });
-
-  it('obedece no meio da troca de roupa e na fila do armário', () => {
-    for (const seed of [1, 2, 3]) {
-      const world = new World(seed, new Layout(readPlan(['s|i'])));
-      const [bedroom, idle] = world.layout.rooms as [Room, Room];
-      const all = Array.from({ length: 3 }, () => world.add(someone)!);
-      for (const resident of all) send(world, resident, bedroom);
-      const waits = () => all.find(({ state }) => state === 'waiting');
-      const inside = () =>
-        all.find(({ spot, state, elapsed }) => spot === 'closet' && state === 'doing' && elapsed > CHANGE.jump.from);
-      for (const find of [waits, inside]) {
-        for (let i = 0; i < 20000 && !find(); i++) {
-          world.step();
-          if (i % 50 === 0) for (const resident of all) if (!resident.sentTo) send(world, resident, bedroom);
-        }
-        const resident = find()!;
-        expect(resident).toBeDefined();
-        expect(send(world, resident, idle)).toBe(true);
-        until(world, resident, arrived(world, resident, idle));
-      }
-    }
-  });
-
-  it('com o quarto lotado, ninguém fica preso nem divide a cama', () => {
-    const world = new World(4, new Layout(readPlan(['s|i'])));
-    const [bedroom] = world.layout.rooms as [Room];
-    const all = Array.from({ length: 12 }, () => world.add(someone)!);
-    const slept = new Set<number>();
-    for (const resident of all) expect(send(world, resident, bedroom)).toBe(true);
-    for (let i = 0; i < 12000; i++) {
-      world.step();
-      const beds = all
-        .filter(({ spot, inBed }) => inBed > 0 && spot)
-        .map(({ spot, x }) => `${JSON.stringify(spot)} ${Math.round(x)}`);
-      expect(new Set(beds).size).toBe(beds.length);
-      for (const { id, inBed } of all) if (inBed === 1) slept.add(id);
-    }
-    expect(slept.size).toBe(all.length);
-  });
-
   it('largar na sala em que ele já está não interrompe nada', () => {
     const world = new World(7, new Layout(readPlan(['s|i'])));
     const resident = world.add(someone)!;
     const bedroom = world.layout.rooms[0]!;
     send(world, resident, bedroom);
-    until(world, resident, () => resident.inBed === 1 && resident.state === 'doing');
+    until(world, resident, () => resident.state === 'doing');
     const before = { ...resident };
     expect(send(world, resident, bedroom)).toBe(true);
     expect(resident).toEqual(before);

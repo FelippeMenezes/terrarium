@@ -117,13 +117,13 @@ const fromTable = (kind: StoolKind, distance: number): FloorPoint => {
 export const stoolAt = (kind: StoolKind): FloorPoint => fromTable(kind, DINER.stool.apart);
 
 /**
- * Por onde se chega à cadeira, contornando a mesa: do ponto em que se deixa o caminho comum da sala até onde os pés ficam,
- * entre a cadeira e a mesa. O primeiro `x` é diferente em cada uma, porque é ele que diz se o lugar está reservado.
+ * Por onde se sai da cadeira, contornando a mesa: de onde os pés ficam, entre a cadeira e a mesa, até o caminho comum da
+ * sala, que é o primeiro ponto. O primeiro `x` é diferente em cada uma, porque é ele que diz se o lugar está reservado.
  */
 export const STOOL_PATHS: Record<StoolKind, FloorPoint[]> = {
   stoolFront: [{ x: 140, depth: 100 }, fromTable('stoolFront', DINER.stool.apart - DINER.stool.ahead)],
   stoolBack: [
-    { x: 96, depth: 134 }, { x: 112, depth: 160 }, { x: 122, depth: 180 },
+    { x: 96, depth: 134 }, { x: 118, depth: 158 }, { x: 128, depth: 181 },
     fromTable('stoolBack', DINER.stool.apart - DINER.stool.ahead),
   ],
 };
@@ -181,12 +181,26 @@ export const KITCHEN_POSTS = {
   buffet: { x: BUFFET_X + 4.7, depth: 160.5 },
 } as const;
 
+/**
+ * Quem vem comer se serve pelo lado direito do buffet, entre ele e a mesa: assim nunca disputa lugar com quem cozinha, que
+ * usa a frente (pedido do dono). `x`: a partir do meio do módulo. `reach`: até a comida que pega, na beirada da travessa em
+ * que os cozinheiros servem.
+ */
+export const BUFFET_SIDE = { x: BUFFET_X + 58, depth: 185.2, reach: { x: BUFFET_X + 21, depth: BACK_WALL - 1 - MATCHBOX.width * 1.5 } };
+
+/** Do lado do buffet direto até cada cadeira, com a comida na mão, sem voltar à frente da sala (pedido do dono). */
+export const SERVED_PATHS: Record<StoolKind, FloorPoint[]> = {
+  stoolFront: [BUFFET_SIDE, { x: 104, depth: 150 }, STOOL_PATHS.stoolFront.at(-1)!],
+  stoolBack: [BUFFET_SIDE, { x: 128, depth: 181 }, STOOL_PATHS.stoolBack.at(-1)!],
+};
+
 /** As três estações, na ordem em que quem cozinha passa por elas. */
 const COOKING_KINDS = ['fridge', 'stove', 'buffet'] as const;
 
-/** Lugares reserváveis da cozinha, em cada módulo: os três de quem cozinha e as duas cadeiras de quem come. */
+/** Lugares reserváveis da cozinha, em cada módulo: os três de quem cozinha, o lado do buffet e as duas cadeiras de quem come. */
 export const kitchenSpotsOf = (modules: Modules): PlacedSpot[] => middlesOf(modules).flatMap((middle) => [
   ...COOKING_KINDS.map((kind) => ({ kind, x: middle + KITCHEN_POSTS[kind].x, depth: KITCHEN_POSTS[kind].depth })),
-  // A cadeira é reservada pelo começo do caminho até ela: o ponto em que se deixa o corredor da sala.
+  { kind: 'buffetSide' as const, x: middle + BUFFET_SIDE.x, depth: BUFFET_SIDE.depth },
+  // A cadeira é reservada pelo ponto em que, ao sair dela, se volta ao corredor da sala.
   ...STOOLS.map((kind) => ({ kind, x: middle + STOOL_PATHS[kind][0]!.x, depth: STOOL_PATHS[kind][0]!.depth })),
 ]);

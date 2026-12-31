@@ -1,25 +1,20 @@
 import type { Layout } from '../../sim/aquarium/layout.ts';
 import { DOOR_DEPTH, WALL_WIDTH } from '../../sim/aquarium/map.ts';
-import { BUNK } from '../../sim/furniture/index.ts';
-import { CHANGE } from '../../sim/residents/changing.ts';
-import { jumpSpin } from '../mechanisms/closetVisit.ts';
+import type { Mood } from '../../sim/residents/mood.ts';
 import { isInToilet } from '../mechanisms/toilets.ts';
 import { isRunningInWheel, wheelSide } from '../mechanisms/wheels.ts';
 import { lightAt, LIGHT_SIZE } from '../scenery/roomLights.ts';
 import { floorY } from '../scenery/rooms.ts';
-import { isLying, isTravelling } from './characters.ts';
+import { isTravelling } from './characters.ts';
 import { figureOf } from './poses/index.ts';
 import type { ResidentMotion } from './ResidentMotion.ts';
 import { blendPose, faceOf, modelClip, POSE_SIZE, samplePose, type ModelClip } from './skeleton.ts';
-import { isAsleep } from './snore.ts';
 import { workYaw } from './work.ts';
 
 /** Duração da passagem de uma animação para outra, em milissegundos. */
 const FADE = 260;
 /** Rapidez do giro do corpo e da mudança de luz entre uma sala e outra. */
 const TURN = 110;
-/** Para dar as costas à cama ou à escada, sem pressa. */
-const TURN_TO_LIE = 190;
 const LIGHT = 220;
 const TAU = Math.PI * 2;
 
@@ -38,6 +33,8 @@ export class Actor {
   shaft: number | null = null;
   selected = false;
   private clip: ModelClip | null = null;
+  /** O jeito da última pose. */
+  mood: Mood = 'healthy';
   /** Pose de quando a animação mudou, de onde a nova parte. */
   private readonly from = new Float32Array(POSE_SIZE);
   private changedAt = 0;
@@ -48,27 +45,13 @@ export class Actor {
     return this.motion.resident;
   }
 
-  get asleep(): boolean {
-    return this.clip !== null && isAsleep(this.clip);
-  }
-
+  /** Está parado dentro do elevador, sem chão embaixo. A pose é a mesma de quem está à toa em uma sala. */
   get riding(): boolean {
-    // A mesma pose serve para quem espera o armário e para quem está à toa, que têm chão embaixo.
     const { state, activity } = this.resident;
     return (
       this.clip === 'ride' &&
-      state !== 'waiting' &&
-      !(state === 'doing' && (activity === 'idle' || activity === 'cook' || activity === 'eat'))
+      !(state === 'doing' && (activity === 'idle' || activity === 'bedroom' || activity === 'cook' || activity === 'eat'))
     );
-  }
-
-  /** Altura do que está embaixo dele, o piso ou o colchão: é onde a sombra cai. */
-  get ground(): number {
-    const { height, depth, floor, resident, inWheel } = this.motion;
-    if (inWheel) return floorY(floor) - height;
-    // No salto da troca de roupa, a sombra continua no piso
-    const onBed = height > 0 && depth > BUNK.front && this.clip !== 'change';
-    return floorY(floor) - (onBed ? BUNK.height + (resident.climbed > 0 ? BUNK.rise : 0) : 0);
   }
 
   /** Atualiza tudo, uma vez por quadro. Fora da tela, não gasta nada. */
@@ -93,16 +76,9 @@ export class Actor {
 
   /** Vira aos poucos para onde anda. No trabalho, para o que está fazendo. Nas outras ações fica de frente. */
   private turn(delta: number): void {
-    const { clip, cycle, resident } = this.motion;
-    const seconds = clip === 'change' ? cycle * CHANGE.seconds : 0;
-    if (seconds > CHANGE.jump.from) {
-      // No ar, o giro é exato: com atraso, ele terminaria torto.
-      this.yaw = Math.PI + jumpSpin(seconds);
-      return;
-    }
-    // Na escada e diante do armário, fica de costas para o vidro.
+    const { clip, resident } = this.motion;
     const work = workYaw(resident);
-    let goal = clip === 'climb' || clip === 'change' ? Math.PI : 0;
+    let goal = 0;
     if (isRunningInWheel(resident)) goal = wheelSide(resident) * (Math.PI / 2 - 0.14);
     else if (work !== null) goal = work;
     else if (isTravelling(clip)) {
@@ -114,19 +90,20 @@ export class Actor {
     }
     // Pelo lado mais curto.
     const away = ((goal - this.yaw + Math.PI) % TAU + TAU) % TAU - Math.PI;
-    this.yaw += away * (1 - Math.exp(-delta / (isLying(clip) || clip === 'climb' ? TURN_TO_LIE : TURN)));
+    this.yaw += away * (1 - Math.exp(-delta / TURN));
   }
 
-  /** Calcula a pose de agora, misturada com a anterior quando a animação acabou de mudar. */
+  /** Calcula a pose de agora, misturada com a anterior quando a animação ou o jeito acabou de mudar. */
   private animate(now: number, fresh: boolean): void {
     const { motion, pose, from } = this;
     const clip = modelClip(motion.clip);
-    if (clip !== this.clip) {
+    if (clip !== this.clip || motion.mood !== this.mood) {
       from.set(pose);
       this.clip = clip;
+      this.mood = motion.mood;
       this.changedAt = fresh ? -Infinity : now;
     }
-    samplePose(pose, this.resident.personality, figureOf(this.resident.look), clip, motion.cycle);
+    samplePose(pose, this.mood, figureOf(this.resident.look), clip, motion.cycle, this.resident.look.pregnant);
     const time = (now - this.changedAt) / FADE;
     if (time < 1) {
       blendPose(pose, from, 1 - time * time * (3 - 2 * time));

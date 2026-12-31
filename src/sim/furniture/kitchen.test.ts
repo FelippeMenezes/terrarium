@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DOOR_HALF } from '../../game/scenery/rooms.ts';
 import { BACK_WALL, CM, DOOR_DEPTH, FREE_DEPTH, MODULE_WIDTH, WALL_WIDTH } from '../aquarium/map.ts';
 import {
-  DINER, EXHAUST, isStool, KITCHEN, KITCHEN_POSTS, ledsOf, MATCHBOX, pathLength, pointAlong, POWER, SHAKER, shakersOf,
-  STOOL_PATHS, stoolAt, STOOLS, wallThingsOf, WATER, workSpotsOf,
+  BUFFET_SIDE, DINER, EXHAUST, isStool, KITCHEN, KITCHEN_POSTS, ledsOf, MATCHBOX, pathLength, pointAlong, POWER, SHAKER, shakersOf,
+  SERVED_PATHS, STOOL_PATHS, stoolAt, STOOLS, wallThingsOf, WATER, workSpotsOf,
 } from './index.ts';
 import { RED_WIDTH } from './testMeasures.ts';
 
@@ -125,8 +125,7 @@ describe('Cozinha', () => {
 
   it('o caminho até cada cadeira contorna a mesa e a outra cadeira, e acaba com os pés entre a mesa e a rolha', () => {
     const { table, stool } = DINER;
-    for (const kind of STOOLS) {
-      const path = STOOL_PATHS[kind];
+    for (const [kind, path] of STOOLS.flatMap((one) => [[one, STOOL_PATHS[one]], [one, SERVED_PATHS[one]]] as const)) {
       const length = pathLength(path);
       const other = stoolAt(STOOLS.find((one) => one !== kind)!);
       for (let at = 0; at <= length; at += 2) {
@@ -143,6 +142,21 @@ describe('Cozinha', () => {
     for (const modules of [1, 2, 3] as const) {
       const spots = workSpotsOf('cook', modules).map(({ x }) => x).sort((a, b) => a - b);
       for (let i = 1; i < spots.length; i++) expect(spots[i]! - spots[i - 1]!).toBeGreaterThan(2);
+    }
+  });
+
+  it('quem pega comida fica ao lado do buffet, longe de quem serve e da mesa, de frente para a travessa', () => {
+    const { x, depth, reach } = BUFFET_SIDE;
+    const post = KITCHEN_POSTS.buffet;
+    expect(Math.hypot(x - post.x, depth - post.depth)).toBeGreaterThan(RED_WIDTH);
+    expect(x - buffet.x - buffet.halfWidth).toBeGreaterThan(15);
+    expect(DINER.table.x - DINER.table.radius - x).toBeGreaterThan(15);
+    // A comida está na travessa em que os cozinheiros servem
+    expect(Math.hypot(reach.x - buffet.x - dish.x, reach.depth - buffet.depth - dish.depth)).toBeLessThan(dish.radius);
+    // Ninguém passa por dentro dele ao ir para a cadeira de trás
+    for (let at = 0; at < pathLength(STOOL_PATHS.stoolBack); at++) {
+      const point = pointAlong(STOOL_PATHS.stoolBack, at);
+      expect(Math.hypot(point.x - x, point.depth - depth)).toBeGreaterThan(20);
     }
   });
 

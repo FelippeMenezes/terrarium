@@ -1,4 +1,4 @@
-import type { Personality } from '../../sim/types.ts';
+import type { Mood } from '../../sim/residents/mood.ts';
 import type { Clip } from '../residents/characters.ts';
 import { FIGURES, type FigureId, footSize, solve } from '../residents/poses/index.ts';
 import { boneIndex, restJoints, toBones } from '../residents/skeleton.ts';
@@ -9,11 +9,11 @@ interface Held { x: number; y: number; front: boolean }
 const known = new Map<string, Held | null>();
 
 /** Onde estão as mãos em um quadro do modo de imagens. null: nele, o Red não segura nada. */
-export function handsAt(clip: Clip, time: number, personality: Personality, figure: FigureId): Held | null {
-  const key = `${clip}-${time}-${personality}-${figure}`;
+export function handsAt(clip: Clip, time: number, mood: Mood, figure: FigureId, pregnant = false): Held | null {
+  const key = `${clip}-${time}-${mood}-${figure}-${pregnant}`;
   let held = known.get(key);
   if (held === undefined) {
-    const pose = solve(clip, time, personality, figure);
+    const pose = solve(clip, time, mood, figure, undefined, pregnant);
     const bones = toBones(pose, restJoints(FIGURES[figure]), footSize(FIGURES[figure]));
     // O mesmo giro das fotos, vistas um pouco de cima
     tilt(bones);

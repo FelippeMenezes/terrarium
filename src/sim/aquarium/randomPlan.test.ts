@@ -24,7 +24,7 @@ describe('randomPlan', () => {
 
   it('sempre há caminho até os quartos e todas as outras salas abertas', () => {
     for (const layout of layouts) {
-      const bedroom = layout.rooms.find(({ activity }) => activity === 'sleep')!;
+      const bedroom = layout.rooms.find(({ activity }) => activity === 'bedroom')!;
       const start = { x: bedroom.left, floor: bedroom.floor };
       const open = layout.rooms.filter(({ locked }) => !locked);
       expect(open.every(({ left, floor }) => layout.reachable(start, { x: left, floor }))).toBe(true);
@@ -44,7 +44,7 @@ describe('randomPlan', () => {
 
   it('só há três quartos e três salas de energia, um de cada tamanho; o resto são salas vazias', () => {
     for (const { rooms } of layouts) {
-      const bedrooms = rooms.filter(({ activity }) => activity === 'sleep');
+      const bedrooms = rooms.filter(({ activity }) => activity === 'bedroom');
       expect(bedrooms.map(({ modules }) => modules).sort()).toEqual([1, 2, 3]);
       const generators = rooms.filter(({ activity }) => activity === 'generate');
       expect(generators.map(({ modules }) => modules).sort()).toEqual([1, 2, 3]);
@@ -64,7 +64,7 @@ describe('randomPlan', () => {
 
   it('cada quarto fica perto de um canto diferente do aquário', () => {
     for (const { rooms } of layouts) {
-      const corners = rooms.filter(({ activity }) => activity === 'sleep').map(({ left, width, floor }) => {
+      const corners = rooms.filter(({ activity }) => activity === 'bedroom').map(({ left, width, floor }) => {
         const [right, bottom] = [left + width / 2 > (CELLS * CELL_WIDTH) / 2, floor > FLOORS / 2];
         // Sempre encosta na parede de fora. Quase sempre no andar do canto; se não couber, perto dele
         expect(right ? left + width : left).toBe(right ? CELLS * CELL_WIDTH : 0);

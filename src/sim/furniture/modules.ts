@@ -7,7 +7,7 @@ import { MODULE_WIDTH } from '../aquarium/map.ts';
 import type { Activity } from '../types.ts';
 
 /** Ambientes que já existem. Para criar outro, comece por aqui. */
-export const ROOMS: Activity[] = ['sleep', 'idle', 'generate', 'glass', 'water', 'cook'];
+export const ROOMS: Activity[] = ['bedroom', 'idle', 'generate', 'glass', 'water', 'cook'];
 
 /** Quantos módulos vizinhos e iguais formam a sala. */
 export type Modules = 1 | 2 | 3;
@@ -18,7 +18,3 @@ export type BySize<T> = Record<Modules, T>;
 /** Uma peça no meio de cada módulo: ficam sempre simétricas, e só há uma no centro se o número for ímpar. */
 export const middlesOf = (modules: Modules): number[] =>
   Array.from({ length: modules }, (_, i) => (i - (modules - 1) / 2) * MODULE_WIDTH);
-
-/** O mais próximo de `x`, entre estes lugares. */
-export const nearestTo = (x: number, places: number[]): number =>
-  places.reduce((near, place) => (Math.abs(place - x) < Math.abs(near - x) ? place : near));

@@ -41,15 +41,8 @@ export const CLOTHES_IDS = Object.keys(CLOTHES) as ClothesId[];
 
 /** Uma roupa vestida: qual é e em que cor. */
 export interface Worn { item: ClothesId; color: string }
-/** O que se escolhe ao criar um Red, e o que ele sorteia ao acordar: uma peça em cada lugar. */
-export type DayOutfit = Record<Slot, Worn>;
-/** O que ele veste agora. Só o pijama dispensa o calçado e tem touca (a cor dela). */
-export interface Outfit extends Omit<DayOutfit, 'shoes'> { shoes: Worn | null; cap?: string }
-
-/** Fora do guarda-roupa: ninguém escolhe nem sorteia. Descalço, porque é para a cama. */
-export const PAJAMAS: Outfit = {
-  top: { item: 'tee-basic', color: '#a9d4f2' }, bottom: { item: 'pants', color: '#f4f3ee' }, shoes: null, cap: '#a9d4f2',
-};
+/** O que um Red veste, escolhido ao criá-lo: uma peça em cada lugar. */
+export type Outfit = Record<Slot, Worn>;
 
 /** Peças de um lugar do corpo que servem em um gênero. */
 export const clothesFor = (slot: Slot, gender: Gender): ClothesId[] =>
@@ -61,13 +54,3 @@ export const isWearable = (outfit: Outfit, gender: Gender): boolean =>
     const worn = outfit[slot];
     return !!worn && clothesFor(slot, gender).includes(worn.item);
   });
-
-/** Sorteia a roupa do dia. A parte de cima nunca é do modelo de ontem: a troca tem de se notar. */
-export function pickOutfit(gender: Gender, yesterday: Outfit, random: () => number): DayOutfit {
-  const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
-  const wear = (slot: Slot): Worn => {
-    const item = pick(clothesFor(slot, gender).filter((id) => slot !== 'top' || id !== yesterday.top.item));
-    return { item, color: pick(WARDROBE[item].colors) };
-  };
-  return { top: wear('top'), bottom: wear('bottom'), shoes: wear('shoes') };
-}

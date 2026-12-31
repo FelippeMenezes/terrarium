@@ -2,7 +2,6 @@ import type Phaser from 'phaser';
 import type { Layout } from '../../sim/aquarium/layout.ts';
 import { projectFlat } from '../images/flatView.ts';
 import { SceneryImages } from '../images/SceneryImages.ts';
-import type { ClosetDoors } from '../mechanisms/ClosetDoors.ts';
 import type { Doors } from '../mechanisms/Doors.ts';
 import type { Machinery } from '../mechanisms/Machinery.ts';
 import type { Actor } from '../residents/Actor.ts';
@@ -24,11 +23,11 @@ export class AquariumMap {
 
   constructor(
     private readonly scene: Phaser.Scene, canvasMode: boolean, private readonly layout: Layout, doors: Doors,
-    closetDoors: ClosetDoors, machinery: Machinery,
+    machinery: Machinery,
   ) {
-    this.scenery = canvasMode ? null : new Scenery3D(scene.game.canvas, layout, doors, closetDoors, machinery);
+    this.scenery = canvasMode ? null : new Scenery3D(scene.game.canvas, layout, doors, machinery);
     this.images = canvasMode
-      ? new SceneryImages(scene, layout, doors, closetDoors, machinery, (x, floor, depth, height) =>
+      ? new SceneryImages(scene, layout, doors, machinery, (x, floor, depth, height) =>
           projectFlat(layout, x, floor, depth, height),
         )
       : null;

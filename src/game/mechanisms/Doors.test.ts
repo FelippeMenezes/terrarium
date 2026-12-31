@@ -5,7 +5,7 @@ import { readPlan } from '../../sim/aquarium/readPlan.ts';
 import { Doors, type Passenger } from './Doors.ts';
 
 // Todos os andares: sala, elevador, sala e, encostada nela, outra sala.
-const layout = new Layout(readPlan(Array.from({ length: 8 }, () => 's|pe')));
+const layout = new Layout(readPlan(Array.from({ length: 8 }, () => 's|ie')));
 const FLOOR = 3;
 const elevator = layout.elevators.find(({ floor }) => floor === FLOOR)!;
 const center = elevator.x;

@@ -1,8 +1,8 @@
 import { PROJECT } from '../webgl/gl.ts';
 import { WAISTBAND } from './garments.ts';
 import { MATERIALS as M, POSITION_SCALE } from './modelFormat.ts';
-import { CAP_LINE, HEAD_SCALE } from './poses/index.ts';
-import { BONES } from './skeleton.ts';
+import { FIGURES, HEAD_SCALE } from './poses/index.ts';
+import { BONES, boneIndex } from './skeleton.ts';
 import { CHARTS, CUFF, LIMB, LOOSE_MAX, REGIONS } from './skinLayout.ts';
 
 // Os dois programas que a placa de vídeo roda para desenhar um Red, escritos em GLSL, a linguagem dela.
@@ -11,6 +11,19 @@ import { CHARTS, CUFF, LIMB, LOOSE_MAX, REGIONS } from './skinLayout.ts';
 
 /** Número com ponto, como o shader exige. */
 const float = (value: number) => value.toFixed(3);
+
+/**
+ * O corpo da grávida, a partir de silhuetas de perfil. É a malha de sempre, moldada sobre uma bola: serve a todos os corpos e
+ * roupas, sem modelo novo. A cintura não engorda: é o que a diferencia de uma barriga de gordura.
+ * `belly`: a bola. O meio dela (`y` e `z`) fica dentro do corpo, baixo; ela sobe devagar até os seios (`above`) e fecha
+ * depressa embaixo (`below`). `bust`: os seios, um pouco maiores. `back`: a lombar, mais funda.
+ */
+const HIP = FIGURES['female-slim'].hipY;
+const PREGNANT = {
+  belly: { y: HIP + 3.9, z: 1.6, wide: 5.2, above: 6.8, below: 5.4, out: 8.5 },
+  bust: { y: HIP + 11, x: 2.1, size: 2.3, out: 1.5 },
+  back: { y: HIP + 4.8, tall: 3.6, deep: 0.8 },
+};
 
 /** Onde cada ponto da malha cai na tela. */
 export const RESIDENT_VERTEX = `
@@ -25,8 +38,8 @@ export const RESIDENT_VERTEX = `
   uniform vec2 uTurn;       // cosseno e seno do giro
   uniform float uInflate;   // engorda, para o contorno
   uniform vec4 uTop;        // camisa: folga, fim da manga e barra; 0 = sem camisa
+  uniform float uBelly;     // 1 = grávida
   uniform vec2 uBottom;     // calça: folga e fim da perna
-  uniform float uCap;       // 1 = de touca
   varying vec3 vLocal;
   varying vec3 vNormal;
   varying vec3 vSurface;    // luz nas dobras, material, x no mapa
@@ -66,20 +79,35 @@ export const RESIDENT_VERTEX = `
     vLocal = aPoint / ${POSITION_SCALE}.;
     vSkin = aSkin;
     float weight = aSurface.x / 255.;
-    if (uCap > .5 && abs(aSurface.z - ${M.HAIR}.) < .5) {
-      // A touca amassa o cabelo: qualquer penteado, até o coque, cabe embaixo dela.
-      vec3 q = vLocal / ${float(HEAD_SCALE)} - vec3(0., 2., -.7);
-      float over = q.y + 2. - ${float(CAP_LINE.height)} - ${float(CAP_LINE.slope)} * (q.z - .7);
-      float size = length(q);
-      q *= mix(1., min(1., 9.9 / size), smoothstep(-4.5, -.5, over));
-      vLocal = (q + vec3(0., 2., -.7)) * ${float(HEAD_SCALE)};
+    vec3 body = vLocal + aNormal * cloth(), out_ = aNormal;
+    float under = 0., push = 0.;
+    if (uBelly > 0. && aSurface.w > .5 && aSurface.w < ${REGIONS.torso}.5) {
+      float rise = body.y - ${float(PREGNANT.belly.y)};
+      vec3 size = vec3(${float(PREGNANT.belly.wide)}, rise > 0. ? ${float(PREGNANT.belly.above)} : ${float(PREGNANT.belly.below)}, ${float(PREGNANT.belly.out)});
+      vec2 off = vec2(body.x, rise) / size.xy;
+      float ahead = smoothstep(-1., 1.5, body.z);
+      vec2 cup = vec2(abs(body.x) - ${float(PREGNANT.bust.x)}, body.y - ${float(PREGNANT.bust.y)}) / ${float(PREGNANT.bust.size)};
+      float skin = body.z + ${float(PREGNANT.bust.out)} * exp(-dot(cup, cup)) * ahead;
+      // A bola e a pele se fundem como massinha: vale a que está mais à frente, com a emenda arredondada
+      float ball = ${float(PREGNANT.belly.z)} + size.z * sqrt(max(0., 1. - dot(off, off))), apart = ball - skin;
+      float blend = max(0., 1. - abs(apart) / 2.6);
+      float arch = (body.y - ${float(PREGNANT.back.y)}) / ${float(PREGNANT.back.tall)};
+      push = ahead * (max(ball, skin) + blend * blend * .65 - body.z)
+        + ${float(PREGNANT.back.deep)} * exp(-arch * arch) * smoothstep(0., -2., body.z);
+      // Onde aparece a bola, a luz segue a curva dela
+      vec3 curve = normalize(vec3(off / size.xy, max(.02, ball - ${float(PREGNANT.belly.z)}) / (size.z * size.z)));
+      out_ = normalize(mix(aNormal, curve, ahead * smoothstep(-1.3, 1.3, apart)));
+      // Sombra embaixo da barriga: de frente, é ela que mostra o volume
+      under = .3 * ahead * smoothstep(.4, .95, -off.y) * smoothstep(-1.5, -1., off.y) * smoothstep(1.1, .3, abs(off.x));
     }
-    vec4 rest = vec4(vLocal + aNormal * cloth(), 1.), normal = vec4(aNormal, 0.);
+    vec4 rest = vec4(body, 1.), normal = vec4(out_, 0.);
     vec3 p = mix(follow(aBones.y, rest), follow(aBones.x, rest), weight);
+    // A barriga inteira avança com a cintura: se cada parte seguisse o seu osso, ela se amassaria ao se curvar
+    p += follow(${float(boneIndex('spine'))}, vec4(0., 0., push, 0.));
     vNormal = turn(mix(follow(aBones.y, normal), follow(aBones.x, normal), weight));
     p = turn(p) + normalize(vNormal + 1e-4) * uInflate;
     vec3 at = uPlace.xyz + vec3(p.x, -p.y, -p.z) * uPlace.w;
-    vSurface = vec3(aSurface.y / 255., aSurface.z, at.x);
+    vSurface = vec3(aSurface.y / 255. * (1. - under), aSurface.z, at.x);
     gl_Position = project(at, at.z);
   }`;
 

@@ -8,7 +8,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { CHARACTER_SCALE } from '../../src/game/residents/characters.ts';
 import { GARMENTS } from '../../src/game/residents/garments.ts';
 import { MATERIALS as M, POSITION_SCALE, VERTEX_BYTES } from '../../src/game/residents/modelFormat.ts';
-import { CAP_LINE, FACES, FIGURES, footSize, HAIRS, HEAD_SCALE, PAN_GRIP, SPATULA, SPINE, TOE_JOINT, unit } from '../../src/game/residents/poses/index.ts';
+import { FACES, FIGURES, footSize, HAIRS, HEAD_SCALE, PAN_GRIP, SPATULA, SPINE, TOE_JOINT, unit } from '../../src/game/residents/poses/index.ts';
 import { ARM_REST, boneIndex, restJoints } from '../../src/game/residents/skeleton.ts';
 import { CUFF, HEMS, LIMB, LOOSE_MAX, REGIONS, skinPoint } from '../../src/game/residents/skinLayout.ts';
 import { FOOD_IDS, FOOD_SIZE } from '../../src/sim/residents/food.ts';
@@ -458,7 +458,7 @@ function headShape({ jaw }, male) {
   };
 }
 
-/** Sobrancelha grossa, em relevo: a personalidade diz a altura e a inclinação. */
+/** Sobrancelha grossa, em relevo: o jeito (`Mood`) diz a altura e a inclinação. É uma peça à parte da cabeça. */
 function browShape({ browY, browTilt }) {
   const at = (x, y) => [x, y, Math.sqrt(Math.max(0, 1 - (x / 9.2) ** 2 - ((y - 1.8) / 9) ** 2)) * 9.2 - 0.45];
   const path = [[1.7, 0.05], [3.3, 0.5], [4.9, 0.3], [6, -0.45]].map(([x, up]) => at(x, browY + up + browTilt * (x - 3.8) * 0.3));
@@ -559,19 +559,6 @@ function hairShape(name) {
   };
 }
 
-/** Touca de dormir: justa na cabeça, com a beirada enrolada e a ponta caída para o lado. */
-function capShape(p) {
-  const over = (p[1] - CAP_LINE.height - CAP_LINE.slope * p[2]) / Math.hypot(1, CAP_LINE.slope);
-  const dome = ball(p, [0, 2, -0.7], [11, 11.4, 11]);
-  let d = dome;
-  [[[0, 11, -1.5], [2.2, 14.4, -2.6], 4.6, 3], [[2.2, 14.4, -2.6], [6.2, 16, -3.4], 3, 1.9], [[6.2, 16, -3.4], [10, 13.4, -3.6], 1.9, 1.2]]
-    .forEach(([from, to, ra, rb]) => { d = blend(d, stick(p, from, to, ra, rb), 2); });
-  d = blend(Math.max(d, -over), Math.hypot(Math.max(Math.abs(over) - 0.6, 0), dome) - 1.15, 0.3);
-  // Oca por dentro, onde fica a cabeça
-  return Math.max(d, -ball(p, [0, 1.8, -0.6], [9.6, 9.6, 9.6]));
-}
-const pompom = (p) => ball(p, [10.6, 12.2, -3.6], [2.3, 2.3, 2.3]) + 0.22 * Math.sin(p[0] * 3) * Math.sin(p[1] * 3) * Math.sin(p[2] * 3);
-
 const scaled = (mesh) => dressed(mesh, {}, (p) => p.map((v) => v * HEAD_SCALE));
 
 // ---------- Comidas ----------
@@ -666,24 +653,21 @@ function residents() {
     push(`body-${id}`, (level) => [...body(b, level === 1), ...hands(b, level)]);
     push(`feet-${id}`, (level) => feet(b, 'barefoot', level));
   }
-  for (const [name, face] of Object.entries(FACES)) for (const gender of GENDERS) {
-    const meshes = sculpt(headShape(face, gender === 'male'), { min: [-12.5, -12, -12], max: [12.5, 12.5, 13], cell: 0.42 }, both(1100));
+  for (const [id, b] of Object.entries(FIGURES)) {
+    const box = { min: [-12.5, -12, -12], max: [12.5, 12.5, 13], cell: 0.42 };
+    const meshes = sculpt(headShape(b, id.startsWith('male')), box, both(1100));
+    push(`head-${id}`, (level) => [dressed(scaled(meshes[level]), solid('head', M.FACE))]);
+  }
+  for (const [mood, face] of Object.entries(FACES)) for (const gender of GENDERS) {
     const brow = browShape(face);
     const thin = gender === 'female' ? (p) => brow(p) + 0.18 : brow;
     const brows = sculpt(thin, { min: [-7.6, 0, 3], max: [7.6, 8, 10.5], cell: 0.2 }, [220, 60]);
-    push(`head-${name}-${gender}`, (level) => [
-      dressed(scaled(meshes[level]), solid('head', M.FACE)), dressed(scaled(brows[level]), solid('head', M.HAIR)),
-    ]);
+    push(`brows-${mood}-${gender}`, (level) => [dressed(scaled(brows[level]), solid('head', M.HAIR))]);
   }
   for (const name of Object.keys(HAIRS)) {
     const meshes = sculpt(hairShape(name), { min: [-16, name === 'long' ? -24 : -12, -16], max: [16, 19, 15], cell: 0.42 }, both(name === 'curly' ? 1700 : 1400));
     push(`hair-${name}`, (level) => [dressed(scaled(meshes[level]), solid('head', M.HAIR))]);
   }
-  const capBox = { min: [-14, -4, -14], max: [14, 20, 14], cell: 0.42 };
-  const [cap, tip] = [sculpt(capShape, capBox, both(700)), sculpt(pompom, capBox, both(120))];
-  push('cap', (level) => [
-    dressed(scaled(cap[level]), solid('head', M.CLOTH)), dressed(scaled(tip[level]), solid('head', M.SOLE)),
-  ]);
   for (const name of FOOD_IDS) push(`food-${name}`, (level) => food(name, level));
   push('spatula', spatula);
   push('pan', pan);

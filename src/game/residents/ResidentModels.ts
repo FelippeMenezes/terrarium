@@ -14,8 +14,8 @@ import { bonesOf, faceOf, isShown } from './skeleton.ts';
 import { type Pack, Wardrobe3D } from './Wardrobe3D.ts';
 
 /** O que se precisa saber para desenhar um Red. */
-export type Posed = Pick<Actor, 'x' | 'y' | 'depth' | 'yaw' | 'shaft' | 'pose' | 'light'> & {
-  resident: Pick<Resident, 'personality' | 'look'> & { meal?: Food | null; cooked?: boolean };
+export type Posed = Pick<Actor, 'x' | 'y' | 'depth' | 'yaw' | 'shaft' | 'pose' | 'light' | 'mood'> & {
+  resident: Pick<Resident, 'look'> & { meal?: Food | null; cooked?: boolean };
   /** Quanto é maior que os outros. Só a imagem que o cursor carrega usa. */
   scale?: number;
 };
@@ -90,7 +90,7 @@ export class ResidentModels {
     const { gl, wardrobe: { residents }, program: { uniforms } } = this;
     if (!residents) return;
     const { pose } = actor;
-    const { personality, look } = actor.resident;
+    const { look } = actor.resident;
     const figure = figureOf(look);
     gl.uniform4fv(uniforms.uBones!, bonesOf(pose));
     gl.uniform4f(uniforms.uPlace!, actor.x, actor.y, actor.depth, CHARACTER_SCALE * (actor.scale ?? 1));
@@ -99,7 +99,9 @@ export class ResidentModels {
     this.dress(actor, look);
 
     const level = far ? '-low' : '';
-    this.drawPart(residents, `head-${personality}-${look.gender}${level}`);
+    this.drawPart(residents, `head-${figure}${level}`);
+    // À parte da cabeça, porque o jeito muda durante o jogo. O resto da expressão vai na pose
+    this.drawPart(residents, `brows-${actor.mood}-${look.gender}${level}`);
     this.drawPart(residents, `body-${figure}${level}`);
     if (isShown(pose, 'board')) this.drawPart(residents, `board${level}`);
     else if (isShown(pose, 'pencil')) this.drawPart(residents, `spatula${level}`);
@@ -110,17 +112,13 @@ export class ResidentModels {
     }
     this.drawPart(residents, `hair-${look.hairStyle}${level}`);
 
-    const { cap, shoes } = look.outfit;
-    if (cap) {
-      gl.uniform3f(uniforms.uCloth!, ...rgb(cap));
-      this.drawPart(residents, `cap${level}`);
-    }
-    const pair = shoes && this.wardrobe.shoesOf(shoes.item);
-    if (shoes && pair) {
+    const { shoes } = look.outfit;
+    const pair = this.wardrobe.shoesOf(shoes.item);
+    if (pair) {
       gl.uniform3f(uniforms.uCloth!, ...rgb(shoes.color));
       this.drawPart(pair, `${figure}${level}`);
     } else {
-      // Descalço, ou com o calçado ainda chegando
+      // O calçado ainda está chegando
       this.drawPart(residents, `feet-${figure}${level}`);
     }
   }
@@ -152,11 +150,11 @@ export class ResidentModels {
   /** Passa à placa as cores, o rosto e a roupa deste Red. */
   private dress({ pose, light }: Posed, look: Look): void {
     const { gl, program: { uniforms } } = this;
-    const { top, bottom, cap } = look.outfit;
+    const { top, bottom } = look.outfit;
     const [shirt, trousers] = [GARMENTS[top.item], GARMENTS[bottom.item]];
     gl.uniform3f(uniforms.uSkin!, ...rgb(look.skin));
     gl.uniform3f(uniforms.uHair!, ...rgb(look.hair));
-    gl.uniform1f(uniforms.uCap!, cap ? 1 : 0);
+    gl.uniform1f(uniforms.uBelly!, look.pregnant ? 1 : 0);
     gl.uniform1f(uniforms.uFemale!, look.gender === 'female' ? 1 : 0);
     gl.uniform1fv(uniforms.uFace!, faceOf(pose));
     gl.uniform3fv(uniforms.uLight!, light);

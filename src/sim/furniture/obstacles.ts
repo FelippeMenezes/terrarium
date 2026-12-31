@@ -11,7 +11,7 @@ const besideBunks = (modules: Modules): Obstacle[] =>
   bunksOf(modules).map((x) => ({ x, halfWidth: BUNK.ladderReach, freeDepth: BUNK.standing }));
 
 const OBSTACLES: Partial<Record<Activity, BySize<Obstacle[]>>> = {
-  sleep: { 1: besideBunks(1), 2: besideBunks(2), 3: besideBunks(3) },
+  bedroom: { 1: besideBunks(1), 2: besideBunks(2), 3: besideBunks(3) },
 };
 
 /** O que ninguém atravessa em uma sala deste tipo e tamanho. */

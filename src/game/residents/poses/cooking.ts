@@ -1,10 +1,10 @@
 import { CM } from '../../../sim/aquarium/map.ts';
-import { KITCHEN, KITCHEN_POSTS } from '../../../sim/furniture/index.ts';
+import { BUFFET_SIDE, KITCHEN, KITCHEN_POSTS } from '../../../sim/furniture/index.ts';
 import { smooth } from '../../../sim/math.ts';
 import { CHARACTER_SCALE } from '../characters.ts';
 import { SPINE } from './body.ts';
 import { TAU } from './curves.ts';
-import { type Act, type Arm, type Body, planted, roomy } from './pose.ts';
+import { type Act, type Arm, type Body, planted, type Pose, roomy } from './pose.ts';
 import { add, between, sub, unit, type Vec3 } from './vectors.ts';
 import { walk } from './walking.ts';
 import { WORK_YAW } from './workYaw.ts';
@@ -111,13 +111,22 @@ export function servedAt(): Vec3 {
   const [aside, ahead] = seenFrom(KITCHEN_POSTS.buffet, WORK_YAW.serve, BUFFET.x + DISH.x, BUFFET.depth + DISH.depth);
   return [aside, (BUFFET.height + 1.2 * CM) / CHARACTER_SCALE, ahead];
 }
+/** O mesmo, para quem pega: a comida está bem à frente dele. */
+export const takenAt = (): Vec3 => {
+  const { x, depth, reach } = BUFFET_SIDE;
+  return [0, servedAt()[1], Math.hypot(reach.x - x, reach.depth - depth) / CHARACTER_SCALE];
+};
 /** Debruça sobre o balcão, põe a comida na travessa com as duas mãos, recua e bate uma na outra: serviço feito. */
-export const serve: Act = (t, b) => {
+export const serve: Act = (t, b) => reachBuffet(t, b, servedAt());
+/** Pega: o caminho inverso, a partir do ponto em que as mãos ainda estão vazias. Debruça, pega e se endireita. */
+export const take: Act = (t, b) => reachBuffet(0.7 * (1 - t), b, takenAt());
+
+/** O gesto dos dois, com a comida em `dish`. */
+function reachBuffet(t: number, b: Body, dish: Vec3): Pose {
   const out = smooth(t, 0.1, 0.42);
   const back = smooth(t, 0.56, 0.74);
   const lean = out * (1 - back);
   const front = 9.2 + b.belly * 0.5 + b.bust * 0.5;
-  const dish = servedAt();
   const clap = smooth(t, 0.7, 0.78) * (1 - smooth(t, 0.94, 1)) * Math.abs(Math.cos((t - 0.76) * 5 * TAU));
   const hand = (side: number): Arm => {
     const near: Vec3 = [side * (4.5 - clap * 2.9), b.hipY + SPINE - 2.5, front];
@@ -132,4 +141,4 @@ export const serve: Act = (t, b) => {
     food: true, foodAt: add(between(held, dish, out), [0, Math.sin(out * Math.PI) * 2.5, 0]),
     gaze: [0, -0.35 + back * 0.3], smile: 1,
   };
-};
+}

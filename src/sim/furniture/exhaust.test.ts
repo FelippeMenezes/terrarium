@@ -4,7 +4,7 @@ import { BUNK, EXHAUST, exhaustWalls, WATER } from './index.ts';
 
 describe('Exaustores', () => {
   it('ficam nas laterais de toda sala, menos nas de vidro, e na cozinha, também no fundo', () => {
-    expect((['cook', 'glass', 'sleep', 'idle', 'generate', 'water'] as const).map(exhaustWalls))
+    expect((['cook', 'glass', 'bedroom', 'idle', 'generate', 'water'] as const).map(exhaustWalls))
       .toEqual([['back', 'sides'], [], ['sides'], ['sides'], ['sides'], ['sides']]);
     // O cano de caneta corre a 166 unidades do chão, junto à parede do fundo
     expect(EXHAUST.y + EXHAUST.half).toBeLessThan(166 - WATER.joint - 2);

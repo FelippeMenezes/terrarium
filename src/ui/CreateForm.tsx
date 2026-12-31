@@ -1,10 +1,10 @@
 import { type FormEvent, useState } from 'react';
-import { BUILD_LABELS, GENDER_LABELS, HAIR_STYLE_LABELS, PERSONALITY_LABELS } from '../labels.ts';
+import { BUILD_LABELS, GENDER_LABELS, HAIR_STYLE_LABELS } from '../labels.ts';
 import { session, world } from '../session.ts';
 import { type Attributes, NO_ATTRIBUTES, pointsLeft } from '../sim/residents/attributes.ts';
 import { HAIRS, MAX_NAME_LENGTH, SKINS } from '../sim/residents/newResident.ts';
-import { type Build, clothesFor, type DayOutfit, type Gender, type Slot, SLOTS, type Worn } from '../sim/residents/wardrobe.ts';
-import type { HairStyle, Personality } from '../sim/types.ts';
+import { type Build, clothesFor, type Gender, type Outfit, type Slot, SLOTS, type Worn } from '../sim/residents/wardrobe.ts';
+import type { HairStyle } from '../sim/types.ts';
 import { AttributePoints } from './fields/AttributePoints.tsx';
 import { Choice } from './fields/Choice.tsx';
 import { ClothesChoice, firstColor } from './fields/ClothesChoice.tsx';
@@ -13,13 +13,12 @@ import { Swatches } from './fields/Swatches.tsx';
 /** Formulário que cria um Red e já o mostra na tela. */
 export function CreateForm() {
   const [name, setName] = useState('');
-  const [personality, setPersonality] = useState<Personality>('glutton');
   const [gender, setGender] = useState<Gender>('female');
   const [build, setBuild] = useState<Build>('athletic');
   const [skin, setSkin] = useState(SKINS[0]!);
   const [hair, setHair] = useState(HAIRS[0]!);
   const [hairStyle, setHairStyle] = useState<HairStyle>('short');
-  const [outfit, setOutfit] = useState<DayOutfit>({
+  const [outfit, setOutfit] = useState<Outfit>({
     top: firstColor('tee-basic'), bottom: firstColor('pants'), shoes: firstColor('flats'),
   });
   const [attributes, setAttributes] = useState<Attributes>(NO_ATTRIBUTES);
@@ -42,7 +41,7 @@ export function CreateForm() {
     const trimmed = name.trim();
     if (!trimmed) return;
     const look = { gender, build, skin, hair, hairStyle, outfit };
-    const resident = world.add({ name: trimmed, personality, attributes, look });
+    const resident = world.add({ name: trimmed, attributes, look });
     setFull(!resident);
     if (!resident) return;
     session.selectedId = resident.id;
@@ -58,7 +57,6 @@ export function CreateForm() {
         Nome
         <input value={name} maxLength={MAX_NAME_LENGTH} required onChange={(e) => setName(e.target.value)} />
       </label>
-      <Choice label="Personalidade" options={PERSONALITY_LABELS} value={personality} onChange={setPersonality} />
       <Choice label="Gênero" options={GENDER_LABELS} value={gender} onChange={changeGender} />
       <Choice label="Corpo" options={BUILD_LABELS} value={build} onChange={setBuild} />
       <Swatches label="Pele" colors={SKINS} value={skin} onChange={setSkin} />
