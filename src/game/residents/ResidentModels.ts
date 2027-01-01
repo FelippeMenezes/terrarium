@@ -163,6 +163,7 @@ export class ResidentModels {
     gl.uniform3f(uniforms.uSkin!, ...rgb(look.skin));
     gl.uniform3f(uniforms.uHair!, ...rgb(look.hair));
     gl.uniform3f(uniforms.uHairTips!, ...rgb(look.hairTips ?? look.hair));
+    gl.uniform3fv(uniforms.uIris!, irisOf(look.eyes));
     gl.uniform1f(uniforms.uBelly!, look.pregnant ? 1 : 0);
     gl.uniform1f(uniforms.uFemale!, look.gender === 'female' ? 1 : 0);
     gl.uniform1fv(uniforms.uFace!, faceOf(pose));
@@ -213,6 +214,21 @@ export class ResidentModels {
     }
     gl.drawElements(gl.TRIANGLES, part.count, gl.UNSIGNED_SHORT, part.first * 2);
   }
+}
+
+/** O olho castanho de quase todos: tão escuro que, no alto, é quase preto. */
+const BROWN_EYES = new Float32Array([0.035, 0.018, 0.012, 0.34, 0.17, 0.07]);
+const irises = new Map<string, Float32Array>();
+/** As duas cores da íris, guardadas para não refazer a conta a cada quadro. Olho claro é claro por inteiro: senão, de longe, pareceria preto. */
+function irisOf(eyes: string | undefined): Float32Array {
+  if (!eyes) return BROWN_EYES;
+  let iris = irises.get(eyes);
+  if (!iris) {
+    const color = rgb(eyes);
+    iris = new Float32Array([...color.map((v) => v * 0.6), ...color.map((v) => Math.min(1, v * 1.35))]);
+    irises.set(eyes, iris);
+  }
+  return iris;
 }
 
 /** Uma imagem de um ponto só, transparente. */

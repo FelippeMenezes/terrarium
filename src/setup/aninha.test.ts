@@ -27,7 +27,7 @@ describe('a Aninha', () => {
       const { name, look } = sampleRed(i);
       expect(name).not.toBe('Aninha');
       expect(look.hairStyle).not.toBe('wavy');
-      expect(look.hairTips ?? look.grin).toBeUndefined();
+      expect(look.hairTips ?? look.grin ?? look.eyes).toBeUndefined();
       expect(WARDROBE[look.outfit.top.item].exclusive).toBeUndefined();
     }
   });
