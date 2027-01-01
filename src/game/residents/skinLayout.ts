@@ -31,7 +31,7 @@ export const LOOSE_MAX = 4;
  * Onde uma roupa pode terminar. Ali a malha tem anéis bem juntos, e a barra dobrada sai redonda, em
  * vez de serrilhada.
  */
-export const HEMS: Record<Region, number[]> = { torso: [-1.6, 0.8], arm: [0.36, 0.5], leg: [0.44, 0.82] };
+export const HEMS: Record<Region, number[]> = { torso: [-1.6, 0.8], arm: [0.36, 0.5, 0.93], leg: [0.44, 0.82] };
 /** Altura da dobra na barra das mangas e das calças, e quanto ela salta. */
 export const CUFF = { height: 2, thick: 0.5 };
 

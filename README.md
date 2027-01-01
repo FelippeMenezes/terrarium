@@ -26,6 +26,7 @@ Depois, abra <http://localhost:5173>.
 - **Arrastar:** anda pelo aquário
 - **Roda do mouse:** aproxima e afasta
 - **Clicar em um Red:** mostra como ele está
+- **Encontrar alguém (no alto do painel):** abre a lista de todos os Reds; digite parte do nome, com ou sem acento, e escolha um, ou aperte Enter para ficar com o primeiro. A câmera vai até ele e o segue
 - **Arrastar um Red:** carrega uma imagem vermelha dele; solte-a em uma sala aberta, e ele larga o que está fazendo e vai para lá. Perto da borda da tela, o mapa anda sozinho. Esc desiste
 
 ## Som
@@ -143,6 +144,8 @@ Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `C
 2. Em `src/game/residents/garments.ts`, defina o corte: folga, manga, barra, gola e estampa.
 3. Em `src/labels.ts`, escreva o nome que aparece no painel.
 4. Rode `npm run bake:skins -- nome-da-peca` (calçado: `bake:models`).
+
+Peça de um Red só leva `exclusive: true` no passo 1: serve em quem a veste, mas não aparece no painel nem nos outros. É o caso da jaqueta da Aninha (`src/setup/aninha.ts`), que também tem cabelo e sorriso só dela.
 5. Só para calçado: ponha a gravação de uma pisada em `tools/bake/recordings/nome-da-peca.wav` e rode `npm run bake:sounds -- nome-da-peca`.
 
 A manga, a barra e a perna só terminam nas alturas listadas em `HEMS` (`src/game/residents/skinLayout.ts`), onde o modelo consegue formar a dobra. Para uma altura nova, acrescente o valor lá e rode também `npm run bake:models`.

@@ -6,7 +6,7 @@ import {
 } from '../residents/characters.ts';
 import { figureOf, FIGURES, footSize, solve, WORK_YAW } from '../residents/poses/index.ts';
 import { type Posed, ResidentModels } from '../residents/ResidentModels.ts';
-import { BONES, POSE_SIZE, restingPan, restJoints, toBones } from '../residents/skeleton.ts';
+import { BONES, POSE_SIZE, restingPan, restJoints, showGrin, toBones } from '../residents/skeleton.ts';
 import type { View } from '../webgl/gl.ts';
 
 // O estúdio fotografa um Red já vestido, em todas as poses, com os mesmos modelos do modo 3D. É
@@ -142,6 +142,7 @@ export class PhotoStudio {
         const { clip, time } = FRAMES[index]!;
         const shown = moodShown(look, clip, mood);
         const pose = toBones(solve(clip, time, shown, figure, undefined, look.pregnant), rest, size);
+        showGrin(pose, look.grin, clip, shown);
         tilt(pose);
         const red: Posed = {
           x: 0, y: 0, depth: 0, yaw: 0, shaft: null, pose, light: LIGHT,

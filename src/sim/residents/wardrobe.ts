@@ -16,7 +16,10 @@ interface Clothing {
   slot: Slot;
   /** Sem isto, serve nos dois. */
   only?: Gender;
-  colors: [string, string, string];
+  /** Peça de um Red só: serve em quem a veste, mas não é oferecida a mais ninguém. */
+  exclusive?: boolean;
+  /** Três para as que o jogador escolhe; uma basta para as exclusivas. */
+  colors: [string, ...string[]];
 }
 
 const CLOTHES = {
@@ -26,6 +29,7 @@ const CLOTHES = {
   'tank-basic': { slot: 'top', colors: ['#f0ede4', '#d94f45', '#3a3f4a'] },
   'tank-racer': { slot: 'top', colors: ['#8a5cc2', '#4aa8a0', '#e39a2d'] },
   'tank-jersey': { slot: 'top', colors: ['#3f7fd1', '#b8333a', '#4fa65a'] },
+  'puffer-jacket': { slot: 'top', only: 'female', exclusive: true, colors: ['#33343c'] },
   pants: { slot: 'bottom', colors: ['#3f5f96', '#41434d', '#a38a68'] },
   shorts: { slot: 'bottom', colors: ['#5d7fb5', '#6e7a4c', '#b9a27e'] },
   flats: { slot: 'shoes', only: 'female', colors: ['#c23a35', '#2d2a33', '#d9a08a'] },
@@ -44,13 +48,17 @@ export interface Worn { item: ClothesId; color: string }
 /** O que um Red veste, escolhido ao criá-lo: uma peça em cada lugar. */
 export type Outfit = Record<Slot, Worn>;
 
-/** Peças de um lugar do corpo que servem em um gênero. */
+/** A peça é deste lugar do corpo e serve neste gênero? */
+const fits = (id: ClothesId, slot: Slot, gender: Gender): boolean =>
+  WARDROBE[id]?.slot === slot && (WARDROBE[id].only ?? gender) === gender;
+
+/** As peças que se oferecem para um lugar do corpo, em um gênero. As exclusivas ficam de fora. */
 export const clothesFor = (slot: Slot, gender: Gender): ClothesId[] =>
-  CLOTHES_IDS.filter((id) => WARDROBE[id].slot === slot && (WARDROBE[id].only ?? gender) === gender);
+  CLOTHES_IDS.filter((id) => fits(id, slot, gender) && !WARDROBE[id].exclusive);
 
 /** Confere se cada peça está no lugar certo do corpo e serve em quem a veste. */
 export const isWearable = (outfit: Outfit, gender: Gender): boolean =>
   SLOTS.every((slot) => {
     const worn = outfit[slot];
-    return !!worn && clothesFor(slot, gender).includes(worn.item);
+    return !!worn && fits(worn.item, slot, gender);
   });

@@ -123,7 +123,7 @@ export const FACES: Record<Mood, Face> = {
 };
 
 /** Número de cada corte de cabelo, para a ferramenta que os modela. */
-export const HAIRS: Record<HairStyle, number> = { short: 0, long: 1, curly: 2, bun: 3 };
+export const HAIRS: Record<HairStyle, number> = { short: 0, long: 1, curly: 2, bun: 3, wavy: 4 };
 
 /** Do quadril ao peito, do peito ao pescoço e do pescoço ao meio da cabeça. */
 export const SPINE = 12.5;

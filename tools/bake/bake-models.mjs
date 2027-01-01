@@ -541,7 +541,74 @@ const HAIR = {
     const shape = (p, d) => curls.reduce((sum, [c, r]) => blend(sum, Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) - r, 0.35), d);
     return { locks: [], shape, line: (turn) => (turn < 0.34 ? 0.55 : turn < 0.6 ? 0.1 : -0.5) };
   },
+  /**
+   * Ondulado e muito comprido, a partir de uma foto: repartido de lado, com quase todo o volume jogado para a frente do ombro
+   * direito dela, que fica à esquerda de quem olha. Do outro lado, vai para trás.
+   */
+  wavy() {
+    const part = [0.24, 1.2, 1.03];
+    const locks = [
+      [sweep(part, [-0.38, 0.5], 1.18), 3.6], [sweep(part, [-0.16, 0.78], 1.17), 3], [sweep(part, [0.38, 0.48], 1.12), 3],
+      [sweep(part, [-0.52, 0.1], 1.19), 4], [sweep(part, [0.47, 0.02], 1.12), 3.6], [sweep(part, [0.6, 0], 1.14), 3.8],
+      // O alto da nuca, onde as outras mechas se separam
+      [sweep([0.3, 1.35, 1.06], [1, 0.2], 1.14), 4.6],
+      ...[0.74, 0.92, -0.72, -0.9].map((turn) => [sweep([turn * 0.6, 1.3, 1.03], [turn, 0], 1.14), 4.4]),
+    ];
+    // Cada mecha: de onde sai na cabeça, por onde passa no ombro, onde acaba e a grossura
+    const falls = [
+      [[-0.44, 0.22], [-12.6, -9, 5], [-8.4, -29, 9.6], 2.3], [[-0.5, 0.1], [-14.6, -10, 2.4], [-11.6, -30, 8], 2.5],
+      [[-0.56, 0.3], [-15.2, -11, -1], [-13.8, -27, 5], 2.4], [[-0.5, 0], [-11.6, -12, 5.4], [-5.4, -27, 10], 2],
+      [[-0.66, 0.1], [-14, -12, -4.6], [-12.6, -29, -4.4], 2.6], [[-0.8, 0.1], [-9.6, -12, -9.4], [-8.4, -31, -9.6], 2.9],
+      [[-0.95, 0.1], [-3.4, -12, -11], [-3, -32, -11], 3], [[0.92, 0.1], [3, -12, -11], [2.6, -31, -11], 3],
+      [[0.78, 0.1], [8.6, -12, -9.2], [7.6, -29, -9.8], 2.8], [[0.64, 0.1], [11.8, -11, -4.6], [11, -26, -6], 2.4],
+      [[0.55, 0], [11.4, -9, -1.4], [11.4, -22, -3.4], 2],
+    ].map(([from, shoulder, tip, thick], i) => {
+      const start = onHead(from[0], from[1], 1.06);
+      const turn = Math.atan2(shoulder[0], shoulder[2]);
+      const steps = 20;
+      return Array.from({ length: steps + 1 }, (_, k) => {
+        const t = k / steps;
+        // Curva que sai da cabeça, passa perto do ombro e cai; sobre ela, a onda, que cresce para as pontas
+        const middle = between(between(start, shoulder, t), between(shoulder, tip, t), t);
+        const wave = Math.sin(t * Math.PI * 6.4 + i * 1.9) * mix(0.3, 1.5, smooth(0.05, 0.4, t));
+        const out = Math.cos(t * Math.PI * 6.4 + i * 1.9) * 0.8 * smooth(0.1, 0.4, t);
+        return {
+          at: [middle[0] + Math.cos(turn) * wave + Math.sin(turn) * out, middle[1], middle[2] - Math.sin(turn) * wave + Math.cos(turn) * out],
+          thick: thick * mix(0.75, 1, smooth(0, 0.3, t)) * mix(1, 0.55, smooth(0.75, 1, t)),
+        };
+      });
+    });
+    // Por baixo das mechas, um volume só, mais cheio do lado para onde o cabelo foi jogado: tapa os vãos entre elas
+    const under = (p) => Math.min(
+      blend(stick(p, [-6, -2, -7], [-6.4, -25, -8.6], 4, 2.4), stick(p, [5, -2, -7], [5, -24, -8.8], 4, 2.2), 4),
+      blend(stick(p, [0, -2, -8], [0, -26, -9.6], 3.4, 2.2), stick(p, [-11, -2, -2], [-11.6, -23, 1.6], 2.8, 2.4), 4),
+      stick(p, [-11, -6, 1], [-9, -24, 7], 2.4, 2),
+    );
+    const shape = (p, d) => falls.reduce((sum, path) => {
+      let near = 1e3;
+      for (let i = 0; i + 1 < path.length; i++) near = Math.min(near, stick(p, path[i].at, path[i + 1].at, path[i].thick, path[i + 1].thick));
+      return blend(sum, near, 0.7);
+    }, blend(d, under(p), 1));
+    return { locks, shape, line: (turn) => (turn < 0.3 ? 0.68 : turn < 0.46 ? mix(0.68, -0.1, smooth(0.3, 0.44, turn)) : -0.6) };
+  },
 };
+
+/** Até onde desce cada cabelo, na régua do rosto, e quantos triângulos ele tem de perto. */
+const HAIR_LIMITS = { long: { low: -24 }, curly: { triangles: 1700 }, wavy: { low: -36, triangles: 3000, side: 20 } };
+
+/**
+ * O que muda ao longo do cabelo ondulado: a cor, da raiz às pontas, e quem o leva. Junto ao rosto é a cabeça; do ombro para
+ * baixo, o peito. Preso só à cabeça, um cabelo deste tamanho entraria no corpo a cada vez que ela se curva.
+ */
+const alongHair = (mesh) => ({
+  ...mesh,
+  vertices: mesh.vertices.map((v) => {
+    const [x, y, z] = v.p.map((c) => c / HEAD_SCALE);
+    // As mechas não clareiam todas na mesma altura
+    const uneven = Math.sin(Math.atan2(x, z) * 9) * 2.6 + Math.sin(Math.atan2(x, z) * 23 + 1) * 1.4;
+    return { ...v, b: boneIndex('tresses'), weight: smooth(-20, -7, y), tips: smooth(8.5, -13, y + uneven) };
+  }),
+});
 
 function hairShape(name) {
   const { locks, shape, line } = HAIR[name]();
@@ -699,8 +766,12 @@ function residents() {
     push(`brows-${mood}-${gender}`, (level) => [dressed(scaled(brows[level]), solid('head', M.HAIR))]);
   }
   for (const name of Object.keys(HAIRS)) {
-    const meshes = sculpt(hairShape(name), { min: [-16, name === 'long' ? -24 : -12, -16], max: [16, 19, 15], cell: 0.42 }, both(name === 'curly' ? 1700 : 1400));
-    push(`hair-${name}`, (level) => [dressed(scaled(meshes[level]), solid('head', M.HAIR))]);
+    const { low = -12, triangles = 1400, side = 16 } = HAIR_LIMITS[name] ?? {};
+    const meshes = sculpt(hairShape(name), { min: [-side, low, -16], max: [side, 19, 15], cell: 0.42 }, both(triangles));
+    push(`hair-${name}`, (level) => {
+      const hair = dressed(scaled(meshes[level]), solid('head', M.HAIR));
+      return [name === 'wavy' ? alongHair(hair) : hair];
+    });
   }
   for (const name of FOOD_IDS) push(`food-${name}`, (level) => food(name, level));
   push('spatula', spatula);
@@ -727,10 +798,11 @@ function pack(parts) {
     const indices = meshes.flatMap((mesh) => { const own = mesh.indices.map((v) => v + first); first += mesh.vertices.length; return own; });
     header.push({ name, vertices: vertices.length, indices: indices.length });
     const data = Buffer.alloc(vertices.length * VERTEX_BYTES + Math.ceil(indices.length / 2) * 4);
-    vertices.forEach(({ p, normal, a, b, weight, light, material, region, loose = 0, uv }, i) => {
+    vertices.forEach(({ p, normal, a, b, weight, light, material, region, loose = 0, uv, tips = 0 }, i) => {
       const at = i * VERTEX_BYTES;
       // Mão, pescoço e cabeça não vestem nada: apontam para um canto vazio da imagem.
-      const place = region ? uv : skinPoint('arm', false, 0, 2);
+      // Cabelo e sobrancelha usam esse espaço para dizer o quanto já têm a cor das pontas.
+      const place = region ? uv : material === M.HAIR ? [tips, 0] : skinPoint('arm', false, 0, 2);
       p.forEach((v, k) => data.writeInt16LE(Math.round(v * POSITION_SCALE), at + k * 2));
       data.writeUInt8(a, at + 6);
       data.writeUInt8(b, at + 7);

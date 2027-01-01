@@ -64,8 +64,8 @@ export const PAN_KEY = 'pan';
 export const foodKey = (food: Food, cooked: boolean) => `food-${food}${cooked ? '-cooked' : ''}`;
 
 /** Tudo o que muda a forma do Red, sem as cores. */
-const shapeKey = ({ gender, build, hairStyle, outfit, pregnant }: Look, part: SheetPart) =>
-  [part, ...(pregnant ? ['pregnant'] : []), gender, build, hairStyle, ...SLOTS.map((slot) => outfit[slot].item)].join('-');
+const shapeKey = ({ gender, build, hairStyle, outfit, pregnant, grin }: Look, part: SheetPart) =>
+  [part, ...(pregnant ? ['pregnant'] : []), ...(grin ? ['grin'] : []), gender, build, hairStyle, ...SLOTS.map((slot) => outfit[slot].item)].join('-');
 
 /** Um retângulo dentro de um quadro. */
 interface Box { x: number; y: number; width: number; height: number }
@@ -190,7 +190,7 @@ async function build(scene: Phaser.Scene, key: string, look: Look, part: SheetPa
  * Quem tem o mesmo visual divide as mesmas folhas.
  */
 export function loadResidentSheet(scene: Phaser.Scene, look: Look, part: SheetPart): Promise<string> {
-  const colors = [look.skin, look.hair, ...SLOTS.map((slot) => look.outfit[slot].color)];
+  const colors = [look.skin, look.hair, look.hairTips ?? look.hair, ...SLOTS.map((slot) => look.outfit[slot].color)];
   const key = ['resident', shapeKey(look, part), ...colors].join('-');
   const existing = loading.get(key);
   if (existing) return existing;

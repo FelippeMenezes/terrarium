@@ -1,7 +1,7 @@
 // Corpo e atuação dos Reds. Quem está fora desta pasta importa daqui.
 
 export {
-  ANKLE, ARM, FACES, type Figure, FIGURE_IDS, type FigureId, figureOf, FIGURES, footSize, HAIRS, HEAD_SCALE, legOf,
+  ANKLE, ARM, FACES, type Figure, FIGURE_IDS, type FigureId, figureOf, FIGURES, footSize, HAIRS, HEAD, HEAD_SCALE, legOf,
   NECK, shoulderOf, SPINE, SPINE_BENDS, thighOf, TOE_JOINT,
 } from './body.ts';
 export { PAN_AT, PAN_GRIP, servedAt, SPATULA, takenAt } from './cooking.ts';

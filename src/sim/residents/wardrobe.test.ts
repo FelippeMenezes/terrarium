@@ -10,8 +10,8 @@ const outfit = (shoes: ClothesId): Outfit => ({
 });
 
 describe('guarda-roupa', () => {
-  it('tem 3 cores diferentes para cada peça', () => {
-    for (const id of CLOTHES_IDS) expect(new Set(WARDROBE[id].colors).size, id).toBe(3);
+  it('tem 3 cores diferentes para cada peça que se pode escolher', () => {
+    for (const id of CLOTHES_IDS.filter((item) => !WARDROBE[item].exclusive)) expect(new Set(WARDROBE[id].colors).size, id).toBe(3);
   });
 
   it('veste os dois gêneros da cabeça aos pés', () => {
@@ -29,6 +29,12 @@ describe('guarda-roupa', () => {
   it('separa tênis e sapatilha por gênero, e deixa o chinelo para todos', () => {
     expect(clothesFor('shoes', 'male')).toEqual(['sneakers', 'flip-flops']);
     expect(clothesFor('shoes', 'female')).toEqual(['flats', 'sneakers', 'flip-flops']);
+  });
+
+  it('a peça exclusiva serve na dona, mas não é oferecida a ninguém', () => {
+    const jacket = { item: 'puffer-jacket', color: WARDROBE['puffer-jacket'].colors[0] } as const;
+    expect(isWearable({ ...outfit('flats'), top: jacket }, 'female')).toBe(true);
+    for (const gender of GENDERS) expect(clothesFor('top', gender)).not.toContain('puffer-jacket');
   });
 
   it('recusa peça que não serve ou no lugar errado', () => {

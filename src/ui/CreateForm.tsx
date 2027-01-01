@@ -4,7 +4,7 @@ import { session, world } from '../session.ts';
 import { type Attributes, NO_ATTRIBUTES, pointsLeft } from '../sim/residents/attributes.ts';
 import { HAIRS, MAX_NAME_LENGTH, SKINS } from '../sim/residents/newResident.ts';
 import { type Build, clothesFor, type Gender, type Outfit, type Slot, SLOTS, type Worn } from '../sim/residents/wardrobe.ts';
-import type { HairStyle } from '../sim/types.ts';
+import type { CommonHair } from '../sim/types.ts';
 import { AttributePoints } from './fields/AttributePoints.tsx';
 import { Choice } from './fields/Choice.tsx';
 import { ClothesChoice, firstColor } from './fields/ClothesChoice.tsx';
@@ -17,7 +17,7 @@ export function CreateForm() {
   const [build, setBuild] = useState<Build>('athletic');
   const [skin, setSkin] = useState(SKINS[0]!);
   const [hair, setHair] = useState(HAIRS[0]!);
-  const [hairStyle, setHairStyle] = useState<HairStyle>('short');
+  const [hairStyle, setHairStyle] = useState<CommonHair>('short');
   const [outfit, setOutfit] = useState<Outfit>({
     top: firstColor('tee-basic'), bottom: firstColor('pants'), shoes: firstColor('flats'),
   });

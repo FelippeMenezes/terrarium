@@ -162,6 +162,7 @@ export class ResidentModels {
     const [shirt, trousers] = [GARMENTS[top.item], GARMENTS[bottom.item]];
     gl.uniform3f(uniforms.uSkin!, ...rgb(look.skin));
     gl.uniform3f(uniforms.uHair!, ...rgb(look.hair));
+    gl.uniform3f(uniforms.uHairTips!, ...rgb(look.hairTips ?? look.hair));
     gl.uniform1f(uniforms.uBelly!, look.pregnant ? 1 : 0);
     gl.uniform1f(uniforms.uFemale!, look.gender === 'female' ? 1 : 0);
     gl.uniform1fv(uniforms.uFace!, faceOf(pose));

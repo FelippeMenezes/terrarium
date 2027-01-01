@@ -21,6 +21,7 @@ export function problemWith({ name, look, attributes }: NewResident): string | n
   if (!name.trim()) return 'O nome está vazio';
   if (name.length > MAX_NAME_LENGTH) return `O nome passa de ${MAX_NAME_LENGTH} letras`;
   if (!isColor(look.skin) || !isColor(look.hair)) return 'A cor da pele ou do cabelo não existe';
+  if (look.hairTips !== undefined && !isColor(look.hairTips)) return 'A cor das pontas do cabelo não existe';
   if (look.pregnant) return 'Ninguém chega ao aquário grávida';
   if (!isWearable(look.outfit, look.gender)) return `A roupa de ${name} não serve`;
   if (!isFairStart(attributes)) return `Os VALORES de ${name} não seguem as regras de quem chega`;
