@@ -55,9 +55,11 @@ export type Clip =
   | 'write'
   | 'browse'
   | 'ponder'
-  | 'spar'
   | 'compute'
-  | 'fly';
+  | 'examine'
+  | 'goggles'
+  | 'shock'
+  | 'recover';
 const LENGTHS: Record<Clip, number> = {
   walk: 14,
   /** Parado. Os instantes de cada foto estão em RIDE_TIMES. */
@@ -119,10 +121,13 @@ const LENGTHS: Record<Clip, number> = {
   /** No ambiente clínico: olha as cartelas; depois o relógio e o esqueleto, e pensa. */
   browse: 7,
   ponder: 9,
-  /** No laboratório: dá um soco no robô, pensa diante do telão e pilota o drone. */
-  spar: 10,
+  /** No laboratório: olha o telão, digita e pensa. */
   compute: 9,
-  fly: 9,
+  /** Também nele: analisa o computador quântico; põe os óculos (de trás para a frente, tira), leva o choque do raio e se recupera. */
+  examine: 9,
+  goggles: 8,
+  shock: 4,
+  recover: 9,
 };
 
 /** Primeiro quadro e quantidade de quadros de cada animação, em sequência na folha. */
@@ -158,7 +163,7 @@ const ROMANCE_CLIPS: readonly Clip[] = ['chat', 'kiss', 'climb'];
 /** As do depósito, as do ambiente clínico e as da mesa, que serve aos dois. */
 const STORAGE_CLIPS: readonly Clip[] = ['drawer', 'tin', 'pills'];
 const CLINIC_CLIPS: readonly Clip[] = ['browse', 'ponder'];
-const LAB_CLIPS: readonly Clip[] = ['spar', 'compute', 'fly'];
+const LAB_CLIPS: readonly Clip[] = ['compute', 'examine', 'goggles', 'shock', 'recover'];
 const DESK_CLIPS: readonly Clip[] = ['settle', 'write'];
 /**
  * As fotos de um Red, no modo de imagens, são divididas em folhas: uma comum, que serve a todos os jeitos, e uma pequena
@@ -197,15 +202,13 @@ export const IDLE_SECONDS = 9.6;
 const RIDE_TIMES = [0, 0.13, 0.19, 0.32, 0.45, 0.51, 0.6, 0.66, 0.84, 0.95];
 /** Os de `drink`: mais fotos ao se curvar e ao se endireitar. */
 const DRINK_TIMES = [0, 0.05, 0.1, 0.16, 0.34, 0.5, 0.66, 0.79, 0.85, 0.91];
-/** Os de `spar`: mais fotos no soco. */
-const SPAR_TIMES = [0, 0.1, 0.19, 0.36, 0.44, 0.48, 0.52, 0.61, 0.68, 0.88];
 /** Trecho de `drink` em que o botão está apertado e há água no bebedouro. */
 export const DRINK_JET = { from: 0.12, to: 0.78 };
 /** Animações de fotos em instantes desiguais. */
-const TIMES: Partial<Record<Clip, number[]>> = { ride: RIDE_TIMES, drink: DRINK_TIMES, spar: SPAR_TIMES };
+const TIMES: Partial<Record<Clip, number[]>> = { ride: RIDE_TIMES, drink: DRINK_TIMES };
 
 /** Têm começo e fim, em vez de se repetir. */
-const ENDING: ReadonlySet<Clip> = new Set<Clip>(['fetch', 'pan', 'serve', 'take', 'sit', 'sitAway', 'drink', 'slide', 'squat', 'kiss', 'climb', 'drawer', 'tin', 'pills', 'settle', 'browse', 'ponder', 'spar', 'fly']);
+const ENDING: ReadonlySet<Clip> = new Set<Clip>(['fetch', 'pan', 'serve', 'take', 'sit', 'sitAway', 'drink', 'slide', 'squat', 'kiss', 'climb', 'drawer', 'tin', 'pills', 'settle', 'browse', 'ponder', 'examine', 'goggles', 'recover']);
 /** Esta animação tem começo e fim? */
 export const hasEnd = (clip: Clip): boolean => ENDING.has(clip);
 

@@ -13,6 +13,9 @@ import { RESIDENT_FRAGMENT, RESIDENT_VERTEX } from './residentShaders.ts';
 import { bonesOf, faceOf, isShown } from './skeleton.ts';
 import { type Pack, Wardrobe3D } from './Wardrobe3D.ts';
 
+/** O vermelho dos óculos de proteção do laboratório (pedido do dono). */
+const GOGGLES_COLOR = '#c8141c';
+
 /** O que se precisa saber para desenhar um Red. */
 export type Posed = Pick<Actor, 'x' | 'y' | 'depth' | 'yaw' | 'shaft' | 'pose' | 'light' | 'mood'> & {
   resident: Pick<Resident, 'look'> & { meal?: Food | null; cooked?: boolean };
@@ -105,7 +108,10 @@ export class ResidentModels {
     this.drawPart(residents, `body-${figure}${level}`);
     if (isShown(pose, 'board')) this.drawPart(residents, `board${level}`);
     else if (isShown(pose, 'pencil')) this.drawPart(residents, `spatula${level}`);
-    if (isShown(pose, 'remote')) this.drawPart(residents, `remote${level}`);
+    if (isShown(pose, 'goggles')) {
+      gl.uniform3f(uniforms.uCloth!, ...rgb(GOGGLES_COLOR));
+      this.drawPart(residents, `goggles${level}`);
+    }
     const { meal, cooked = false } = actor.resident;
     if (meal && isShown(pose, 'food')) {
       gl.uniform3f(uniforms.uCloth!, ...rgb(foodColor(meal, cooked)));

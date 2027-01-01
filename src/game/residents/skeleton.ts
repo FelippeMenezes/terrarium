@@ -4,6 +4,7 @@ import {
   add,
   ANKLE,
   apply,
+  between,
   ARM as ARM_LENGTH,
   dot,
   FIGURES,
@@ -44,8 +45,8 @@ export const BONES = [
   'board', 'pencil',
   // A frigideira. Nunca está com um Red: fica na chapa (restingPan).
   'pan',
-  // O controle remoto do drone. Também só aparece em uma animação.
-  'remote',
+  // Os óculos de proteção: das mãos ao rosto.
+  'goggles',
 ] as const;
 type Bone = (typeof BONES)[number];
 /** Posição de um osso nessa lista. */
@@ -172,8 +173,12 @@ export function toBones(pose: Solved, rest: Vec3[], size: number): Float32Array<
   else if (pose.tool) set('pencil', mul(pose.body, arc([0, 1, 0], pose.tool.way)), [0, 0, 0], apply(pose.body, pose.tool.at));
   else hide('pencil', hands);
   hide('pan', hands);
-  if (pose.remote) set('remote', mul(pose.body, pose.remote.turn), [0, 0, 0], apply(pose.body, pose.remote.at));
-  else hide('remote', hands);
+  if (pose.goggles) {
+    // O modelo é feito na régua da cabeça. Nas mãos, acompanha o corpo; no rosto, a cabeça
+    const { at, worn } = pose.goggles;
+    const turn = pose.body.map((row, i) => between(row, pose.head[i]!, worn)) as Mat3;
+    set('goggles', turn, [0, 0, 0], between(apply(pose.body, at), pose.headAt, worn));
+  } else hide('goggles', hands);
   out.set([pose.eyeOpen, pose.smile, pose.mouthOpen, ...pose.gaze], FACE);
   return out;
 }
@@ -223,9 +228,11 @@ const FORWARD: ModelClip[] = [
   'write',
   'browse',
   'ponder',
-  'spar',
   'compute',
-  'fly',
+  'examine',
+  'goggles',
+  'shock',
+  'recover',
 ];
 const tables = new Map<string, Float32Array[]>();
 

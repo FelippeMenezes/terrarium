@@ -1,7 +1,7 @@
 // O que vai impresso nos objetos do laboratório de tecnologia. Roda dentro do Chrome, e o shader das salas (rooms.glsl, em
 // labPrint) recorta cada parte desta folha. Marcas de brincadeira.
 
-/** Os lugares são os mesmos de labColor, em pixels: a tela do telão, a frente da calculadora e a borracha. */
+/** Os lugares são os mesmos de labColor, em pixels: a tela do telão, a frente da calculadora e o colar dos tripés. */
 export async function paintLab({ width, height, phone, panel }) {
   const canvas = new OffscreenCanvas(width, height);
   const c = canvas.getContext('2d');
@@ -81,31 +81,30 @@ export async function paintLab({ width, height, phone, panel }) {
   rect(DIM, 460, 412, 500, 24, 12);
   rect(CYAN, 460, 412, 70, 24, 12);
 
-  // A calculadora, 584 de largura: a célula solar, o visor e 18 teclas. As teclas têm relevo no shader, nos mesmos lugares
+  // A calculadora, uns 993 de largura: o visor, a célula solar e 30 teclas. As teclas têm relevo no shader, nos mesmos lugares
   const S = 8, [left, top] = [0, 500];
   const [cw, ch] = [panel.halfWidth * 2 * S, panel.halfLong * 2 * S];
   const at = (x, z) => [left + (x + panel.halfWidth) * S, top + (z + panel.halfLong) * S];
   rect('#c9ced4', left, top, cw, ch);
-  const [vx, vy] = at(-32, -20);
-  rect('#20262c', vx - 6, vy - 6, 44 * S + 12, 14 * S + 12, 8);
-  rect('#a9bd9c', vx, vy, 44 * S, 14 * S, 4);
-  // 170 dividido por 10: quantas vezes um Red precisa crescer
-  write('170÷10=17', vx + 43 * S, vy + 7.4 * S, 84, 41 * S, '#141a12', { align: 'right', family: '"Liberation Mono", monospace' });
-  const [sx, sy] = at(16, -20);
-  rect('#1a1420', sx, sy, 16 * S, 8 * S, 3);
-  for (let i = 1; i < 4; i++) rect('#6b5560', sx + i * 4 * S - 2, sy, 3, 8 * S);
-  write('REDCALC', sx, sy + 11.4 * S, 26, 16 * S, '#3a4148');
-  '789÷√%456×MCM+1230-='.match(/MC|M\+|./g).forEach((sign, i) => {
-    const [x, y] = at((i % 6 - 2.5) * 11.4, 2.5 + Math.floor(i / 6) * 8);
+  const [vx, vy] = at(-57, -20);
+  rect('#20262c', vx - 6, vy - 6, 74 * S + 12, 14 * S + 12, 8);
+  rect('#a9bd9c', vx, vy, 74 * S, 14 * S, 4);
+  // 10 cm vezes 17: quantas vezes um Red precisa crescer para chegar a 170 cm
+  write('10×17=170', vx + 72 * S, vy + 7.4 * S, 104, 70 * S, '#141a12', { align: 'right', family: '"Liberation Mono", monospace' });
+  const [sx, sy] = at(25, -20);
+  rect('#1a1420', sx, sy, 32 * S, 8 * S, 3);
+  for (let i = 1; i < 8; i++) rect('#6b5560', sx + i * 4 * S - 2, sy, 3, 8 * S);
+  write('REDCALC', sx, sy + 11.6 * S, 46, 32 * S, '#3a4148');
+  'MC √ x² 7 8 9 ÷ ( ) C MR % 1/x 4 5 6 × sen cos ± M+ π 0 1 2 3 - + , ='.split(' ').forEach((sign, i) => {
+    const [x, y] = at((i % 10 - 4.5) * 11.8, 2.5 + Math.floor(i / 10) * 8);
     const red = sign === '=';
-    rect(red ? '#d3202c' : /\d/.test(sign) ? '#2b3138' : '#5a646e', x - 4.6 * S, y - 3.2 * S, 9.2 * S, 6.4 * S, 8);
+    rect(red ? '#d3202c' : /^\d$/.test(sign) ? '#2b3138' : '#5a646e', x - 4.6 * S, y - 3.2 * S, 9.2 * S, 6.4 * S, 8);
     write(sign, x, y, 44, 60, '#ffffff', { align: 'center' });
   });
 
-  // A borracha, 200 x 320
-  rect('#b8242b', 620, 700, 200, 230);
-  rect('#23508f', 620, 930, 200, 90);
-  write('REDMAX', 720, 868, 50, 176, '#ffffff', { align: 'center' });
+  // O colar dos tripés, 480 x 140
+  rect('#5b6067', 0, 880, 480, 140);
+  write('REDPOINT', 240, 952, 84, 330, '#ffffff', { align: 'center' });
 
   const blob = await canvas.convertToBlob({ type: 'image/png' });
   return new Uint8Array(await blob.arrayBuffer()).toBase64();

@@ -8,14 +8,18 @@ import { VISIT } from '../../sim/residents/toiletVisit.ts';
 import type { Resident } from '../../sim/types.ts';
 import { isOutside } from '../../sim/world/arrivals.ts';
 import { isRunning } from '../../sim/world/pace.ts';
-import { BROWSE_SECONDS, DRINK_SECONDS, FLY_SECONDS, FRIDGE_SECONDS, PAN_SECONDS, PONDER_SECONDS, SEARCH_SECONDS, SERVE_SECONDS, SPAR_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
+import { BROWSE_SECONDS, DRINK_SECONDS, FRIDGE_SECONDS, PAN_SECONDS, PONDER_SECONDS, QUANTUM_SECONDS, SEARCH_SECONDS, SERVE_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
 import { isDrinking } from '../mechanisms/fountains.ts';
 import { fridgeVisit } from '../mechanisms/fridgeDoor.ts';
+import { ZAP } from '../mechanisms/growthRay.ts';
 import { searchVisit } from '../mechanisms/storageDoors.ts';
 import { isInToilet, isVisiting } from '../mechanisms/toilets.ts';
 import { isTreatingWater, valveTurn } from '../mechanisms/valves.ts';
 import { isRunningInWheel, wheelStep } from '../mechanisms/wheels.ts';
 import { IDLE_SECONDS, moodShown, RUN_CYCLE, WALK_CYCLE, type Clip } from './characters.ts';
+
+/** Segundos de um ciclo de tremor do choque. */
+const SHOCK_SECONDS = 0.45;
 
 /** Arredonda as curvas do caminho. Quanto maior, mais macio e mais atrasado. */
 const SMOOTHING = 70;
@@ -165,13 +169,22 @@ export class ResidentMotion {
     }
     if (spot === 'blisters') return this.play('browse', this.elapsed(progress) / BROWSE_SECONDS);
     if (spot === 'watch') return this.play('ponder', this.elapsed(progress) / PONDER_SECONDS);
-    if (spot === 'spar') return this.play('spar', this.elapsed(progress) / SPAR_SECONDS);
     if (spot === 'compute') return this.play('compute', this.elapsed(progress) / 10);
-    if (spot === 'fly') return this.play('fly', this.elapsed(progress) / FLY_SECONDS);
+    if (spot === 'quantum') return this.play('examine', this.elapsed(progress) / QUANTUM_SECONDS);
+    if (spot === 'ray') return this.testRay(this.elapsed(progress));
     if (spot === 'desk') return this.play('write', this.elapsed(progress) / 9);
     if (resident.stool) return this.play(resident.stool === 'stoolBack' ? 'eat' : 'eatAway', this.elapsed(progress) / 2.6);
     // Onde se trabalha em dupla, à espera da vez
     this.stand(now);
+  }
+
+  /** Põe os óculos, espera o canhão acender, leva o choque, se recupera e os tira, no relógio do raio (ZAP). */
+  private testRay(seconds: number): void {
+    const { worn, fire, cease, recovered, end } = ZAP;
+    if (seconds < fire) return this.play('goggles', Math.min(1, seconds / worn));
+    if (seconds < cease) return this.play('shock', (seconds - fire) / SHOCK_SECONDS);
+    if (seconds < recovered) return this.play('recover', (seconds - cease) / (recovered - cease));
+    this.play('goggles', Math.max(0, 1 - (seconds - recovered) / (end - recovered)));
   }
 
   /** Corre a porta, entra, senta-se, toma banho e sai, no relógio da simulação (VISIT). */

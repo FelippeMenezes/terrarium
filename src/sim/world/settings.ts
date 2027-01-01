@@ -57,9 +57,9 @@ export const PONDER_SECONDS = 9;
 
 // ---- Laboratório ----
 
-/** Segundos lutando com o robô, e pilotando o drone. São fixos: o robô, o drone e as poses seguem estes relógios (labMachines.ts). */
-export const SPAR_SECONDS = 4.6;
-export const FLY_SECONDS = 9;
+/** Segundos analisando o computador quântico, e no teste do raio, com pôr e tirar os óculos (os tempos dele estão em ZAP, em growthRay.ts). */
+export const QUANTUM_SECONDS = 8;
+export const RAY_SECONDS = 10.4;
 /** Quanto se pensa diante do telão, sozinho. Com um parceiro, quem dita é ele: ver workRounds.ts. */
 export const COMPUTE_SECONDS: Duration = { least: 9, extra: 5 };
 

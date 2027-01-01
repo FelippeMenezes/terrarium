@@ -644,14 +644,28 @@ function board(level) {
   return layers.map(([bone, material, shape, triangles]) => dressed(sculpt(shape, bounds, [triangles, triangles])[level], solid(bone, material)));
 }
 
-/** O controle remoto do drone: uma caixinha branca, com duas alavancas e uma antena. Fica deitado, com a frente para +z. */
-function remote(level) {
+/**
+ * Óculos de proteção, como os de solda: dois copos vermelhos, com lentes escuras, e uma tira em volta da cabeça. Na régua do rosto,
+ * a partir do meio da cabeça: as lentes ficam na frente dos olhos pintados (`face`, em residentShaders.ts).
+ */
+function goggles(level) {
+  const eye = (p) => [Math.abs(p[0]) - 3.7, p[1] - 0.45, p[2]];
+  const disc = (p, wide, from, to) => { const q = [Math.hypot(p[0], p[1]) - wide + 0.25, Math.abs(p[2] - (from + to) / 2) - (to - from) / 2 + 0.25]; return Math.hypot(Math.max(q[0], 0), Math.max(q[1], 0)) + Math.min(Math.max(...q), 0) - 0.25; };
   const layers = [
-    [M.SOLE, (p) => box(p, [0, 0, 0], [5, 0.9, 3], 0.8), 160],
-    [M.METAL, (p) => Math.min(stick(p, [-2.6, 0.8, 0.4], [-2.6, 2.4, 0.4], 0.55), stick(p, [2.6, 0.8, 0.4], [2.6, 2.4, 0.4], 0.55), stick(p, [3.4, 0.3, 2.8], [3.4, 1.2, 7.4], 0.32)), 160],
+    [M.CLOTH, (p) => {
+      const e = eye(p);
+      const cup = Math.min(disc(e, 3.15, 5.6, 11), disc(e, 3.5, 10.3, 11.7));
+      // O fundo da lente, e a ponte por cima do nariz
+      return Math.min(carve(cup, disc(e, 2.6, 11.1, 14), 0.1), stick(p, [-1, 1, 10.8], [1, 1, 10.8], 0.55));
+    }, 620],
+    [M.DARK, (p) => Math.min(
+      disc(eye(p), 2.75, 10.6, 11.35),
+      // A tira, chata, da lateral de um copo à do outro, por trás
+      Math.max(Math.abs(Math.hypot(p[0] / 10.1, (p[2] + 0.6) / 10.3) - 1) * 10 - 0.3, Math.abs(p[1] - 0.9) - 1, p[2] - 7.4),
+    ), 420],
   ];
-  const bounds = { min: [-6.4, -2, -4.4], max: [6.4, 3.6, 8.4], cell: 0.18 };
-  return layers.map(([material, shape, triangles]) => dressed(sculpt(shape, bounds, both(triangles))[level], solid('remote', material)));
+  const bounds = { min: [-11.6, -4, -12], max: [11.6, 5, 12.4], cell: 0.3 };
+  return layers.map(([material, shape, triangles]) => dressed(scaled(sculpt(shape, bounds, both(triangles))[level]), solid('goggles', material)));
 }
 
 // ---------- Montagem ----------
@@ -682,7 +696,7 @@ function residents() {
   push('spatula', spatula);
   push('pan', pan);
   push('board', board);
-  push('remote', remote);
+  push('goggles', goggles);
   return parts;
 }
 
