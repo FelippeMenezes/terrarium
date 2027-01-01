@@ -24,6 +24,7 @@ describe('dados de um Red novo', () => {
       expect(problemWith(withLook({ skin: color }))).not.toBeNull();
       expect(problemWith(withLook({ hair: color }))).not.toBeNull();
       expect(problemWith(withLook({ hairTips: color }))).not.toBeNull();
+      expect(problemWith(withLook({ eyes: color }))).not.toBeNull();
     }
   });
 

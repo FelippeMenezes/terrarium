@@ -118,6 +118,7 @@ export const RESIDENT_FRAGMENT = `
   uniform vec3 uSkin, uHair, uHairTips, uCloth;
   uniform sampler2D uTopSkin, uBottomSkin;
   uniform vec3 uTopColor, uBottomColor;
+  uniform vec3 uIris[2];       // cor do olho: no alto, na sombra da pálpebra, e embaixo, onde bate a luz
   uniform float uFemale;
   uniform float uFace[5];      // olho aberto, sorriso, boca aberta, olhar x e y
   uniform vec3 uLight[7];      // ver roomLights.ts
@@ -157,7 +158,7 @@ export const RESIDENT_FRAGMENT = `
       // O olhar converge um pouco: os dois olham para o mesmo lugar.
       g.x += sign(q.x) * .16;
       float iris = length(g / vec2(1.2, 1.55));
-      vec3 inner = mix(vec3(.035, .018, .012), vec3(.34, .17, .07), smoothstep(-.2, -1.1, g.y) * smoothstep(1., .75, iris));
+      vec3 inner = mix(uIris[0], uIris[1], smoothstep(-.2, -1.1, g.y) * smoothstep(1., .75, iris));
       inner = mix(vec3(.93, .91, .89), inner, inside((iris - 1.) * 1.2));
       inner = mix(inner, vec3(.012), inside((length(g) - .58)));
       inner *= mix(.55, 1., smoothstep(0., .8, top - e.y));

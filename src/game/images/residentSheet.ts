@@ -190,7 +190,7 @@ async function build(scene: Phaser.Scene, key: string, look: Look, part: SheetPa
  * Quem tem o mesmo visual divide as mesmas folhas.
  */
 export function loadResidentSheet(scene: Phaser.Scene, look: Look, part: SheetPart): Promise<string> {
-  const colors = [look.skin, look.hair, look.hairTips ?? look.hair, ...SLOTS.map((slot) => look.outfit[slot].color)];
+  const colors = [look.skin, look.hair, look.hairTips ?? look.hair, look.eyes ?? 'brown', ...SLOTS.map((slot) => look.outfit[slot].color)];
   const key = ['resident', shapeKey(look, part), ...colors].join('-');
   const existing = loading.get(key);
   if (existing) return existing;

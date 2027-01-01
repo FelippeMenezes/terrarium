@@ -20,6 +20,7 @@ const ANINHA: NewResident = {
     hair: '#6e5543',
     hairTips: '#cfa47a',
     hairStyle: 'wavy',
+    eyes: '#5fa04e',
     grin: true,
     outfit: { top: wear('puffer-jacket'), bottom: wear('pants', 1), shoes: wear('sneakers', 1) },
   },

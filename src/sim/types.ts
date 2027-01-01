@@ -52,6 +52,8 @@ export interface Look {
   hairStyle: HairStyle;
   /** A cor das pontas do cabelo. Sem ela, ele é de uma cor só. */
   hairTips?: string;
+  /** A cor dos olhos. Sem ela, são castanhos bem escuros. */
+  eyes?: string;
   /** Ri de boca aberta quando está à toa e saudável. */
   grin?: boolean;
   outfit: Outfit;
