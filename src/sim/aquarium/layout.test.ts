@@ -37,6 +37,12 @@ describe('Layout: salas', () => {
     expect(() => layoutOf('rr', 'rr')).toThrow('Só pode haver uma');
   });
 
+  it('a fábrica de armas só existe com três módulos', () => {
+    expect(sizes(layoutOf('fff'))).toEqual(['factory 3']);
+    expect(() => layoutOf('f|i')).toThrow('não existe com 1');
+    expect(() => layoutOf('ff')).toThrow('não existe com 2');
+  });
+
   it('recusa peças sobrepostas ou fora do aquário', () => {
     expect(() => new Layout([
       { kind: 'eat', floor: 0, cell: 0 }, { kind: 'elevator', floor: 0, cell: 2 },

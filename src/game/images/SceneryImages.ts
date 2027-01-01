@@ -14,6 +14,7 @@ import { addFrame } from './aquariumFrame.ts';
 import { CurtainDrawings } from './CurtainDrawings.ts';
 import { cutTables } from './dinerTables.ts';
 import { GAP, gapNear, gapWidth } from './flatView.ts';
+import { FactoryDrawings } from './FactoryDrawings.ts';
 import { addGlass } from './glassPhotos.ts';
 import { GrowthRayDrawings } from './GrowthRayDrawings.ts';
 import { HatchDrawings } from './HatchDrawings.ts';
@@ -58,7 +59,7 @@ export class SceneryImages {
   private readonly gaps: Gap[] = [];
   private readonly pipeDoors: PipeDoor[] = [];
   /** Quem desenha cada coisa que se mexe. Vazia até as fotos chegarem. */
-  private drawings: (MachineryDrawings | ToiletDrawings | CurtainDrawings | HatchDrawings | StorageDrawings | GrowthRayDrawings)[] = [];
+  private drawings: (MachineryDrawings | ToiletDrawings | CurtainDrawings | HatchDrawings | StorageDrawings | GrowthRayDrawings | FactoryDrawings)[] = [];
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -107,6 +108,7 @@ export class SceneryImages {
       new HatchDrawings(scene, layout, machinery.lid, photoName),
       new StorageDrawings(scene, machinery.storage, project, photoName),
       new GrowthRayDrawings(scene, machinery.rays, project),
+      new FactoryDrawings(scene, machinery.factories, project),
     ];
   }
 

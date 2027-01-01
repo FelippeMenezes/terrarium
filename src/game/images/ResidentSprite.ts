@@ -38,6 +38,8 @@ export interface Sheets {
   clinic: string | null;
   lab: string | null;
   desk: string | null;
+  /** A da fábrica de armas. */
+  factory: string | null;
 }
 
 /** Uma foto já mostrada. */

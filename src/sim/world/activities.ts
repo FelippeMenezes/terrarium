@@ -1,6 +1,6 @@
 // O ciclo de vida de uma atividade: começar (`startNextActivity`), executar passo a passo (`perform`) e, ao terminar,
 // decidir o que vem depois (`finish`). Os detalhes de cada lugar ficam nas rotinas (workPosts.ts, kitchenRoutine.ts,
-// workRounds.ts, tableRoutine.ts, romanceRoutine.ts e quickStops.ts).
+// workRounds.ts, shiftRoutine.ts, tableRoutine.ts, romanceRoutine.ts e quickStops.ts).
 
 import type { Room } from '../aquarium/layout.ts';
 import type { Resident } from '../types.ts';
@@ -15,6 +15,7 @@ import { RESTING_ROOMS } from './roomChoice.ts';
 import { STEP_SECONDS, WORK_SECONDS } from './settings.ts';
 import { goToBuffet, goToTable } from './tableRoutine.ts';
 import { firstFreePost, isPost, whoLeaves } from './workPosts.ts';
+import { finishShift, hasShift, isTeamFull, startShift } from './shiftRoutine.ts';
 import { finishTask, hasRound, startRound, stretchTask } from './workRounds.ts';
 import { lasting, type WorldState } from './WorldState.ts';
 
@@ -35,6 +36,7 @@ export function startNextActivity(world: WorldState, resident: Resident, ordered
 function useRoom(world: WorldState, resident: Resident, room: Room): void {
   resident.activity = room.activity !== 'bedroom' && RESTING_ROOMS.includes(room.activity) ? 'idle' : room.activity;
   if (room.activity === 'cook' || hasRound(room.activity)) joinPair(world, resident, room);
+  else if (hasShift(room.activity)) joinTeam(world, resident, room);
   else if (world.layout.workSpots(room).length) goToPost(world, resident, room);
   else standIn(world, resident, room);
 }
@@ -48,6 +50,13 @@ function joinPair(world: WorldState, resident: Resident, room: Room): void {
   if (leaving) startNextActivity(world, leaving);
   if (room.activity === 'cook') goToKitchen(world, resident, room);
   else startRound(world, resident, room);
+}
+
+/** Na fábrica, em que todos se revezam: entra no rodízio. Com a sala cheia, alguém sai para ele entrar. */
+function joinTeam(world: WorldState, resident: Resident, room: Room): void {
+  const leaving = isTeamFull(world, room, resident) ? whoLeaves(world, room, resident) : undefined;
+  if (leaving) startNextActivity(world, leaving);
+  startShift(world, resident, room);
 }
 
 /** Vai trabalhar no primeiro posto livre. Com todos ocupados, alguém sai para ele entrar. */
@@ -99,6 +108,8 @@ function finish(world: WorldState, resident: Resident): void {
     goToKitchen(world, resident, room);
   } else if (hasRound(resident.activity)) {
     finishTask(world, resident, room);
+  } else if (hasShift(resident.activity)) {
+    finishShift(world, resident, room);
   } else if (resident.activity === 'bedroom') {
     // À toa, mas sem sair do quarto: só troca de lugar
     standIn(world, resident, room);

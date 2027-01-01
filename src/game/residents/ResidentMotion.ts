@@ -1,6 +1,6 @@
 import type Phaser from 'phaser';
 import type { Layout } from '../../sim/aquarium/layout.ts';
-import { TOILET } from '../../sim/furniture/index.ts';
+import { type SpotKind, TOILET } from '../../sim/furniture/index.ts';
 import { lerp } from '../../sim/math.ts';
 import { type Mood, moodOf } from '../../sim/residents/mood.ts';
 import { bunkHeight, climbed, ROMANCE } from '../../sim/residents/romance.ts';
@@ -8,7 +8,7 @@ import { VISIT } from '../../sim/residents/toiletVisit.ts';
 import type { Resident } from '../../sim/types.ts';
 import { isOutside } from '../../sim/world/arrivals.ts';
 import { isRunning } from '../../sim/world/pace.ts';
-import { BROWSE_SECONDS, DRINK_SECONDS, FRIDGE_SECONDS, PAN_SECONDS, PONDER_SECONDS, QUANTUM_SECONDS, SEARCH_SECONDS, SERVE_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
+import { BROWSE_SECONDS, DRINK_SECONDS, FRIDGE_SECONDS, PAN_SECONDS, PONDER_SECONDS, QUANTUM_SECONDS, SEARCH_SECONDS, SERVE_SECONDS, SHIFT_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
 import { isDrinking } from '../mechanisms/fountains.ts';
 import { fridgeVisit } from '../mechanisms/fridgeDoor.ts';
 import { ZAP } from '../mechanisms/growthRay.ts';
@@ -20,6 +20,16 @@ import { IDLE_SECONDS, moodShown, RUN_CYCLE, WALK_CYCLE, type Clip } from './cha
 
 /** Segundos de um ciclo de tremor do choque. */
 const SHOCK_SECONDS = 0.45;
+
+/** O que se vê em cada posto da fábrica, e quantas vezes o gesto se repete em um turno. */
+const FACTORY_CLIPS: Partial<Record<SpotKind, { clip: Clip; cycles: number }>> = {
+  bench: { clip: 'assemble', cycles: 2 },
+  panel: { clip: 'tune', cycles: 1 },
+  belt: { clip: 'pack', cycles: 2 },
+  spar: { clip: 'spar', cycles: 1 },
+  print: { clip: 'inspect', cycles: 1 },
+  fly: { clip: 'fly', cycles: 1 },
+};
 
 /** Arredonda as curvas do caminho. Quanto maior, mais macio e mais atrasado. */
 const SMOOTHING = 70;
@@ -172,6 +182,9 @@ export class ResidentMotion {
     if (spot === 'compute') return this.play('compute', this.elapsed(progress) / 10);
     if (spot === 'quantum') return this.play('examine', this.elapsed(progress) / QUANTUM_SECONDS);
     if (spot === 'ray') return this.testRay(this.elapsed(progress));
+    const job = spot && FACTORY_CLIPS[spot];
+    // Um número inteiro de ciclos em cada turno. Com a sala cheia, ele continua até a hora da troca
+    if (job) return this.play(job.clip, (this.elapsed(progress) / SHIFT_SECONDS) * job.cycles);
     if (spot === 'desk') return this.play('write', this.elapsed(progress) / 9);
     if (resident.stool) return this.play(resident.stool === 'stoolBack' ? 'eat' : 'eatAway', this.elapsed(progress) / 2.6);
     // Onde se trabalha em dupla, à espera da vez

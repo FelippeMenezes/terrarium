@@ -7,8 +7,8 @@ import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/scenery/closetBrand.
 import * as layout from '../../src/game/scenery/rooms.ts';
 import { lightingOf } from '../../src/game/scenery/roomLights.ts';
 import {
-  AIR, AIR_OUTLET, airHolesOf, BATTERY, BLISTER_LEAN, blisterReach, BLISTERS, BUNK, bunksOf, CHARGER, CLINIC, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, GROWTH_RAY, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, KITCHEN, LAB, ledsOf, middlesOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PILLS_ON_FLOOR, PINION_HEIGHT, POWER, RADAR, ROOMS,
-  SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_TUBE, SPARE_PARTS, TOILET, SPRINKLERS, STATION, STORAGE, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH,
+  AIR, AIR_OUTLET, airHolesOf, BATTERY, BLISTER_LEAN, blisterReach, BLISTERS, BUNK, bunksOf, CHARGER, CLINIC, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, GROWTH_RAY, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FACTORY, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, KITCHEN, LAB, ledsOf, middlesOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PILLS_ON_FLOOR, PINION_HEIGHT, POWER, RADAR, ROOMS,
+  SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_TUBE, SPARE_PARTS, TOILET, SPRINKLERS, STATION, STORAGE, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH, VISE_HEIGHT,
 } from '../../src/sim/furniture/index.ts';
 import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/aquarium/map.ts';
 import { CHARACTER_SCALE } from '../../src/game/residents/characters.ts';
@@ -25,6 +25,8 @@ import { paintCalendar } from './paint-calendar.js';
 import { paintCharger } from './paint-charger.js';
 import { paintClinic } from './paint-clinic.js';
 import { paintExhaust } from './paint-exhaust.js';
+import { paintFactory } from './paint-factory.js';
+import { weaponGlsl } from './weapon-glsl.mjs';
 import { paintLab } from './paint-lab.js';
 import { paintMatchboxes } from './paint-matchbox.js';
 import { paintMotherboards } from './paint-motherboard.js';
@@ -34,7 +36,7 @@ import { paintWatch } from './paint-watch.js';
 import { paintWater } from './paint-water.js';
 
 const output = new URL('../../public/rooms/', import.meta.url);
-const shader = await readFile(new URL('./rooms.glsl', import.meta.url), 'utf8');
+const shader = (await readFile(new URL('./rooms.glsl', import.meta.url), 'utf8')).replace('//@WEAPONS', weaponGlsl());
 const only = process.argv[2];
 const AWAY = 5000;
 /** Meio das marcas de cada caixa: altura, na ponta; e z, embaixo da tampa. Ver boxColor, em rooms.glsl. */
@@ -58,7 +60,7 @@ const TRIPOD_COLLAR = 32;
 const LAB_SHEET = { width: 1024, height: 1024 };
 
 /** O que vai impresso nos objetos da sala de localização, em pixels, na ordem dos #define de RADAR_SCREEN em diante, em rooms.glsl. */
-const RADAR_SHEET = { width: 2048, height: 1600 };
+const RADAR_SHEET = { width: 2048, height: 2048 };
 const RADAR_PRINTS = [
   { name: 'screen', x: 0, y: 0, width: 1000, height: 616 },
   { name: 'remote', x: 0, y: 630, width: 1000, height: 282 },
@@ -69,6 +71,15 @@ const RADAR_PRINTS = [
   { name: 'domino-right', x: 1690, y: 660, width: 120, height: 240 },
   { name: 'chart', x: 0, y: 930, width: 797, height: 670 },
 ];
+/** Os da fábrica de armas, na mesma folha, embaixo deles: as vagas de textura acabaram. Na ordem de radarPrint(8) em diante, em rooms.glsl. */
+const FACTORY_PRINTS = [
+  { name: 'meter', x: 0, y: 1604, width: 246, height: 444 },
+  { name: 'printer', x: 260, y: 1610, width: 600, height: 72 },
+  { name: 'battery', x: 700, y: 1700, width: 130, height: 240 },
+  { name: 'blueprint', x: 880, y: 1610, width: 592, height: 420 },
+  { name: 'caliper', x: 1490, y: 1610, width: 550, height: 64 },
+];
+const FACTORY_DETAIL = { meter: 3.4, label: 4, project: 2.6, caliper: 3, print: 2.2, scrap: 2.4, battery: 3, weapon: 2.8, tools: 2 };
 /** Quantos pontos a mais na textura: o que tem letra miúda precisa de mais. */
 const RADAR_DETAIL = { 'radar-screen': 2.6, 'radar-phone': 2.6, 'radar-compass': 3.5, 'radar-remote': 3, 'radar-dice': 3, 'radar-chart': 2.6, 'radar-tracker0': 4, 'radar-tracker1': 4, 'radar-globe': 2.5 };
 /** O mapa de ruas da tela do smartphone dela, que mostra só um pedaço dele (PHONE_VIEW, em rooms.glsl). */
@@ -185,6 +196,23 @@ const radarNumbers = () => {
     phone.x, phone.y, phone.halfWidth, phone.halfTall, phone.thick,
     dice.half, dice.pitch,
     chart.x, z(chart.depth), chart.halfWidth, chart.height, chart.fold, chart.lean,
+  ];
+};
+
+/** Na ordem dos #define de MACHINE_Z em diante, em rooms.glsl. */
+const factoryNumbers = () => {
+  const { printer, print, scraps, bench, meter, belt, caliper, blueprint, rack, keys } = FACTORY;
+  const z = (depth) => layout.AISLE + layout.FLOOR_LIP - depth;
+  return [
+    z(printer.depth), printer.halfWidth, printer.halfDepth, printer.base, printer.top, printer.bed, printer.nozzle, printer.rod, print.scale,
+    ...scraps.at.flatMap((one) => [one.x, z(one.depth), one.turn]),
+    bench.x, z(bench.depth), bench.halfWidth, bench.halfDepth, bench.height, bench.thick, VISE_HEIGHT,
+    meter.x, z(meter.depth), meter.halfWidth, meter.height, meter.thick / 2, meter.lean, meter.dial,
+    belt.x, z(belt.depth), belt.halfWidth, belt.halfDepth, belt.height, belt.roller,
+    caliper.x, caliper.y, caliper.halfWidth,
+    blueprint.x, blueprint.y, blueprint.halfWidth, blueprint.halfTall,
+    rack.x, ...rack.y,
+    keys.x, keys.y, keys.gap, ...keys.long.map((long) => long * CM),
   ];
 };
 
@@ -382,6 +410,7 @@ try {
     gl.uniform1fv(at('uRadar'), l.radar);
     gl.uniform4fv(at('uRadarPrints'), l.radarPrints);
     gl.uniform1i(at('uRadarSheet'), 14);
+    gl.uniform1fv(at('uFactory'), l.factory);
     gl.uniform1i(at('uStreetMap'), 15);
     gl.uniform1fv(at('uBlister'), l.blisters);
     gl.uniform4fv(at('uTablet'), l.tablets);
@@ -474,7 +503,8 @@ try {
     clinic: clinicNumbers(),
     lab: labNumbers(),
     radar: radarNumbers(),
-    radarPrints: printPlaces(RADAR_PRINTS, RADAR_SHEET),
+    factory: factoryNumbers(),
+    radarPrints: printPlaces([...RADAR_PRINTS, ...FACTORY_PRINTS], RADAR_SHEET),
     blisters: BLISTERS.flatMap((one) => [one.x, blisterReach(one).tall, one.halfWidth, one.halfTall, one.turn, BLISTER_LEAN]),
     // De cada comprimido: o lugar na cartela, o raio (0: já usado) e a cartela
     tablets: BLISTERS.flatMap((one, i) => one.tablets.flatMap(({ x, y, used }) => [x, y, used ? 0 : one.tablet, i])),
@@ -512,7 +542,8 @@ try {
   await page.evaluate((image) => window.usePainting(12, image), clinicPrints);
   const labPrints = await page.evaluate(paintLab, { ...LAB_SHEET, phone: LAB.phone, panel: LAB.console });
   await page.evaluate((image) => window.usePainting(13, image), labPrints);
-  const radarPrints = await page.evaluate(paintRadar, { sheet: RADAR_SHEET, prints: RADAR_PRINTS });
+  const radarOnly = await page.evaluate(paintRadar, { sheet: RADAR_SHEET, prints: RADAR_PRINTS });
+  const radarPrints = await page.evaluate(paintFactory, { base: radarOnly, sheet: RADAR_SHEET, prints: FACTORY_PRINTS });
   await page.evaluate((image) => window.usePainting(14, image), radarPrints);
   const streetMap = await page.evaluate(paintStreetMap, STREET_MAP);
   await page.evaluate((image) => window.usePainting(15, image), streetMap);
@@ -666,7 +697,7 @@ function furnitureOf(activity, modules) {
   const list = (items, size) => Array.from({ length: size }, (_, i) => items[i] ?? AWAY);
   const places = () => {
     // Os beliches do quarto; nas outras, só os furos do canudo de ar, nos mesmos lugares. O resto fica em volta de cada LED.
-    if (['bedroom', 'idle', 'generate', 'water', 'cook', 'storage', 'clinic', 'lab', 'radar'].includes(activity)) return airHolesOf(modules);
+    if (['bedroom', 'idle', 'generate', 'water', 'cook', 'storage', 'clinic', 'lab', 'radar', 'factory'].includes(activity)) return airHolesOf(modules);
     // Só o vidro
     if (isAllGlass(activity)) return [];
     throw new Error(`Faltam os móveis do ambiente ${activity}`);
@@ -845,6 +876,29 @@ function radarPiece(x, y, depth) {
   if (Math.hypot(x - antenna.x, depth - antenna.depth) < 60 && y < 125) return y < antenna.tower.height ? 'radar-tower' : 'radar-dish';
   return null;
 }
+/** O mesmo, na fábrica de armas, que também só tem um tamanho. O que vem depois do hífen dá os pontos a mais (FACTORY_DETAIL). */
+function factoryPiece(x, y, depth) {
+  const { printer, scraps, bench, meter, belt, caliper, blueprint, rack, keys } = FACTORY;
+  if (Math.abs(x - meter.x) < meter.halfWidth + 2 && depth < printer.depth - printer.halfDepth - 1 && y < meter.height + 4) return 'factory-meter';
+  if (depth > BACK_WALL - 22 && y > 50) {
+    if (Math.abs(x - caliper.x) < caliper.halfWidth + 3 && Math.abs(y - caliper.y + 9) < 32) return 'factory-caliper';
+    if (Math.abs(x - blueprint.x) < blueprint.halfWidth + 1 && Math.abs(y - blueprint.y) < blueprint.halfTall + 1) return 'factory-project';
+    const weapon = Math.abs(x - rack.x) < 42 ? rack.y.findIndex((at) => Math.abs(y - at) < 13) : -1;
+    if (weapon >= 0) return `factory-weapon-${weapon}`;
+    if (Math.abs(x - keys.x) < 50 && y < keys.y + 4) return 'factory-tools-keys';
+  }
+  const heap = scraps.at.findIndex((one) => Math.hypot(x - one.x, depth - one.depth) < scraps.half + 5 && y < 20);
+  if (heap >= 0) return `factory-scrap-${heap}`;
+  if (Math.abs(x - printer.x) < printer.halfWidth + 5 && y < printer.top + 8 && depth < printer.depth + printer.halfDepth + 4) {
+    if (depth < printer.depth - printer.halfDepth + 1 && y < printer.base && Math.abs(x) < 86) return 'factory-label';
+    if (Math.abs(x) < 27 && y > printer.bed + 0.5 && y < printer.nozzle + 0.5) return 'factory-print';
+    if (Math.abs(Math.abs(x) - 51) < 24 && y > printer.bed + 0.5 && y < printer.bed + 27 && depth < printer.depth) return `factory-weapon-printed${Math.sign(x)}`;
+    return y < printer.base + 8 ? 'factory-machine-base' : 'factory-machine';
+  }
+  if (Math.abs(x - bench.x) < bench.halfWidth + 3 && y < 80) return y < bench.height - 0.5 ? `factory-battery-${Math.sign(x - bench.x)}` : 'factory-weapon-bench';
+  if (Math.abs(x - belt.x) < belt.halfWidth + 4 && y < 70) return y > belt.height + 0.3 ? `factory-weapon-belt${Math.sign(x - belt.x)}` : 'factory-tools-belt';
+  return null;
+}
 /** Casca (paredes, piso, teto e batentes) mais os móveis simplificados. */
 async function buildMesh(page, scene) {
   const { height: H, depth } = layout.ROOM_INNER;
@@ -867,7 +921,7 @@ async function buildMesh(page, scene) {
   const ringed = (quads) => flatten(quads.flat(), quads.flatMap((_, i) => [[0, 2, 1], [0, 3, 2]].map((t) => t.map((v) => v + i * 4))), [1, 0, 0]);
   // O papel de eletrocardiograma e os anéis do radar têm traço fino: com os mesmos pontos das outras paredes, virariam um borrão
   const wall = (from, to, bottom) =>
-    quad([[from, bottom, back], [to, bottom, back], [to, H, back], [from, H, back]], [0, 0, 1], { clinic: 1.9, radar: 1.5 }[scene.activity] ?? 1);
+    quad([[from, bottom, back], [to, bottom, back], [to, H, back], [from, H, back]], [0, 0, 1], { clinic: 1.9, radar: 1.5, factory: 1.4 }[scene.activity] ?? 1);
   const shell = [
     wall(-W, W, 0),
     quad([[-P, 0, edge], [P, 0, edge], [P, 0, back], [-P, 0, back]], [0, 1, 0]),
@@ -952,6 +1006,7 @@ async function buildMesh(page, scene) {
     if (scene.activity === 'clinic' && y < H - 32) piece = clinicPiece(x, y, edge - z, scene.modules) ?? 'furniture';
     if (scene.activity === 'lab' && y < H - 14) piece = labPiece(x, y, edge - z, scene.modules) ?? piece;
     if (scene.activity === 'radar' && y < H - 14) piece = radarPiece(x, y, edge - z) ?? piece;
+    if (scene.activity === 'factory' && y < H - 14) piece = factoryPiece(x, y, edge - z) ?? piece;
     // O exaustor tem letras e avisos
     if (Math.abs(y - EXHAUST.y) < EXHAUST.half + 1) {
       const module = ledsOf(scene.modules).findIndex((led) => Math.abs(x - led - EXHAUST.x) < EXHAUST.half + 1);
@@ -968,7 +1023,7 @@ async function buildMesh(page, scene) {
   }
   const furniture = [...pieces].flatMap(([piece, triangles]) =>
     cutCharts({ positions: light.positions, triangles })
-      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: piece.startsWith('radar-') ? RADAR_DETAIL[piece] ?? 2 : /^(exhaust|watch|badge|collar)/.test(piece) ? (piece.startsWith('watch-face') ? 4 : 8) : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('tins') ? 2.6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear|jar|torch|blister|phone|panel|ray|disc)/.test(piece) ? 3 : piece.startsWith('closet') ? 1.2 : /^(pump|part|gurney)/.test(piece) ? 1.5 : 2 })));
+      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: piece.startsWith('factory-') ? FACTORY_DETAIL[piece.split('-')[1]] ?? 1.2 : piece.startsWith('radar-') ? RADAR_DETAIL[piece] ?? 2 : /^(exhaust|watch|badge|collar)/.test(piece) ? (piece.startsWith('watch-face') ? 4 : 8) : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('tins') ? 2.6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear|jar|torch|blister|phone|panel|ray|disc)/.test(piece) ? 3 : piece.startsWith('closet') ? 1.2 : /^(pump|part|gurney)/.test(piece) ? 1.5 : 2 })));
   const mesh = unwrap([...shell, ...furniture], ...layout.atlasSize(scene.activity, scene.modules), layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];

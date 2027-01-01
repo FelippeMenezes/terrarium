@@ -37,6 +37,8 @@ export interface Pose {
   tool?: Tool;
   /** Os óculos de proteção. `at`: o meio da cabeça que os usaria, no espaço do corpo; `worn`: 0 = nas mãos; 1 = no rosto. */
   goggles?: { at: Vec3; worn: number };
+  /** O controle remoto do drone: onde está e como está virado. */
+  remote?: { at: Vec3; turn: Mat3 };
   /** A ponta do lápis, quando se escreve sem a prancheta. */
   pencil?: Vec3;
   /** A comida, quando não está entre as duas mãos. */
@@ -55,6 +57,7 @@ export interface Solved {
   tool?: Tool;
   pencil?: Vec3;
   goggles?: Pose['goggles'];
+  remote?: Pose['remote'];
   foodAt?: Vec3;
   /** quadril, peito, pescoço, 2x (ombro, cotovelo, punho), 2x (coxa, joelho, tornozelo) */
   joints: Vec3[];
