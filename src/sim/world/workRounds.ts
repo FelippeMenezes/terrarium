@@ -7,7 +7,7 @@
 
 import type { Room } from '../aquarium/layout.ts';
 import { FREE_DEPTH } from '../aquarium/map.ts';
-import { arrivalPath, CLINIC_PATHS, type FloorPoint, LAB_POSTS, type SeatKind, STORAGE_POSTS } from '../furniture/index.ts';
+import { arrivalPath, CLINIC_PATHS, type FloorPoint, LAB_POSTS, LAB_TASKS, type SeatKind, STORAGE_POSTS } from '../furniture/index.ts';
 import type { Activity, Resident } from '../types.ts';
 import { isIn, travel } from './journey.ts';
 import { isTaken } from './occupancy.ts';
@@ -38,8 +38,8 @@ const ROUNDS: Partial<Record<Activity, Round>> = {
     lane: 60,
     posts: { blisters: CLINIC_PATHS.blisters[0], watch: CLINIC_PATHS.watch[0], desk: CLINIC_PATHS.desk[0] },
   },
-  // Quem chega passa à frente do robô e do drone. De uma tarefa à outra, vai em linha reta (pedido do dono)
-  lab: { order: ['spar', 'compute', 'fly'], flexible: 'compute', lane: 60, direct: true, posts: LAB_POSTS },
+  // Quem chega passa à frente do computador quântico. De uma tarefa à outra, vai em linha reta (pedido do dono)
+  lab: { order: LAB_TASKS, flexible: 'compute', lane: 60, direct: true, posts: LAB_POSTS },
 };
 /** Nesta sala se trabalha em ciclo? */
 export const hasRound = (activity: Activity): boolean => activity in ROUNDS;

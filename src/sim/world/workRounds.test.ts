@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Layout } from '../aquarium/layout.ts';
 import { readPlan } from '../aquarium/readPlan.ts';
-import { CLINIC, CLINIC_PATHS, type ClinicTask, LAB, LAB_POSTS, type LabTask, STORAGE, STORAGE_POSTS } from '../furniture/index.ts';
+import { CLINIC, CLINIC_PATHS, type ClinicTask, LAB, LAB_POSTS, LAB_TASKS, type LabTask, STORAGE, STORAGE_POSTS } from '../furniture/index.ts';
 import type { Resident } from '../types.ts';
 import { run, someone } from './testHelpers.ts';
 import { World } from './World.ts';
@@ -239,15 +239,15 @@ describe('pesquisar no ambiente clínico', () => {
 });
 
 describe('pesquisar no laboratório', () => {
-  const AFTER: Record<LabTask, LabTask> = { spar: 'compute', compute: 'fly', fly: 'spar' };
-  const { robot, drone } = LAB;
-  /** Dentro do robô ou do bloquinho do drone, com uma folga para o corpo? */
+  const AFTER: Record<LabTask, LabTask> = { quantum: 'compute', compute: 'ray', ray: 'quantum' };
+  const { quantum, console: panel } = LAB;
+  /** Dentro do computador quântico ou da calculadora, com uma folga para o corpo? */
   const hitsAny = ({ x, depth, moduleAt }: Resident) => [
-    { x: robot.x + (robot.front - robot.back) / 2, depth: robot.depth, wide: (robot.front + robot.back) / 2, deep: robot.halfWidth },
-    { ...drone, wide: drone.pad, deep: drone.pad },
+    { ...quantum, wide: quantum.radius, deep: quantum.radius },
+    { ...panel, wide: panel.halfWidth, deep: panel.halfLong },
   ].some((thing) => Math.abs(x - moduleAt - thing.x) < thing.wide + 8 && Math.abs(depth - thing.depth) < thing.deep + 8);
 
-  it('dois Reds em ciclo: robô, telão e drone, sem um esperar o outro nem atravessar nada', () => {
+  it('dois Reds em ciclo: computador quântico, telão e raio, sem um esperar o outro nem atravessar nada', () => {
     const { world, send, add } = workroom('l', 1);
     // Todas as combinações de ritmo de `add`, em duplas
     for (const pair of [[0, 1], [2, 3], [1, 3], [0, 2]] as const) {
@@ -255,7 +255,7 @@ describe('pesquisar no laboratório', () => {
       workers.forEach(send);
       run(world, 1500);
       const last = new Map<number, LabTask>();
-      const flights = new Map<number, number>();
+      const turns = new Map<number, number>();
       for (let i = 0; i < 5000; i++) {
         world.step();
         workers.forEach((worker, at) => {
@@ -269,10 +269,10 @@ describe('pesquisar no laboratório', () => {
           last.set(id, spot);
           expect(x - moduleAt).toBeCloseTo(LAB_POSTS[spot].x, 5);
           expect(depth).toBeCloseTo(LAB_POSTS[spot].depth, 5);
-          if (spot === 'fly') flights.set(id, (flights.get(id) ?? 0) + 1);
+          if (spot === 'ray') turns.set(id, (turns.get(id) ?? 0) + 1);
         });
       }
-      for (const { id } of workers) expect(flights.get(id)).toBeGreaterThan(5);
+      for (const { id } of workers) expect(turns.get(id)).toBeGreaterThan(5);
       for (const { id } of workers) world.send(id, 100, 0);
       run(world, 600);
     }
@@ -289,7 +289,7 @@ describe('pesquisar no laboratório', () => {
       const { x, depth, moduleAt, task } = worker;
       if (state !== 'moving' || worker.state !== 'moving' || !spot || !worker.direct) continue;
       const to = LAB_POSTS[task as LabTask];
-      const from = LAB_POSTS[(Object.keys(AFTER) as LabTask[]).find((one) => AFTER[one] === task)!];
+      const from = LAB_POSTS[LAB_TASKS.find((one) => AFTER[one] === task)!];
       const [wide, deep] = [to.x - from.x, to.depth - from.depth];
       // Distância do Red até a reta entre os dois lugares
       expect(Math.abs((x - moduleAt - from.x) * deep - (depth - from.depth) * wide) / Math.hypot(wide, deep)).toBeLessThan(1e-6);
@@ -304,20 +304,20 @@ describe('pesquisar no laboratório', () => {
     workers.forEach(send);
     expect(workers.map(({ moduleAt }) => moduleAt)).toEqual(middles.flatMap((middle) => [middle, middle]));
     run(world, 1500);
-    const flights = new Map<number, number>();
+    const turns = new Map<number, number>();
     for (let i = 0; i < 4000; i++) {
       world.step();
       workers.forEach((worker, at) => {
         expect([worker.activity, isWaiting(worker), hitsAny(worker)]).toEqual(['lab', false, false]);
         expect(worker.moduleAt).toBe(middles[at >> 1]);
         expect(worker.spot).not.toBe(workers[at ^ 1]!.spot);
-        if (worker.state === 'doing' && worker.spot === 'fly' && worker.elapsed < 0.05) flights.set(worker.id, (flights.get(worker.id) ?? 0) + 1);
+        if (worker.state === 'doing' && worker.spot === 'ray' && worker.elapsed < 0.05) turns.set(worker.id, (turns.get(worker.id) ?? 0) + 1);
       });
     }
-    for (const { id } of workers) expect(flights.get(id)).toBeGreaterThan(5);
+    for (const { id } of workers) expect(turns.get(id)).toBeGreaterThan(5);
   });
 
-  it('sozinho, começa pelo robô e repete o ciclo sem parar', () => {
+  it('sozinho, começa pelo computador quântico e repete o ciclo sem parar', () => {
     const { world, send, add } = workroom('l', 1);
     const worker = add(0);
     send(worker);
@@ -326,7 +326,7 @@ describe('pesquisar no laboratório', () => {
       world.step();
       if (worker.state === 'doing' && worker.spot && seen.at(-1) !== worker.spot) seen.push(worker.spot as LabTask);
     }
-    expect(seen[0]).toBe('spar');
+    expect(seen[0]).toBe('quantum');
     expect(seen.length).toBeGreaterThan(12);
     seen.slice(1).forEach((spot, i) => expect(spot).toBe(AFTER[seen[i]!]));
   });

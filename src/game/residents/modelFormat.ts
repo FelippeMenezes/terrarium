@@ -11,5 +11,5 @@ export const POSITION_SCALE = 512;
 
 /** De que é feito cada ponto da malha: é por este número que o shader escolhe a pintura. */
 export const MATERIALS = {
-  SKIN: 1, HAIR: 2, CLOTH: 3, BREAD: 7, LEAF: 8, MEAT: 9, SOLE: 11, FACE: 14, METAL: 15,
+  SKIN: 1, HAIR: 2, CLOTH: 3, BREAD: 7, LEAF: 8, MEAT: 9, SOLE: 11, FACE: 14, METAL: 15, DARK: 16,
 } as const;

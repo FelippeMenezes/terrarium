@@ -7,7 +7,7 @@ import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/scenery/closetBrand.
 import * as layout from '../../src/game/scenery/rooms.ts';
 import { lightingOf } from '../../src/game/scenery/roomLights.ts';
 import {
-  AIR, AIR_OUTLET, airHolesOf, BATTERY, BLISTER_LEAN, blisterReach, BLISTERS, BUNK, bunksOf, CHARGER, CLINIC, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, KITCHEN, LAB, ledsOf, middlesOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PILLS_ON_FLOOR, PINION_HEIGHT, POWER, ROOMS,
+  AIR, AIR_OUTLET, airHolesOf, BATTERY, BLISTER_LEAN, blisterReach, BLISTERS, BUNK, bunksOf, CHARGER, CLINIC, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, GROWTH_RAY, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, KITCHEN, LAB, ledsOf, middlesOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PILLS_ON_FLOOR, PINION_HEIGHT, POWER, ROOMS,
   SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_TUBE, SPARE_PARTS, TOILET, SPRINKLERS, STATION, STORAGE, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH,
 } from '../../src/sim/furniture/index.ts';
 import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/aquarium/map.ts';
@@ -51,6 +51,8 @@ const DAYS_SHEET = { width: 896, height: 160 };
 /** O que vai impresso nos objetos do ambiente clínico, em pixels. Os lugares estão em paint-clinic.js e no shader. */
 const CLINIC_SHEET = { width: 1024, height: 800 };
 
+/** Altura do meio do colar dos tripés: COLLAR, em rooms.glsl. */
+const TRIPOD_COLLAR = 32;
 /** O que vai impresso nos objetos do laboratório, em pixels. Os lugares estão em paint-lab.js e no shader. */
 const LAB_SHEET = { width: 1024, height: 1024 };
 
@@ -138,14 +140,15 @@ const clinicNumbers = () => {
 
 /** Na ordem dos #define de PHONE_AT em diante, em rooms.glsl. */
 const labNumbers = () => {
-  const { phone, console: panel, quantum, printer, drone } = LAB;
+  const { phone, console: panel, tripods, quantum } = LAB;
+  const { ray, discs } = GROWTH_RAY;
   const z = (depth) => layout.AISLE + layout.FLOOR_LIP - depth;
   return [
     phone.x, phone.y, phone.halfWidth, phone.halfTall, phone.thick,
     panel.x, z(panel.depth), panel.halfWidth, panel.halfLong, panel.height, panel.tilt,
     quantum.x, z(quantum.depth), quantum.radius, quantum.top, quantum.gap, ...quantum.coins, quantum.thimble,
-    printer.x, z(printer.depth), printer.halfWidth, printer.halfDepth, printer.thick, printer.height,
-    drone.x, z(drone.depth), drone.pad,
+    tripods.apart, tripods.reach,
+    ...[ray.head, ray.tail].flatMap(({ x, y, depth }) => [x, y, z(depth)]), ray.radius, ...discs.x, ...discs.y, discs.radius, discs.thick,
   ];
 };
 
@@ -755,11 +758,24 @@ function clinicPiece(x, y, depth, modules) {
 function labPiece(at, y, depth, modules) {
   const module = Math.min(modules - 1, Math.floor(at / MODULE_WIDTH + modules / 2));
   const x = at - middlesOf(modules)[module];
-  const { phone, console: panel, quantum, printer } = LAB;
+  const { phone, console: panel, quantum } = LAB;
   if (Math.abs(x - phone.x) < phone.halfWidth + 1 && Math.abs(y - phone.y) < phone.halfTall + 1 && depth > BACK_WALL - phone.thick - 4) return `phone${module}`;
-  if (Math.abs(x - panel.x) < panel.halfWidth + 2 && Math.abs(depth - panel.depth) < panel.halfLong + 3 && y < 72) return `${y > 24 ? 'panel' : 'eraser'}${module}`;
+  if (Math.abs(x - panel.x) < panel.halfWidth + 2 && Math.abs(depth - panel.depth) < panel.halfLong + 3 && y < 78) {
+    // A calculadora é inclinada: o que fica abaixo do fundo dela é dos tripés. O colar deles tem letras miúdas
+    const above = (y - panel.height) * Math.cos(panel.tilt) - (depth - panel.depth) * Math.sin(panel.tilt);
+    if (above > -3) return `panel${module}`;
+    const side = x < panel.x ? 'left' : 'right';
+    const collar = Math.abs(y - TRIPOD_COLLAR) < 3.2 && Math.hypot(Math.abs(x - panel.x) - LAB.tripods.apart, depth - panel.depth) < 7;
+    return `${collar ? 'collar' : 'tripod'}${module}-${side}`;
+  }
   if (Math.hypot(x - quantum.x, depth - quantum.depth) < quantum.radius + 2 && y > 45) return `quantum${module}`;
-  if (Math.abs(x - printer.x) < printer.halfWidth + 2 && Math.abs(depth - printer.depth) < printer.halfDepth + 2) return `printer${module}`;
+  // O raio crescedor
+  const { ray: { head, tail, radius }, discs } = GROWTH_RAY;
+  if (depth > BACK_WALL - discs.thick - 4 && discs.x.some((one) => Math.abs(x - one) < discs.radius + 3) && discs.y.some((one) => Math.abs(y - one) < discs.radius + 3)) return `disc${module}`;
+  const way = [tail.x - head.x, tail.y - head.y, tail.depth - head.depth];
+  const from = [x - head.x, y - head.y, depth - head.depth];
+  const along = from.reduce((sum, one, i) => sum + one * way[i], 0) / way.reduce((sum, one) => sum + one * one, 0);
+  if (along > -0.05 && along < 1.1 && Math.hypot(...from.map((one, i) => one - along * way[i])) < radius + 2) return `ray${module}`;
   return null;
 }
 
@@ -813,7 +829,7 @@ async function buildMesh(page, scene) {
   const cell = 1.25;
   const origin = [-W - 5, -5, back - 5];
   // Do fundo até um pouco à frente do que está mais perto do vidro: a LED ou o exaustor da parede lateral
-  const nearest = Math.min(POWER.led.depth, EXHAUST.depth - EXHAUST.half);
+  const nearest = Math.min(POWER.led.depth, EXHAUST.depth - EXHAUST.half, scene.activity === 'lab' ? GROWTH_RAY.ray.tail.depth - 4 : Infinity);
   const size = [2 * W + 10, H + 10, edge - nearest + 10 - origin[2]].map((length) => Math.ceil(length / cell));
   const base64 = await page.evaluate(
     ([p, s, o, c]) => window.sampleField(p, s, o, c), [scene, size, origin, cell],
@@ -885,7 +901,7 @@ async function buildMesh(page, scene) {
   }
   const furniture = [...pieces].flatMap(([piece, triangles]) =>
     cutCharts({ positions: light.positions, triangles })
-      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge)/.test(piece) ? (piece.startsWith('watch-face') ? 4 : 8) : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('tins') ? 2.6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear|jar|torch|blister|phone|panel)/.test(piece) ? 3 : piece.startsWith('closet') ? 1.2 : /^(pump|part|gurney)/.test(piece) ? 1.5 : 2 })));
+      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: /^(exhaust|watch|badge|collar)/.test(piece) ? (piece.startsWith('watch-face') ? 4 : 8) : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('tins') ? 2.6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear|jar|torch|blister|phone|panel|ray|disc)/.test(piece) ? 3 : piece.startsWith('closet') ? 1.2 : /^(pump|part|gurney)/.test(piece) ? 1.5 : 2 })));
   const mesh = unwrap([...shell, ...furniture], ...layout.atlasSize(scene.activity, scene.modules), layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];

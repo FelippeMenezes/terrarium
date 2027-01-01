@@ -2,64 +2,66 @@
 // viram equipamento de ponta. O que se faz ali está em world/workRounds.ts; o que a pesquisa rende, o dono ainda vai definir.
 // As medidas são por módulo: as salas média e grande são a pequena repetida.
 
-import { BACK_WALL, CM, DOOR_DEPTH, MODULE_WIDTH, RED_HEIGHT_CM, WALL_WIDTH } from '../aquarium/map.ts';
+import { CM, DOOR_DEPTH } from '../aquarium/map.ts';
 import type { FloorPoint } from './kitchen.ts';
 import { middlesOf, type Modules } from './modules.ts';
 import type { PlacedSpot } from './spots.ts';
 
-/** Do meio do módulo até a parede, na sala pequena. */
-const INNER = MODULE_WIDTH / 2 - WALL_WIDTH;
-/** Folga entre um móvel e a parede. */
-const SNUG = 3;
-
-/** SSD de 2,5 polegadas: 10 x 7 x 0,7 cm. */
-const SSD = { halfWidth: 5 * CM, halfDepth: 3.5 * CM, thick: 0.7 * CM };
-/** Metade do bloquinho de recado em que o drone pousa. */
-const PAD = 3.8 * CM;
 /** Onde acaba o batente da porta: metade do vão (DOOR_HALF, em rooms.ts) e a madeira em volta dele. */
 const DOOR_END = DOOR_DEPTH + 34 + 5;
-/** O robô, de lado para o vidro: metade da largura dele, de ombro a ombro, e quanto as costas e as mãos saem do meio. */
-const ROBOT = { halfWidth: 17, back: 5.6, front: 11.6 };
-/** Um passo de um Red: é o quanto o robô fica à frente da parede às costas dele (pedido do dono). */
-const ROBOT_STEP = 3.5 * CM;
 /** O telão e a mesa de comando têm o mesmo meio. */
 const SCREEN_X = -22;
+/** Meia largura do celular, e a borda preta em volta da tela dele (a mesma de labColor, em rooms.glsl). */
+const PHONE_HALF = 7.5 * CM;
+const PHONE_RIM = 2.4;
 
 /** Os móveis de um módulo. `x`: a partir do meio dele; `y`, do piso; `depth`, do vidro até o meio do objeto. */
 export const LAB = {
   /** Telão: um celular deitado, de 15 x 7,2 cm, preso na parede do fundo. */
-  phone: { x: SCREEN_X, y: 112, halfWidth: 7.5 * CM, halfTall: 3.6 * CM, thick: 0.8 * CM },
-  /** Mesa de comando: calculadora de bolso, de 8,5 x 5,4 cm, inclinada em cima de uma borracha em pé. `height`: o meio dela. */
-  console: { x: SCREEN_X, depth: 186, halfWidth: 4.25 * CM, halfLong: 2.7 * CM, height: 46, tilt: 0.6 },
+  phone: { x: SCREEN_X, y: 112, halfWidth: PHONE_HALF, halfTall: 3.6 * CM, thick: 0.8 * CM },
+  /**
+   * Mesa de comando: uma calculadora horizontal, da largura da tela do telão (pedido do dono; 14,4 x 5,4 cm), inclinada em cima de
+   * dois tripés. Não pode ser mais comprida: quem digita fica logo à frente. `height`: o meio dela.
+   */
+  console: { x: SCREEN_X, depth: 186, halfWidth: PHONE_HALF - PHONE_RIM, halfLong: 2.7 * CM, height: 52, tilt: 0.6 },
+  /**
+   * Os dois minitripés de câmera embaixo dela (pedido do dono, a partir de uma foto), de uns 5,5 cm de altura. `apart`: do meio da
+   * calculadora ao meio de cada um; `reach`: do meio dele à ponta de cada perna. Uma perna vai para trás e duas, para a frente.
+   */
+  tripods: { apart: 34, reach: 22 },
   /**
    * Computador quântico, que pende do teto: uma tampa dourada de pote e, embaixo dela, moedas cada vez menores (1 real, 25, 50 e 10
-   * centavos), ligadas por fios de cobre, com um dedal na ponta. Fica no canto
-   * esquerdo do fundo (pedido do dono), ligado ao telão por um cabo. `top`: a altura da tampa; `gap`: de um andar dele ao outro.
+   * centavos), ligadas por fios de cobre, com um dedal na ponta. Fica junto da porta da esquerda, no lugar que era do robô (pedido do
+   * dono), ligado ao telão por um cabo. É um obstáculo: a ponta bateria na cabeça de um Red. `top`: a altura da tampa; `gap`: de um
+   * andar dele ao outro.
    */
-  quantum: { x: -142, depth: 200, radius: 2 * CM, top: 172, gap: 20, coins: [1.35 * CM, 1.25 * CM, 1.15 * CM, 1 * CM], thimble: 2.2 * CM },
-  /** Impressora 3D: um SSD como base, pregos de 10 cm como colunas e um carretel de linha como filamento. `height`: até o alto das colunas. */
-  printer: { ...SSD, x: INNER - SNUG - SSD.halfWidth, depth: BACK_WALL - SNUG - SSD.halfDepth, height: 10 * CM },
-  /**
-   * Mini drone de brinquedo, de uns 5,5 cm com as hélices, pousado em um bloquinho de recado de 7,6 cm. Fica o mais perto possível da
-   * parede direita e da porta (pedido do dono), e por isso é um obstáculo: ver obstacles.ts.
-   */
-  drone: { x: INNER - 1 - PAD, depth: DOOR_END + 1 + PAD, half: 2.75 * CM, pad: PAD },
-  /**
-   * Robô humanoide (pedido do dono, a partir de uma foto): um boneco articulado de 10 cm, da altura de um Red. Fica de costas para a
-   * parede esquerda, a um passo dela, e o mais perto possível do vidro (pedido do dono): quem limita é a porta. Também é um obstáculo.
-   */
-  robot: { ...ROBOT, x: -INNER + 1 + ROBOT.back + ROBOT_STEP, depth: DOOR_END + 1 + ROBOT.halfWidth, height: RED_HEIGHT_CM * CM },
+  quantum: { x: -142, depth: DOOR_END + 1 + 2 * CM, radius: 2 * CM, top: 172, gap: 20, coins: [1.35 * CM, 1.25 * CM, 1.15 * CM, 1 * CM], thimble: 2.2 * CM },
 };
 
-/** As etapas da pesquisa (regra do dono): lutar com o robô, pensar diante do telão e pilotar o drone. */
-export type LabTask = 'spar' | 'compute' | 'fly';
-/** Onde se fica em cada uma, a partir do meio do módulo: à direita do robô, diante da calculadora e à esquerda do drone. */
+/**
+ * Protótipo do raio laser crescedor (pedido do dono, a partir de uma imagem), um por módulo. `ray`: o canhão, uma
+ * objetiva de câmera de uns 7,5 cm, desligada, pendurada no teto por dois clipes de papel, o mais perto possível do vidro, e apontada
+ * para o peito de quem se testa (LAB_POSTS.ray), na frente dos discos. `head` é a lente, `tail`, a outra ponta. Ele só acende e dispara no teste: ver mechanisms/growthRay.ts. `discs`: quatro filtros de lente, de 4,6 cm, acesos, na parede do
+ * fundo; `x` e `y` são os meios das duas colunas e das duas fileiras.
+ */
+export const GROWTH_RAY = {
+  ray: { head: { x: 128.1, y: 121.5, depth: 63.9 }, tail: { x: 140, y: 160, depth: 12 }, radius: 19 },
+  discs: { x: [82, 134], y: [50, 102], radius: 2.3 * CM, thick: 0.7 * CM },
+};
+
+/**
+ * As etapas da pesquisa (regra do dono), em ordem: analisar o computador quântico, pensar diante do telão e se pôr na frente do canhão.
+ */
+export const LAB_TASKS = ['quantum', 'compute', 'ray'] as const;
+export type LabTask = (typeof LAB_TASKS)[number];
+/** Onde se fica em cada uma, a partir do meio do módulo. */
 export const LAB_POSTS: Record<LabTask, FloorPoint> = {
-  // A distância é a de um braço esticado: mais perto, o soco sairia para cima
-  spar: { x: LAB.robot.x + 39, depth: LAB.robot.depth },
+  // À direita do computador, e um pouco atrás, para o rosto aparecer
+  quantum: { x: -104, depth: 112 },
+  // De costas para os discos. Mais para o fundo, o caminho reto desde a calculadora bateria no canto dela
+  ray: { x: 108, depth: 160 },
   compute: { x: LAB.console.x, depth: 147 },
-  fly: { x: LAB.drone.x - 55, depth: 108 },
 };
 /** Lugares reserváveis, em cada módulo. */
 export const labSpotsOf = (modules: Modules): PlacedSpot[] => middlesOf(modules).flatMap((middle) =>
-  (Object.keys(LAB_POSTS) as LabTask[]).map((kind) => ({ kind, x: middle + LAB_POSTS[kind].x, depth: LAB_POSTS[kind].depth })));
+  LAB_TASKS.map((kind) => ({ kind, x: middle + LAB_POSTS[kind].x, depth: LAB_POSTS[kind].depth })));

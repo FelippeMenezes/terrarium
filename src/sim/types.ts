@@ -17,7 +17,7 @@ export type Activity =
   | 'storage'
   /** Olhar as cartelas, pensar diante do relógio e do esqueleto e escrever, à mesa, no ambiente clínico. O que a pesquisa rende ainda não existe. */
   | 'clinic'
-  /** Lutar com o robô, pensar diante do telão e pilotar o drone, no laboratório. O que a pesquisa rende ainda não existe. */
+  /** Analisar o computador quântico, pensar diante do telão e testar o raio crescedor, no laboratório. O que a pesquisa rende ainda não existe. */
   | 'lab'
   /** Ficar à toa no quarto, sem sair dele, por ordem do jogador. Quem só passa pelo quarto continua `idle`. */
   | 'bedroom'

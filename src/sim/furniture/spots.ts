@@ -15,8 +15,8 @@ export type SpotKind =
   | 'drawer' | 'tin' | 'pills' | 'desk'
   // Ambiente clínico: diante das cartelas, atrás da maca, e diante do relógio, junto do esqueleto. A mesa é a mesma do depósito (`desk`)
   | 'blisters' | 'watch'
-  // Laboratório: diante do robô, da calculadora e do drone
-  | 'spar' | 'compute' | 'fly';
+  // Laboratório: o computador quântico, a calculadora e a mira do raio
+  | 'quantum' | 'compute' | 'ray';
 
 /** Um lugar que se reserva: roda, cadeira, buffet... */
 export interface Spot {

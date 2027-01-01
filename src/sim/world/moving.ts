@@ -14,12 +14,12 @@ import {
   COOK_SECONDS,
   DRINK_SECONDS,
   ELEVATOR_SPEED,
-  FLY_SECONDS,
+  QUANTUM_SECONDS,
+  RAY_SECONDS,
   FRIDGE_SECONDS,
   REST_SECONDS,
   SEARCH_SECONDS,
   SERVE_SECONDS,
-  SPAR_SECONDS,
   STEP_SECONDS,
   WORK_SECONDS,
 } from './settings.ts';
@@ -75,9 +75,9 @@ function secondsAt(world: WorldState, { spot, activity }: Resident): number {
     case 'fridge': return FRIDGE_SECONDS;
     case 'buffet': case 'buffetSide': return SERVE_SECONDS;
     case 'drawer': case 'tin': case 'pills': return SEARCH_SECONDS;
-    case 'spar': return SPAR_SECONDS;
     case 'compute': return lasting(world, COMPUTE_SECONDS);
-    case 'fly': return FLY_SECONDS;
+    case 'quantum': return QUANTUM_SECONDS;
+    case 'ray': return RAY_SECONDS;
     case 'fountain': return DRINK_SECONDS;
     case 'toilet': return VISIT.seconds;
     case 'stove': return lasting(world, COOK_SECONDS);

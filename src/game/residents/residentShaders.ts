@@ -227,6 +227,7 @@ export const RESIDENT_FRAGMENT = `
     else if (is(${M.SOLE}.)) color = vec3(.93, .91, .87);
     else if (is(${M.BREAD}.)) { gloss = .3; color = vec3(.89, .68, .4); }
     else if (is(${M.METAL}.)) { gloss = .8; color = vec3(.6, .62, .66); }
+    else if (is(${M.DARK}.)) { gloss = .85; color = vec3(.075, .05, .055); }
     else if (is(${M.LEAF}.)) color = vec3(.48, .77, .31);
     else color = vec3(.5, .31, .22);
 

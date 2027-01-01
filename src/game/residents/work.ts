@@ -47,10 +47,12 @@ export function workYaw({
       return WORK_YAW.browse;
     case 'watch':
       return WORK_YAW.ponder;
-    case 'spar':
     case 'compute':
-    case 'fly':
       return WORK_YAW[spot];
+    case 'quantum':
+      return WORK_YAW.examine;
+    case 'ray':
+      return WORK_YAW.shock;
     case 'fountain':
       return WORK_YAW.drink;
     case 'toilet':

@@ -72,7 +72,7 @@ uniform float uBlister[18]; // de cada cartela: x, metade da altura em pé, meta
 uniform vec4 uTablet[19]; // de cada comprimido: x e y na cartela, raio (0: já usado) e qual cartela
 uniform float uClinic[59]; // ambiente clínico: ver os #define de GURNEY_AT em diante, e CLINIC (sim/furniture/)
 uniform sampler2D uClinicPrints; // o que vai impresso nos objetos dele (paint-clinic.js)
-uniform float uLab[30]; // laboratório: ver os #define de PHONE_AT em diante, e LAB (sim/furniture/)
+uniform float uLab[36]; // laboratório: ver os #define de PHONE_AT em diante, e LAB (sim/furniture/)
 uniform sampler2D uLabPrints; // o que vai impresso nos objetos dele (paint-lab.js)
 uniform vec2 uBunk;      // profundidade do travesseiro, a partir do vidro; e o meio da escada, a partir do meio do beliche
 uniform float uAisle;    // piso livre na frente dos móveis (0 nas peças avulsas)
@@ -110,7 +110,7 @@ const float WALL = 1., FLOOR = 2., SLABM = 3., WOOD = 4., CARD = 5., PENCIL = 6.
   DRAWER = 10., TIN = 11., PILLS = 12., BRICK = 20.,
   GAUZE = 16., TAPE = 22., JAR = 23., BLISTER = 24., SKELETON = 29., SMARTWATCH = 32., DRIP = 33.,
   CAPSULE = 39., TORCH = 64., GURNEY = 69.,
-  PHONE = 25., CONSOLE = 26., PRINTED = 31., PLASTIC = 38., ERASER = 72., COIN = 90., SSD = 91.;
+  PHONE = 25., CONSOLE = 26., PLASTIC = 38., TRIPOD = 72., COIN = 90., RAY = 31., DISC = 37.;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p) {
@@ -1622,7 +1622,7 @@ void clinic(inout vec2 m, vec3 p) {
 }
 
 // ---------- Laboratório de tecnologia ----------
-// Na ordem de labNumbers, em bake-rooms.mjs: telão, mesa de comando, computador quântico, impressora 3D e drone, que é do jogo: aqui, só o bloquinho dele.
+// Na ordem de labNumbers, em bake-rooms.mjs: telão, mesa de comando, computador quântico, tripés e raio crescedor.
 #define PHONE_AT vec3(uLab[0], uLab[1], BACK)
 #define PHONE_SIZE vec3(uLab[2], uLab[3], uLab[4])
 #define PANEL_AT vec3(uLab[5], uLab[9], uLab[6])
@@ -1630,14 +1630,16 @@ void clinic(inout vec2 m, vec3 p) {
 #define QUANTUM_AT vec3(uLab[11], 0., uLab[12])
 #define QUANTUM_TOP uLab[14]
 #define QUANTUM_GAP uLab[15]
-#define PRINTER_AT vec3(uLab[21], 0., uLab[22])
-#define PRINTER_HALF vec2(uLab[23], uLab[24])
-#define PRINTER_BASE uLab[25]
-#define PRINTER_TOP uLab[26]
-#define DRONE_AT vec3(uLab[27], 0., uLab[28])
-#define DRONE_PAD uLab[29]
-/** Onde o bico da impressora está: a peça já feita acaba logo embaixo dele. */
-const float NOZZLE = 43.;
+#define TRIPOD_APART uLab[21]
+#define TRIPOD_REACH uLab[22]
+/** O raio crescedor: a lente, a outra ponta, e os discos da parede. */
+#define RAY_HEAD vec3(uLab[23], uLab[24], uLab[25])
+#define RAY_TAIL vec3(uLab[26], uLab[27], uLab[28])
+#define RAY_RADIUS uLab[29]
+#define DISC_RADIUS uLab[34]
+#define DISC_THICK uLab[35]
+/** Altura do meio do colar de metal dos tripés (TRIPOD_COLLAR, em bake-rooms.mjs). */
+const float COLLAR = 32.;
 
 /** Um ponto visto pela calculadora: x para o lado, y para fora da frente dela, z descendo até quem a usa. */
 vec3 fromPanel(vec3 p) {
@@ -1645,10 +1647,101 @@ vec3 fromPanel(vec3 p) {
   float c = cos(uLab[10]), s = sin(uLab[10]);
   return vec3(q.x, q.y * c + q.z * s, q.z * c - q.y * s);
 }
-/** A peça que a impressora está fazendo: um vaso torcido. `q`: a partir da mesa dela. */
-float printedVase(vec3 q, float tall) {
-  float a = atan(q.x, q.z) + q.y * .045, r = 10. + 2.6 * sin(q.y * .16 - .4) + 1.6 * cos(a * 6.);
-  return max((length(q.xz) - r) * .7, abs(q.y - tall * .5) - tall * .5);
+/** Um ponto visto pelo tripé mais perto, a partir do chão embaixo do meio dele. */
+vec3 fromTripod(vec3 p) {
+  float x = p.x - PANEL_AT.x;
+  return vec3(x - (x < 0. ? -TRIPOD_APART : TRIPOD_APART), p.y, p.z - PANEL_AT.z);
+}
+/** A borboleta que aperta a articulação, deitada, do lado esquerdo. */
+float tripodKnob(vec3 q) { return cyl((q - vec3(-6.6, COLLAR + 8.6, 0)).yxz, 1.8, 3.2, .5); }
+/** Minitripé de câmera: três pernas emborrachadas, a coluna, o colar de metal e a articulação. Sem a plaquinha de cima. */
+float tripod(vec3 q) {
+  float d = cyl(q - vec3(0, COLLAR, 0), 2.7, 6., .6);
+  d = min(d, cyl(q - vec3(0, 18., 0), 11., 3., .8));
+  // A articulação, e o parafuso que a atravessa
+  d = min(d, cyl(q - vec3(0, COLLAR + 4., 0), 2., 3.8, .5));
+  d = min(d, box(q - vec3(0, COLLAR + 9., 0), vec3(3.2, 5.5, 2.8), 1.));
+  d = min(d, min(tripodKnob(q), cyl((q - vec3(0, COLLAR + 8.6, 0)).yxz, 5.4, 1.5, .3)));
+  for (int i = 0; i < 3; i++) {
+    float a = 3.14159 + float(i) * 2.0944;
+    vec2 way = vec2(sin(a), cos(a));
+    // Na perna: x de lado, y ao longo dela, do alto ao pé, e z na grossura
+    vec2 top = vec2(4.4, COLLAR - 3.6), down = vec2(TRIPOD_REACH - 2., 2.4) - top;
+    float long_ = length(down);
+    down /= long_;
+    vec2 k = vec2(dot(q.xz, way), q.y) - top;
+    vec3 leg = vec3(dot(q.xz, vec2(-way.y, way.x)), dot(k, down) - long_ * .5, k.x * down.y - k.y * down.x);
+    d = min(d, box(leg, vec3(3., long_ * .5 + 1.6, 2.1), 1.5));
+  }
+  return max(d, -q.y);
+}
+/** Um ponto visto pelo canhão: y ao longo dele, a partir da lente; z para cima. */
+vec3 fromRay(vec3 p) {
+  vec3 way = normalize(RAY_TAIL - RAY_HEAD), side = normalize(cross(way, vec3(0, 1, 0))), q = p - RAY_HEAD;
+  return vec3(dot(q, side), dot(q, way), dot(q, cross(side, way)));
+}
+/** Um ponto visto pelo disco mais perto: x e y no plano da parede, z para fora dela. */
+vec3 fromDisc(vec3 p) {
+  float x = p.x < (uLab[30] + uLab[31]) * .5 ? uLab[30] : uLab[31], y = p.y < (uLab[32] + uLab[33]) * .5 ? uLab[32] : uLab[33];
+  return p - vec3(x, y, BACK);
+}
+/** O canhão: anéis de metal em volta de um miolo, com as voltas da bobina, aletas e frisos vermelhos. */
+void rayGun(inout vec2 m, vec3 q, float long_) {
+  float R = RAY_RADIUS;
+  // A lente, no fundo de um aro, e a bobina
+  float body_ = max(turnedPart(q, 0., 8., R, 1.2), -turnedPart(q, -4., 4., R - 4., .3));
+  body_ = min(body_, turnedPart(q, 7., 20., R - 1.6, .4) - .5 * sin(q.y * 2.4) * step(8., q.y) * step(q.y, 19.));
+  // Três discos, cada vez menores, com vãos entre eles
+  body_ = min(body_, turnedPart(q, 19., 54., R * .58, .6));
+  body_ = min(body_, min(turnedPart(q, 23., 27., R, .8), min(turnedPart(q, 31., 34., R * .92, .8), turnedPart(q, 38., 41., R * .84, .8))));
+  // As aletas do dissipador, e a tampa de trás, com quatro parafusos
+  float a = (fract(atan(q.x, q.z) / 6.2832 * 10.) - .5) / 10. * 6.2832, r = length(q.xz);
+  vec3 k = vec3(r * sin(a), q.y, r * cos(a));
+  body_ = min(body_, box(k - vec3(0, 47., R * .62), vec3(1.5, 7., 2.4), .4));
+  body_ = min(body_, min(turnedPart(q, 53., long_ - 3., R * .78, 1.4), turnedPart(q, long_ - 4., long_, R * .5, 1.)));
+  vec3 bolt = vec3(abs(q.x) - R * .44, q.y, abs(q.z) - R * .44);
+  add(m, min(body_, turnedPart(bolt, long_ - 4., long_ - 1., 1.9, .4)), RAY);
+}
+void growthRay(inout vec2 m, vec3 p) {
+  vec3 q = fromRay(p);
+  float long_ = length(RAY_TAIL - RAY_HEAD), around = turnedPart(q, -4., long_ + 4., RAY_RADIUS + 4., 0.);
+  if (around > 8.) add(m, around, RAY);
+  else rayGun(m, q, long_);
+  // Dois clipes de papel o prendem ao teto, com esparadrapo
+  for (float i = 0.; i < 2.; i++) {
+    vec3 at = mix(RAY_HEAD, RAY_TAIL, i < .5 ? .36 : .88);
+    float rise = RAY_RADIUS * (i < .5 ? .98 : .76);
+    add(m, paperclip(p, at + vec3(0, rise - 3., 0), vec3(at.x, H - 1.5, at.z)), METAL);
+    add(m, box(p - vec3(at.x, H - .6, at.z), vec3(11., 1.2, 5.), .4), TAPE);
+  }
+  // O fio vermelho: sai dos fios do teto, no fundo, vem por cima e desce em curva até a traseira
+  float cord = uMode == 1 ? max(uPower[0], 1.45) : uPower[0];
+  vec3 into = mix(RAY_HEAD, RAY_TAIL, .86) + vec3(-RAY_RADIUS * .7, 0, 0), over = vec3(into.x - 16., H - uPower[2], into.z + 2.), bow = into + vec3(-20., -12., 4.), from_ = over;
+  add(m, cap(p, vec3(over.xy, BACK + 7.), over, cord), WIRE);
+  for (float i = 1.; i < 9.; i++) {
+    float t = i / 8.;
+    vec3 to_ = mix(mix(over, bow, t), mix(bow, into, t), t);
+    add(m, cap(p, from_, to_, cord), WIRE);
+    from_ = to_;
+  }
+
+  // Os discos: o aro, com quatro presilhas, e o vidro, mais fundo
+  q = fromDisc(p);
+  around = length(q.xy) - DISC_RADIUS - 4.;
+  if (max(around, q.z - DISC_THICK - 3.) > 8.) add(m, max(around, q.z - DISC_THICK - 3.), DISC);
+  else {
+    float ring = max(cylz(q - vec3(0, 0, DISC_THICK * .5), DISC_THICK * .5, DISC_RADIUS, 1.2), -cylz(q - vec3(0, 0, DISC_THICK), 2.4, DISC_RADIUS - 3.6, .4));
+    add(m, ring, DISC);
+    vec2 k = rot(.7854) * q.xy;
+    k = vec2(max(abs(k.x), abs(k.y)), min(abs(k.x), abs(k.y)));
+    add(m, box(vec3(k.x - DISC_RADIUS, k.y, q.z - DISC_THICK * .5), vec3(3., 3., DISC_THICK * .5 + 1.), .8), DISC);
+  }
+  // O fio deles: liga as duas fileiras e sobe até os fios do teto
+  for (float i = 0.; i < 2.; i++) {
+    float x = uLab[30 + int(i)];
+    add(m, cap(p, vec3(x, uLab[32] + DISC_RADIUS, BACK + 2.), vec3(x, uLab[33] - DISC_RADIUS, BACK + 2.), cord), WIRE);
+    add(m, cap(p, vec3(x, uLab[33] + DISC_RADIUS, BACK + 2.), vec3(x, H - 6., BACK + 2.), cord), WIRE);
+  }
 }
 void lab(inout vec2 m, vec3 p) {
   p.x = inModule(p.x);
@@ -1665,18 +1758,21 @@ void lab(inout vec2 m, vec3 p) {
   vec3 start = plug - vec3(5., 0, 0), from_ = start;
   for (float i = 1.; i < 13.; i++) {
     float t = i / 12., s = 1. - t;
-    vec3 to_ = s * s * s * start + 3. * s * s * t * vec3(lid.x + 22., start.y - 2., lid.z - 20.) + 3. * s * t * t * (lid + vec3(34., 40., 2.)) + t * t * t * (lid + vec3(12., 1., 0));
+    vec3 to_ = s * s * s * start + 3. * s * s * t * (start + vec3(-34., 40., 6.)) + 3. * s * t * t * (lid + vec3(30., 34., -50.)) + t * t * t * (lid + vec3(12., 1., 0));
     add(m, cap(q, from_, to_, 1.6), PLASTIC);
     from_ = to_;
   }
 
-  // A mesa de comando: a calculadora, com 18 teclas, em cima da borracha em pé
+  // A mesa de comando: a calculadora, com 30 teclas, em cima de dois tripés
   q = fromPanel(p);
   add(m, box(q, vec3(PANEL_HALF.x, 2.6, PANEL_HALF.y), 1.6), CONSOLE);
-  vec2 button = vec2(clamp(floor(q.x / 11.4 + .5 + .5), -2., 3.) - .5, clamp(floor((q.z - 2.5) / 8. + .5), 0., 2.));
-  add(m, box(q - vec3(button.x * 11.4, 2.8, 2.5 + button.y * 8.), vec3(4.6, 1.3, 3.2), .6), CONSOLE);
-  q = p - vec3(PANEL_AT.x, 0, PANEL_AT.z - 2.);
-  add(m, box(q - vec3(0, PANEL_AT.y * .5 - 1., 0), vec3(11., PANEL_AT.y * .5 - 1., 6.), 1.4), ERASER);
+  vec2 button = vec2(clamp(floor(q.x / 11.8) + .5, -4.5, 4.5), clamp(floor((q.z - 2.5) / 8. + .5), 0., 2.));
+  add(m, box(q - vec3(button.x * 11.8, 2.8, 2.5 + button.y * 8.), vec3(4.6, 1.3, 3.2), .6), CONSOLE);
+  // A plaquinha de cada tripé acompanha a inclinação dela
+  add(m, cyl(vec3(abs(q.x) - TRIPOD_APART, q.y + 3.6, q.z), 1.4, 7.5, .4), TRIPOD);
+  q = fromTripod(p);
+  float stand = box(q - vec3(0, 24., 0), vec3(24., 26., 24.), 0.);
+  add(m, stand > 8. ? stand : tripod(q), TRIPOD);
 
   // O computador quântico: a tampa, as moedas, os fios de cobre, com as voltas deles, e o dedal na ponta
   q = p - QUANTUM_AT;
@@ -1709,36 +1805,7 @@ void lab(inout vec2 m, vec3 p) {
     add(m, cap(p, vec3(bend.xy, BACK + 7.), bend, cord), WIRE);
     add(m, cap(p, bend, vec3(bend.x, QUANTUM_TOP + 2., bend.z), cord), WIRE);
   }
-
-  // A impressora 3D
-  q = p - PRINTER_AT;
-  vec2 half_ = PRINTER_HALF;
-  around = box(q - vec3(0, 62., 0), vec3(half_.x, 66., half_.y), 0.);
-  if (around > 8.) add(m, around, SSD);
-  else {
-    add(m, box(q - vec3(0, PRINTER_BASE * .5, 0), vec3(half_.x, PRINTER_BASE * .5, half_.y), .8), SSD);
-    // Quatro pregos, com a cabeça para cima, e as barras que os ligam
-    vec3 k = vec3(abs(q.x) - half_.x + 6., q.y, abs(q.z) - half_.y + 6.);
-    add(m, cyl(k - vec3(0, PRINTER_TOP * .5, 0), PRINTER_TOP * .5, 2.2, .3), METAL);
-    add(m, cyl(k - vec3(0, PRINTER_TOP, 0), 1.1, 4.4, .4), METAL);
-    add(m, max(length(vec2(k.y - PRINTER_TOP + 5., k.z)) - 1.6, k.x), METAL);
-    add(m, max(length(vec2(k.y - PRINTER_TOP + 5., k.x)) - 1.6, k.z), METAL);
-    // Os trilhos do bico, e o bico: um bloco de montar com a ponteira de uma lapiseira
-    add(m, max(length(vec2(abs(q.y - NOZZLE - 16.) - 3.5, q.z)) - 1.4, k.x), METAL);
-    add(m, max(length(vec2(k.x, q.y - NOZZLE - 16.)) - 3.4, abs(q.z) - half_.y + 6.), PLASTIC);
-    vec3 head_ = q - vec3(-4., NOZZLE, 0);
-    add(m, box(head_ - vec3(0, 16., 0), vec3(7.6, 6.8, 7.6), .6), PRINTED);
-    add(m, max(length(head_.xz) - clamp(head_.y * .42 + .9, .9, 4.4), abs(head_.y - 5.) - 5.) * .85, METAL);
-    // A mesa, de espelho, e a peça pela metade
-    add(m, box(q - vec3(-4., PRINTER_BASE + 1., 0), vec3(24., 1., 19.), .3), METAL);
-    float made = NOZZLE - PRINTER_BASE - 2.6;
-    add(m, printedVase(q - vec3(-4., PRINTER_BASE + 2., 0), made), PRINTED);
-    // O carretel, deitado nas barras de cima, e a linha até o bico
-    k = (q - vec3(-4., PRINTER_TOP + 8., 0)).yxz;
-    add(m, min(cyl(vec3(k.x, abs(k.y) - 13., k.z), 1.8, 13., .6), cyl(k, 13., 4., .3)), SPOOL);
-    add(m, cyl(k, 11.4, 10.4, 1.4), PRINTED);
-    add(m, cap(q, vec3(-4., PRINTER_TOP + 8., 10.), vec3(-4., NOZZLE + 22., 2.), 1.35), PRINTED);
-  }
+  growthRay(m, p);
 
 }
 
@@ -2236,15 +2303,7 @@ vec3 cuttingMat(vec2 u, float worn, out float gloss) {
   float path = smoothstep(40., 16., off) * worn;
   c = mix(c, vec3(.2, .22, .22) * (.65 + .6 * noise(u * vec2(.05, .6) + 150.)), path * .5);
   gloss = mix(.35, .1, path);
-  if (worn < .5) return c;
-  // O bloquinho de recado em que o drone pousa, com um H a caneta
-  vec2 k = vec2(inModule(u.x), u.y) - DRONE_AT.xz;
-  float side = max(abs(k.x), abs(k.y));
-  if (side > DRONE_PAD) return c * mix(.6, 1., smoothstep(DRONE_PAD, DRONE_PAD + 5., side));
-  vec3 note = vec3(.86, .68, .1) * (.95 + .08 * noise(k * .1));
-  float ink = min(abs(abs(length(k) - 27.)), min(max(abs(abs(k.x) - 9.) - .6, abs(k.y) - 14.), max(abs(k.y) - .6, abs(k.x) - 9.)));
-  gloss = .05;
-  return mix(note, vec3(.02, .05, .3), smoothstep(1.5, .8, ink + .5 * noise(k * .5)));
+  return c;
 }
 /** O que cobre a parede do fundo de cada ambiente. */
 vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : room == 7 ? pegboard(u) : room == 8 ? cardiogram(u) : room == 9 ? solar(u) : cardboard(u); }
@@ -2644,7 +2703,42 @@ vec3 labPrint(vec4 at, vec2 u) {
   vec2 sheet = vec2(textureSize(uLabPrints, 0));
   return pow(textureLod(uLabPrints, vec2(at.x + u.x * at.z, sheet.y - at.y - (1. - u.y) * at.w) / sheet, .6).rgb, vec3(2.2));
 }
+/** Os raios dentro de um disco aceso: dez, tremidos, a partir de um ponto de luz no meio. `u`: -1 a 1. `seed`: cada disco tem os seus. */
+vec3 plasma(vec2 u, float seed) {
+  float r = length(u), a = atan(u.x, u.y) + seed;
+  float wobble = (noise(vec2(r * 7. + seed * 9., a * 1.6)) - .5) * .5;
+  float ray = abs(fract((a + wobble) / 6.2832 * 10.) - .5) / 10. * 6.2832 * max(r, .12);
+  float line_ = smoothstep(.055, .0, ray) * smoothstep(1., .55, r);
+  float web = smoothstep(.06, .0, abs(noise(u * 9. + seed * 5.) - .5)) * smoothstep(1., .4, r) * .35;
+  return vec3(.3, .008, .01) * (1.2 - r * .7) + vec3(1.9, .12, .09) * (line_ + web) + vec3(2.6, 1.5, 1.3) * smoothstep(.24, .06, r) + vec3(1.2, .07, .05) * smoothstep(.6, .1, r);
+}
 vec3 labColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirror, inout vec3 glow) {
+  if (id == RAY) {
+    vec3 q = fromRay(p);
+    float r = length(q.xz), R = RAY_RADIUS;
+    gloss = .85; mirror = .14;
+    // Desligado: a lente é só um vidro escuro
+    if (q.y < 5. && r < R - 3.9) return vec3(.05, .006, .008);
+    // Os frisos vermelhos, em volta dos discos e da tampa de trás
+    vec3 red = vec3(.75, .015, .02);
+    if (abs(q.y - 5.6) < .9 || abs(q.y - 25.) < .8 || abs(q.y - 57.) < 1.1) return red;
+    if (q.y > 7.5 && q.y < 19.5) return vec3(.36, .37, .39) * (.55 + .45 * sin(q.y * 2.4));
+    if (q.y > 19. && q.y < 53. && r < R * .6) return vec3(.045, .046, .05);
+    if (q.y > 42. && q.y < 53.) return red;
+    // Atrás, um anel vermelho em volta do miolo
+    if (q.y > 58. && abs(r - R * .6) < 1.) return red;
+    return vec3(.42, .43, .45);
+  }
+  if (id == DISC) {
+    vec3 q = fromDisc(p);
+    if (length(q.xy) < DISC_RADIUS - 3.4 && n.z > .5) {
+      gloss = 0.;
+      glow = plasma(q.xy / (DISC_RADIUS - 3.4), floor(p.x * .02) * 1.7 + floor(p.y * .0125) * .9);
+      return vec3(.01, .001, .001);
+    }
+    gloss = .7; mirror = .08;
+    return vec3(.27, .275, .29);
+  }
   if (id == PHONE) {
     vec3 q = p - PHONE_AT, size = PHONE_SIZE;
     gloss = .9;
@@ -2664,13 +2758,22 @@ vec3 labColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirror, i
     gloss = .35;
     float face_ = dot(n, vec3(0, cos(uLab[10]), sin(uLab[10])));
     vec2 u = vec2(q.x, -q.z) / PANEL_HALF * .5 + .5;
-    return face_ > .6 && u == clamp(u, 0., 1.) ? labPrint(vec4(0, 500, 584.8, 371.5), u) : vec3(.5, .54, .58);
+    return face_ > .6 && u == clamp(u, 0., 1.) ? labPrint(vec4(0, 500, PANEL_HALF * 16.), u) : vec3(.5, .54, .58);
   }
-  if (id == ERASER) {
-    gloss = .06;
-    vec3 q = p - vec3(PANEL_AT.x, 0, 0);
-    vec2 u = vec2(q.x / 22. + .5, q.y / (PANEL_AT.y - 2.));
-    return n.z > .5 ? labPrint(vec4(620, 700, 200, 320), u) : u.y < .28 ? vec3(.02, .08, .27) : vec3(.47, .02, .025);
+  if (id == TRIPOD) {
+    vec3 q = fromTripod(p);
+    if (abs(q.y - COLLAR) < 2.9 && length(q.xz) > 4.5) {
+      gloss = .7; mirror = .08;
+      return n.z > .3 && abs(n.y) < .5 ? labPrint(vec4(0, 880, 480, 140), vec2(q.x / 12., (q.y - COLLAR) / 5.4) + .5) : vec3(.105, .117, .135);
+    }
+    // O miolo do parafuso, de aço
+    if (tripodKnob(q) < .5 && n.x < -.6 && length(q.yz - vec2(COLLAR + 8.6, 0)) < 1.7) { gloss = .8; return vec3(.6, .62, .64); }
+    gloss = .25;
+    // Vermelho (pedido do dono)
+    vec3 red = vec3(.62, .018, .024);
+    if (q.y > COLLAR || length(q.xz) < 3.3) return red * .8;
+    // Borracha texturizada nas pernas, e a ponta escura e lisa
+    return q.y < 4.5 ? vec3(.025, .026, .03) : red * (.8 + .35 * hash(floor(p.xy * 1.6) + floor(p.z * 1.6)));
   }
   if (id == COIN) {
     vec3 q = p - QUANTUM_AT;
@@ -2686,22 +2789,6 @@ vec3 labColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirror, i
     // A de 1 real tem o miolo prateado, e a de 50 centavos é toda prateada; a serrilha fica na beirada
     vec3 c = floor_ == 3. || (floor_ == 1. && r < uLab[16] * .68) ? vec3(.6, .6, .58) : gold;
     return abs(n.y) < .5 ? c * (.8 + .25 * cos(atan(q.x, q.z) * 60.)) : c * (1. - .4 * smoothstep(1.4, .4, abs(r - uLab[15 + int(clamp(floor_, 1., 4.))] + 2.)));
-  }
-  if (id == SSD) {
-    vec3 q = p - PRINTER_AT;
-    gloss = .5; mirror = .04;
-    // Os contatos dourados, na beirada da frente, e um filete vermelho
-    if (n.z > .5) return abs(q.x) < 20. && abs(q.y - 3.) < 1.6 ? vec3(.7, .48, .16) * step(.3, fract(q.x * .5)) : vec3(.09, .095, .105);
-    return n.y > .5 && abs(q.x + 34.) < 1.6 ? vec3(.7, .015, .02) : vec3(.09, .095, .105);
-  }
-  if (id == PRINTED) {
-    vec3 q = p - PRINTER_AT;
-    gloss = .4;
-    vec3 c = vec3(.74, .02, .025);
-    if (q.y > PRINTER_TOP - 6.) return c * (.7 + .4 * cos(q.x * 4.2));
-    // As camadas da impressão, e o fundo do vaso, que é oco
-    if (q.y < NOZZLE) return n.y > .7 && length(q.xz + vec2(4., 0)) < 8.4 ? vec3(.12, .004, .006) : c * (.74 + .32 * cos(q.y * 3.1));
-    return c;
   }
   gloss = .5;
   return vec3(.78, .79, .8);
@@ -2724,6 +2811,8 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
       return vec3(0);
     }
     vec2 u = abs(n.z) > .5 ? p.xy : vec2(p.z + 30., p.y);
+    // O clarão dos discos do raio crescedor em volta deles
+    if (room == 9 && n.z > .5) glow = vec3(.3, .012, .012) * exp(-max(length(fromDisc(vec3(inModule(p.x), p.yz)).xy) - DISC_RADIUS, 0.) / 9.);
     if (room == 0) return notebook(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
     if (room == 2) {
       gloss = .3;
@@ -2812,8 +2901,8 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     float seam = smoothstep(.04, .12, abs(fract(u.x / 15.7 + u.y / 15.7) - .5)) * smoothstep(.04, .12, abs(fract(u.x / 15.7 - u.y / 15.7) - .5));
     return c * mix(.6, 1., seam);
   }
-  // Antes das roupas do armário, que usam os mesmos números que COIN e SSD
-  if (room == 9 && (id == PHONE || id == CONSOLE || id == PRINTED || id == PLASTIC || id == ERASER || id == COIN || id == SSD))
+  // Antes das roupas do armário, que usam o mesmo número que COIN
+  if (room == 9 && (id == RAY || id == DISC || id == PHONE || id == CONSOLE || id == PLASTIC || id == TRIPOD || id == COIN))
     return labColor(id, vec3(inModule(p.x), p.yz), n, gloss, mirror, glow);
   if (id == CARTON) return cartonColor(vec3(inModule(p.x), p.y, p.z - BACK), n, gloss);
   if (id >= GARMENT && id < TOOTHPICK) return garmentColor(fromHanger(vec3(inModule(p.x), p.y, p.z - BACK), id - GARMENT), id - GARMENT);
