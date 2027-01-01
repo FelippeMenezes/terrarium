@@ -8,7 +8,7 @@ precision highp float;
 uniform vec2 uSize;      // tamanho da imagem, em unidades do jogo
 uniform float uScale;    // pixels por unidade
 uniform vec2 uOffset;    // canto do ladrilho, em pixels
-uniform int uPiece;      // ambiente (0 = quarto, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água, 5 = cozinha, 6 = entrada, 7 = depósito, 8 = ambiente clínico, 9 = laboratório e 10 = sala de localização, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
+uniform int uPiece;      // ambiente (0 = quarto, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água, 5 = cozinha, 6 = entrada, 7 = depósito, 8 = ambiente clínico, 9 = laboratório, 10 = sala de localização e 11 = fábrica de armas, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
 uniform float uHalf;     // salas: do meio até o lado de dentro da parede
 uniform float uAt[12];   // onde fica cada beliche e furo do canudo de ar: ver furnitureOf, em bake-rooms.mjs
 uniform vec3 uAmbient;   // luz da sala: ver roomLights.ts
@@ -75,8 +75,9 @@ uniform sampler2D uClinicPrints; // o que vai impresso nos objetos dele (paint-c
 uniform float uLab[36]; // laboratório: ver os #define de PHONE_AT em diante, e LAB (sim/furniture/)
 uniform sampler2D uLabPrints; // o que vai impresso nos objetos dele (paint-lab.js)
 uniform float uRadar[52]; // sala de localização: ver os #define de RADAR_AT em diante, e RADAR (sim/furniture/)
-uniform vec4 uRadarPrints[8]; // lugar de cada pintura na folha, de 0 a 1: canto de baixo e tamanho
+uniform vec4 uRadarPrints[13]; // lugar de cada pintura na folha, de 0 a 1: canto de baixo e tamanho. A partir da 8, são as da fábrica de armas
 uniform sampler2D uRadarSheet; // o que vai impresso nos objetos dela (paint-radar.js)
+uniform float uFactory[56]; // fábrica de armas: ver os #define de MACHINE_Z em diante, e FACTORY (sim/furniture/)
 uniform sampler2D uStreetMap; // o mapa de ruas da tela do smartphone dela (paint-radar.js)
 uniform vec2 uBunk;      // profundidade do travesseiro, a partir do vidro; e o meio da escada, a partir do meio do beliche
 uniform float uAisle;    // piso livre na frente dos móveis (0 nas peças avulsas)
@@ -2002,6 +2003,306 @@ void radar(inout vec2 m, vec3 p) {
   add(m, cable(p, vec3(up.x, 40., up.z), vec3(up.x, 1.5, up.z + 6.), ANTENNA_AT + vec3(-TOWER_SIZE.x + 2., 3., -4.), cord), WIRE);
 }
 
+// ---------- Fábrica de armas ----------
+// Os materiais dela têm números próprios, acima dos da sala de localização.
+const float FACTORY_AT = 400., MACHINE = 401., PRINTED = 402., BOT = 403., JOINT = 404., BOT_RIM = 405., BOT_STEEL = 406., DRONE = 407., DRONE_EYE = 408., BLADE = 409., NINE_VOLT = 410.,
+  VISE = 411., RIFLE = 412., METER = 413., RUBBER_BELT = 414., BEARING = 415., CALIPER = 417., PROJECT = 418., HEX_KEY = 419., BRASS = 420., PLANK = 421., BED_PLATE = 422.,
+  MACHINE_BASE = 423., RED_PART = 424., LENS = 425., GLUE = 426., BLACK_PART = 428., GUNMETAL = 429., COIL = 430., FLOSS = 431.;
+// uFactory, na ordem de factoryNumbers, em bake-rooms.mjs
+#define MACHINE_Z uFactory[0]
+#define MACHINE_HALF vec2(uFactory[1], uFactory[2])
+#define MACHINE_LOW uFactory[3]
+#define MACHINE_TOP uFactory[4]
+#define BED_TOP uFactory[5]
+#define NOZZLE_Y uFactory[6]
+#define ROD_RADIUS uFactory[7]
+#define PRINT_SCALE uFactory[8]
+/** x, z e giro de cada monte de peças no chão. */
+#define SCRAP_PLACE(i) vec3(uFactory[9 + i * 3], uFactory[10 + i * 3], uFactory[11 + i * 3])
+#define BENCH_AT vec2(uFactory[18], uFactory[19])
+#define BENCH_SIZE vec4(uFactory[20], uFactory[21], uFactory[22], uFactory[23])
+#define VISE_Y uFactory[24]
+#define METER_AT vec2(uFactory[25], uFactory[26])
+#define METER_SIZE vec3(uFactory[27], uFactory[28], uFactory[29])
+#define METER_LEAN uFactory[30]
+#define METER_DIAL uFactory[31]
+#define BELT_AT vec2(uFactory[32], uFactory[33])
+#define BELT_SIZE vec4(uFactory[34], uFactory[35], uFactory[36], uFactory[37])
+#define CALIPER_AT vec3(uFactory[38], uFactory[39], BACK)
+#define CALIPER_HALF uFactory[40]
+#define PROJECT_AT vec3(uFactory[41], uFactory[42], BACK)
+#define PROJECT_HALF vec2(uFactory[43], uFactory[44])
+#define RACK_X uFactory[45]
+#define RACK_Y(i) uFactory[46 + i]
+#define KEYS_AT vec3(uFactory[49], uFactory[50], BACK + 5.)
+#define KEY_GAP uFactory[51]
+#define KEY_LONG(i) uFactory[52 + i]
+
+/** Um ponto visto pelo multímetro, que se inclina para trás: y a partir do meio dele, z para a frente. */
+vec3 fromMeter(vec3 p) {
+  vec3 q = p - vec3(METER_AT.x, 0, METER_AT.y);
+  q.yz = rot(-METER_LEAN) * q.yz;
+  return q - vec3(0, METER_SIZE.y * .5 + 1., 0);
+}
+
+/** Um bastão que afina de uma ponta à outra. */
+float taper(vec3 p, vec3 a, vec3 b, float ra, float rb) {
+  vec3 way = b - a;
+  float t = clamp(dot(p - a, way) / dot(way, way), 0., 1.);
+  return length(p - a - way * t) - mix(ra, rb, t);
+}
+vec3 tilted(vec3 p, float angle) { return vec3(rot(angle) * p.xy, p.z); }
+// As armas: as fórmulas são escritas por weapon-glsl.mjs, a partir do catálogo do jogo
+//@WEAPONS
+
+/** O REDBOT, para a impressora. O de verdade se mexe, e é do jogo (factoryShapes.ts); as medidas são as mesmas. `q`: a partir do chão, entre os pés. Devolve distância e material. */
+vec2 redbot(vec3 q) {
+  vec2 m = vec2(1e4, 0.);
+  vec3 s = vec3(abs(q.x), q.yz);
+  add(m, smin(box(q - vec3(0, 42.5, 0), vec3(6.4, 4.2, 4.2), 2.), cap(q, vec3(0, 43., 0), vec3(0, 52., 0), 5.), 2.), JOINT);
+  add(m, cap(q, vec3(0, 67., 0), vec3(0, 75., -.4), 2.6), JOINT);
+  float wide = mix(.72, 1., smoothstep(47., 64., q.y));
+  add(m, box(vec3(q.x / wide, q.y - 58.5, q.z), vec3(9.8, 11.2, 5.5), 3.6) * .74, BOT);
+  // A cabeça: um disco grosso, de frente, com o aro dourado e o visor
+  vec3 h = q - vec3(0, 79.2, .5);
+  add(m, cylz(h, 3.6, 6.6, 1.5), BOT);
+  add(m, max(cylz(h - vec3(0, 0, 3.4), .9, 6.1, .5), -cylz(h - vec3(0, 0, 4.4), 1.2, 5.2, .1)), BOT_RIM);
+  add(m, cylz(h - vec3(0, 0, 3.3), .6, 5.3, .2), BLADE);
+  // Braços e pernas: as juntas pretas e as capas claras
+  vec3 shoulder = vec3(11.4, 66., 0), elbow = vec3(14.9, 51.2, -1.), wrist = vec3(12.5, 43.7, 7.5), hand = vec3(12.1, 42.5, 8.8);
+  vec3 hip = vec3(6.2, 41.5, 0), knee = vec3(7.5, 22.6, 3.1), ankle = vec3(8.8, 5., -.5);
+  add(m, min(length(s - shoulder) - 3.9, min(length(s - elbow) - 2.9, min(length(s - hip) - 4., min(cap(s, hip, knee, 3.2), cap(s, knee, ankle, 2.3))))), JOINT);
+  add(m, min(cap(s, mix(shoulder, elbow, .28), mix(shoulder, elbow, .68), 3.5), min(cap(s, mix(hip, knee, .25), mix(hip, knee, .68), 4.5), cap(s, mix(knee, ankle, .28), mix(knee, ankle, .68), 3.5))), BOT);
+  add(m, min(cap(s, elbow, wrist, 2.2), ell(s - vec3(8.8, 1.9, 2.), vec3(3.7, 2.2, 7.4))), BOT_STEEL);
+  add(m, ell(s - hand, vec3(2.3, 2.7, 2.3)), JOINT);
+  return m;
+}
+
+/** Uma hélice solta, deitada. `q`: a partir do meio dela, no chão. */
+void propeller(inout vec2 m, vec3 q) {
+  add(m, min(ell(vec3(abs(q.x) - 5.7, q.y - 1.4, q.z), vec3(5.9, 1.3, 2.3)), cyl(q - vec3(0, 1.8, 0), 1.8, 1.9, .4)), BLADE);
+}
+/** Um motor de drone, com o fio de cobre à mostra. */
+void droneMotor(inout vec2 m, vec3 q) {
+  add(m, cyl(q - vec3(0, 1.5, 0), 1.5, 3.6, .5), BOT_STEEL);
+  add(m, cyl(q - vec3(0, 4., 0), 1.6, 3., .4), COIL);
+  add(m, min(cyl(q - vec3(0, 6.6, 0), 1.2, 3.6, .5), cyl(q - vec3(0, 8.5, 0), 2., 1.45, .3)), BOT_STEEL);
+}
+/** A cabeça de um REDBOT desligado. `q`: a partir do meio dela, com o rosto para +z. */
+void botHead(inout vec2 m, vec3 q) {
+  add(m, cylz(q, 3.6, 6.6, 1.5), BOT);
+  add(m, max(cylz(q - vec3(0, 0, 3.4), .9, 6.1, .5), -cylz(q - vec3(0, 0, 4.4), 1.2, 5.2, .1)), BOT_RIM);
+  add(m, cylz(q - vec3(0, 0, 3.3), .6, 5.3, .2), BLADE);
+  add(m, cyl(q + vec3(0, 7.2, 0), 2., 2.4, .5), JOINT);
+}
+/** Um braço, deitado ao longo de x: ombro, capa, cotovelo, antebraço e mão. */
+void botArm(inout vec2 m, vec3 q) {
+  add(m, min(length(q - vec3(-13., 3.9, 0)) - 3.9, min(length(q - vec3(1., 3., 0)) - 2.9, ell(q - vec3(13.5, 2.4, 6.), vec3(2.8, 2.3, 2.4)))), JOINT);
+  add(m, cap(q, vec3(-9., 3.6, 0), vec3(-3., 3.5, 0), 3.5), BOT);
+  add(m, cap(q, vec3(2., 2.7, .5), vec3(11., 2.4, 5.), 2.2), BOT_STEEL);
+}
+/** Uma canela com o pé, deitada ao longo de x. */
+void botShin(inout vec2 m, vec3 q) {
+  add(m, min(length(q - vec3(-10., 3.6, 0)) - 3.5, cap(q, vec3(-10., 3.6, 0), vec3(8., 3., 0), 2.2)), JOINT);
+  add(m, taper(q, vec3(-5.5, 4., 0), vec3(2., 3.2, 0), 4., 3.1), BOT);
+  add(m, ell(q - vec3(11., 3.6, 2.), vec3(2.2, 3.6, 7.4)), BOT_STEEL);
+}
+/** O corpo de um drone sem braços, tombado. */
+void droneBody(inout vec2 m, vec3 q) {
+  q.xy = rot(.5) * (q.xy - vec2(0, 7.));
+  add(m, max(ell(q, vec3(10., 4.8, 11.)), -cyl(q - vec3(0, 5., 0), 2.5, 3.4, .3)), DRONE);
+  add(m, cyl(q - vec3(0, 2., 0), 1.2, 3.3, .2), COIL);
+  vec3 s = vec3(abs(q.x), q.yz);
+  add(m, ell(s - vec3(3.6, .3, 10.2), vec3(1.7, 1.7, 1.1)), BLADE);
+}
+/** Os três montes de peças, cada um diferente. */
+void scraps(inout vec2 m, vec3 p) {
+  for (int i = 0; i < 3; i++) {
+    vec3 place = SCRAP_PLACE(i), q = p - vec3(place.x, 0, place.y);
+    float around = box(q - vec3(0, 8., 0), vec3(23., 9., 23.), 0.);
+    if (around > 8.) { add(m, around, BOT_STEEL); continue; }
+    q.xz = rot(place.z) * q.xz;
+    vec3 k = q;
+    if (i == 0) {
+      botArm(m, q - vec3(-1., 0, -9.));
+      droneMotor(m, q - vec3(-11., 0, 7.));
+      propeller(m, q - vec3(8., 0, 8.));
+    } else if (i == 1) {
+      // A cabeça, recostada no corpo do drone
+      droneBody(m, q - vec3(8., 0, -7.));
+      k = q - vec3(-9., 6.9, 2.);
+      k.yz = rot(-.35) * k.yz;
+      botHead(m, k);
+      k = q - vec3(6., 0, 14.);
+      k.xz = rot(.8) * k.xz;
+      propeller(m, k);
+    } else {
+      botShin(m, q - vec3(0, 0, -8.));
+      droneMotor(m, q - vec3(12., 0, 9.));
+      k = q - vec3(-7., 0, 9.);
+      k.xz = rot(-.5) * k.xz;
+      propeller(m, k);
+    }
+  }
+}
+
+/** A impressora: barras roscadas, trilho de gaveta, um bloco de montar com o bico de uma pistola de cola quente, e o robô pela metade. */
+void printer(inout vec2 m, vec3 p) {
+  vec3 q = p - vec3(0, 0, MACHINE_Z);
+  vec2 half_ = MACHINE_HALF;
+  float around = box(q - vec3(0, MACHINE_TOP * .5, 0), vec3(half_.x + 4., MACHINE_TOP * .5 + 6., half_.y + 4.), 0.);
+  if (around > 8.) { add(m, around, MACHINE); return; }
+  add(m, box(q - vec3(0, MACHINE_LOW * .5, 0), vec3(half_.x, MACHINE_LOW * .5, half_.y), 2.), MACHINE_BASE);
+  // Quatro barras roscadas, com porcas em cima e embaixo, ligadas por perfis de alumínio
+  vec3 k = vec3(abs(q.x) - half_.x + 9., q.y, abs(q.z) - half_.y + 9.);
+  add(m, cyl(k - vec3(0, MACHINE_TOP * .5, 0), MACHINE_TOP * .5, ROD_RADIUS, .4), MACHINE);
+  add(m, max(hexagon(k.xz, 6.2), min(abs(k.y - MACHINE_LOW - 3.), abs(k.y - MACHINE_TOP + 15.)) - 3.), BRASS);
+  add(m, max(box(vec3(0, k.y - MACHINE_TOP + 7., k.z), vec3(1., 5., 4.4), .8), k.x - 6.), BED_PLATE);
+  add(m, max(box(vec3(k.x, k.y - MACHINE_TOP + 7., 0), vec3(4.4, 5., 1.), .8), k.z - 6.), BED_PLATE);
+  // O trilho, e o carro com o bico, encostado no ombro do robô
+  float rail = NOZZLE_Y + 31.;
+  add(m, max(box(vec3(0, q.y - rail, q.z + 15.), vec3(1., 5.5, 2.6), .6), k.x - 2.), BED_PLATE);
+  add(m, box(vec3(k.x, q.y - rail, q.z + 15.), vec3(7., 8.5, 6.5), 1.), RED_PART);
+  vec3 h = q - vec3(-9., NOZZLE_Y, 0);
+  add(m, box(h - vec3(0, 31., -2.), vec3(16., 11., 13.), 1.2), RED_PART);
+  add(m, turnedPart(vec3(abs(h.x) - 8., h.y, h.z + 2.), 41., 45., 4.4, .6), RED_PART);
+  add(m, max(length(h.xz) - clamp(h.y * .48 + 1.3, 1.3, 8.), abs(h.y - 8.) - 8.) * .85, BRASS);
+  add(m, turnedPart(h, 14., 21., 9.6, 1.6), BLACK_PART);
+  // O bastão de cola: é ele o material da impressão
+  add(m, turnedPart(h, 41., MACHINE_TOP + 4. - NOZZLE_Y, 4.7, .8), GLUE);
+  // A mesa, de espelho, e dois bastões de reserva em pé, no canto
+  add(m, box(q - vec3(0, (MACHINE_LOW + BED_TOP) * .5, 0), vec3(74., (BED_TOP - MACHINE_LOW) * .5, 34.), .5), LENS);
+  add(m, cap(q, vec3(128., MACHINE_LOW, -24.), vec3(134., 88., -30.), 4.7), GLUE);
+  add(m, cap(q, vec3(140., MACHINE_LOW, -18.), vec3(137., 74., -30.), 4.7), GLUE);
+  // Duas pistolas que ela já fez, uma de verdade e uma de laser, cada uma no seu suporte
+  add(m, box(vec3(abs(q.x) - 51., q.y - BED_TOP - 6., q.z - 14.), vec3(3.4, 6., 3.), 1.), RED_PART);
+  add(m, box(vec3(abs(q.x) - 51., q.y - BED_TOP - 1., q.z - 14.), vec3(9., 1., 6.), .6), RED_PART);
+  weapon_pistol(m, q - vec3(-55., BED_TOP + 13., 19.));
+  weapon_laserPistol(m, q - vec3(47., BED_TOP + 13., 19.));
+  // O robô, só até a altura em que a impressão parou, e o contorno que toda impressora faz em volta da peça
+  k = (q - vec3(0, BED_TOP, 0)) / PRINT_SCALE;
+  float made = (NOZZLE_Y - BED_TOP - .4) / PRINT_SCALE;
+  around = box(k - vec3(0, made * .5, 0), vec3(19., made * .5, 12.), 0.);
+  if (around * PRINT_SCALE > 8.) add(m, around * PRINT_SCALE, PRINTED);
+  else add(m, max(redbot(k).x, k.y - made) * PRINT_SCALE, PRINTED);
+}
+
+void workbench(inout vec2 m, vec3 p) {
+  vec3 q = p - vec3(BENCH_AT.x, 0, BENCH_AT.y);
+  vec4 size = BENCH_SIZE;
+  float around = box(q - vec3(0, 40., 0), vec3(size.x + 3., 42., size.y + 8.), 0.);
+  if (around > 8.) { add(m, around, PLANK); return; }
+  add(m, box(q - vec3(0, size.z + size.w * .5, 0), vec3(size.x, size.w * .5, size.y), .5), PLANK);
+  add(m, box(vec3(abs(q.x) - size.x + 13., q.y - size.z * .5, q.z), vec3(11.2, size.z * .5, 7.3), 1.3), NINE_VOLT);
+  // O torno de hobby: a base, as duas mordaças e o parafuso
+  float top = size.z + size.w;
+  vec3 v = q - vec3(0, top, 6.);
+  add(m, box(v - vec3(0, 2., -2.), vec3(13., 2., 9.), 1.), VISE);
+  add(m, box(v - vec3(0, 7., -4.), vec3(7., 5., 7.), 1.5), VISE);
+  add(m, box(vec3(v.x, v.y - 11.5, abs(v.z) - 6.2), vec3(11., 5.5, 2.4), .8), VISE);
+  add(m, cap(v, vec3(0, 7., 0), vec3(0, 7., 11.), 1.8), BEARING);
+  add(m, cap(v, vec3(-7., 7., 11.), vec3(7., 7., 11.), 1.45), BEARING);
+  // O arco, deitado: preso pelo meio, com a corda para cima
+  vec3 b = p - vec3(BENCH_AT.x, VISE_Y, BENCH_AT.y + 6.);
+  weapon_bow(m, vec3(-b.y, b.xz));
+  // Duas flechas prontas
+  weapon_arrow(m, q - vec3(16., top + 3.2, 9.));
+  b = q - vec3(15., top + 3.2, -4.);
+  b.xz = rot(-.08) * b.xz;
+  weapon_arrow(m, b);
+  // Porcas soltas
+  vec3 n = q - vec3(-45., top + 2.4, 2.);
+  add(m, max(max(hexagon(n.xz, 5.2), abs(n.y) - 2.4), 2.4 - length(n.xz)), BRASS);
+  n = q - vec3(-33., top + 2.4, 7.);
+  add(m, max(max(hexagon(rot(.4) * n.xz, 5.2), abs(n.y) - 2.4), 2.4 - length(n.xz)), BRASS);
+}
+
+void conveyor(inout vec2 m, vec3 p) {
+  vec3 q = p - vec3(BELT_AT.x, 0, BELT_AT.y);
+  vec4 size = BELT_SIZE;
+  float around = box(q - vec3(0, 32., 0), vec3(size.x + 3., 34., size.y + 6.), 0.);
+  if (around > 8.) { add(m, around, RUBBER_BELT); return; }
+  float R = size.w, end = size.x - R - 2.5, y = size.z - R - 2.5;
+  vec3 k = q - vec3(0, y, 0);
+  // A correia, com os dentes para dentro
+  float loop_ = length(vec2(max(abs(k.x) - end, 0.), k.y)) - R - 1.2;
+  add(m, max(abs(loop_) - 1.3, abs(k.z) - size.y), RUBBER_BELT);
+  // Cinco rolamentos
+  float gap = end * .5, i = clamp(floor(k.x / gap + .5), -2., 2.);
+  vec3 b = k - vec3(i * gap, 0, 0);
+  add(m, max(cylz(b, size.y - .6, R - .3, .8), -cylz(b - vec3(0, 0, size.y), 2., 3.4, .2)), BEARING);
+  // As laterais, de régua de aço, em cima de quatro parafusos compridos
+  add(m, max(box(vec3(k.x, k.y, abs(k.z) - size.y - 2.), vec3(end, 3.2, 1.3), .4), -1e3), BED_PLATE);
+  vec3 leg = vec3(abs(q.x) - end * .75, q.y, abs(q.z) - size.y - 2.);
+  add(m, cap(leg, vec3(0, 3., 0), vec3(0, y, 0), 2.2), BEARING);
+  add(m, max(hexagon(leg.xz, 5.), abs(leg.y - 2.2) - 2.2), BRASS);
+  // Uma arma de verdade e uma futurista
+  weapon_shotgun(m, q - vec3(-50., size.z + 6.4, 0));
+  weapon_plasmaRifle(m, q - vec3(27., size.z + 5.4, 0));
+}
+
+/** O que fica nas paredes: o paquímetro, o projeto, os rifles prontos e as chaves Allen. */
+void onTheWall(inout vec2 m, vec3 p) {
+  if (p.z - BACK > 24.) { add(m, p.z - BACK - 14., CALIPER); return; }
+  vec3 q = p - CALIPER_AT;
+  float half_ = CALIPER_HALF;
+  float body_ = box(q - vec3(0, 0, 3.), vec3(half_, 7., 1.8), .4);
+  // As bicas: a fixa, na ponta esquerda, e a do cursor, entreabertas
+  for (float i = 0.; i < 2.; i++) {
+    vec3 k = q - vec3(-half_ + 8. + i * 34., 0, 3.);
+    float side = i < .5 ? 1. : -1.;
+    float jaw = max(box(k - vec3(0, -20., 0), vec3(8., 18., 1.8), .4), dot(vec2(k.x * -side, -k.y - 22.), vec2(.82, .57)) - 2.);
+    float small = max(box(k - vec3(0, 11., 0), vec3(7., 9., 1.8), .4), dot(vec2(k.x * side, k.y - 10.), vec2(.86, .5)) - 2.);
+    body_ = min(body_, min(jaw, small));
+  }
+  body_ = min(body_, box(q - vec3(-half_ + 62., -1., 4.5), vec3(29., 12., 3.2), 1.));
+  add(m, body_, CALIPER);
+  add(m, cylz(q - vec3(-half_ + 80., -14., 4.), 3., 4.6, .6), BEARING);
+  add(m, cylz(vec3(abs(q.x - 20.) - 58., q.y + 9., q.z - 4.), 5., 2., .5), BRASS);
+
+  q = p - PROJECT_AT;
+  add(m, box(q - vec3(0, 0, 1.), vec3(PROJECT_HALF, .8), .2), PROJECT);
+  for (int i = 0; i < 3; i++) {
+    q = p - vec3(RACK_X, RACK_Y(i), BACK + 5.5);
+    if (i == 0) weapon_shotgun(m, q - vec3(-9., 0, 0));
+    else if (i == 1) weapon_pegRifle(m, q - vec3(-9., 0, 0));
+    else weapon_bow(m, vec3(q.y, q.xz));
+    add(m, cylz(vec3(abs(q.x - 2.) - 15., q.y + (i == 2 ? 3.6 : q.x > 2. ? 1. : 5.5), q.z), 6., 1.5, .4), BRASS);
+  }
+  // As chaves Allen: penduradas pela dobra, da maior para a menor
+  for (int i = 0; i < 4; i++) {
+    float r = 2.7 - float(i) * .35;
+    q = p - KEYS_AT - vec3((float(i) - 1.5) * KEY_GAP, 0, 0);
+    add(m, min(cap(q, vec3(0), vec3(0, -KEY_LONG(i), 0), r), cap(q, vec3(0), vec3(10., 0, 0), r)), HEX_KEY);
+    add(m, cylz(q - vec3(5., -r - 1.4, -1.), 4., 1.5, .4), BRASS);
+  }
+}
+
+void factory(inout vec2 m, vec3 p) {
+  printer(m, p);
+  workbench(m, p);
+  conveyor(m, p);
+  scraps(m, p);
+  onTheWall(m, p);
+
+  // O multímetro, com o botão giratório, e as duas pontas de prova, ligadas à impressora
+  vec3 q = fromMeter(p);
+  vec3 size = METER_SIZE;
+  add(m, roundedSlab(q, vec3(size.x, size.y * .5, size.z), 6.), METER);
+  vec3 dial = q - vec3(0, METER_DIAL - size.y * .5, size.z);
+  add(m, min(cylz(dial, 2.2, 13., .8), box(vec3(rot(.5) * dial.xy, dial.z - 2.6), vec3(11., 2.8, 2.4), 1.)), BLACK_PART);
+  float cord = uMode == 1 ? max(uPower[0], 1.45) : uPower[0];
+  for (float i = 0.; i < 2.; i++) {
+    vec3 jack = vec3(METER_AT.x + (i - .5) * 14., 17., METER_AT.y + size.z + 1.);
+    add(m, cap(p, jack, jack + vec3(0, 0, 3.), 2.4), i < .5 ? RED_PART : BLACK_PART);
+    add(m, cable(p, jack + vec3(0, 0, 3.), jack + vec3(24., -24., 12.), vec3(METER_AT.x + 44. + i * 7., 8., MACHINE_Z + MACHINE_HALF.y), cord), i < .5 ? WIRE : BLACK_PART);
+  }
+  // O fio da impressora: dos fios do teto até a traseira dela, pelo lado direito
+  vec3 up = vec3(MACHINE_HALF.x + 12., H - 6., BACK + 3.);
+  add(m, cap(p, up, vec3(up.x, 30., up.z), cord), WIRE);
+  add(m, cable(p, vec3(up.x, 30., up.z), vec3(up.x, 5., up.z + 4.), vec3(MACHINE_HALF.x - 2., 7., MACHINE_Z - 20.), cord), WIRE);
+}
+
 vec2 map(vec3 p) {
   vec2 m = vec2(1e4, 0.);
   if (uPiece == SHAFT) { shaft(m, p); return m; }
@@ -2033,6 +2334,7 @@ vec2 map(vec3 p) {
   if (room == 8) clinic(m, p);
   if (room == 9) lab(m, p);
   if (room == 10) radar(m, p);
+  if (room == 11) factory(m, p);
   return m;
 }
 
@@ -2524,20 +2826,51 @@ vec3 mousePad(vec3 p, vec3 n, vec2 u, float worn, out float gloss) {
   gloss = .12;
   return c;
 }
+/**
+ * Chapa xadrez de alumínio (pedido do dono, a partir de uma foto): em cada casa de 3,5 cm, cinco gomos curvos em relevo, deitados em uma e em
+ * pé na seguinte. Só pintada: a luz de um lado do gomo e a sombra do outro é que dão o relevo. `worn`: 1 no piso, com o caminho riscado.
+ */
+vec3 treadPlate(vec2 u, float worn, out float gloss) {
+  const float CELL = 30.;
+  vec2 c = floor(u / CELL), f = fract(u / CELL) - .5;
+  bool upright = mod(c.x + c.y, 2.) > .5;
+  if (upright) f = vec2(f.y, -f.x);
+  // A casa tem cinco gomos, um a cada 0,18 dela, arqueados
+  f.y += .32 * f.x * f.x - .035;
+  float row = clamp(floor(f.y / .18 + .5), -2., 2.), across = (f.y - row * .18) / .062, along = f.x / .43;
+  float body_ = 1. - along * along;
+  float d = abs(across) - sqrt(max(body_, 0.));
+  float inside = body_ > 0. ? smoothstep(.3, -.25, d) : 0.;
+  // A luz vem do alto e da esquerda
+  float lit = clamp(across * (upright ? -.9 : 1.), -1.2, 1.2);
+  vec3 c_ = vec3(.47, .485, .5) * (.9 + .12 * noise(u * vec2(.9, .07)) + .12 * fbm(u * .012));
+  float under = body_ > 0. ? smoothstep(1.3, .2, abs(d)) * step(0., -lit) : 0.;
+  c_ *= 1. - .42 * under * (1. - inside);
+  c_ = mix(c_, vec3(.56, .575, .59) * (1. + .5 * lit), inside);
+  gloss = .45;
+  if (worn > 0.) {
+    float off = abs(u.y - 44.) + (fbm(u * vec2(.018, .05) + 31.) - .5) * 34.;
+    float path = smoothstep(42., 14., off) * worn;
+    c_ *= 1. - path * (.16 + .22 * smoothstep(.55, .75, noise(u * vec2(.06, .9) + 70.))) * (1. - .7 * inside);
+  }
+  return c_;
+}
+vec3 plateWall(vec2 u) { float gloss; return treadPlate(u, 0., gloss); }
 vec3 radarWall(vec3 p, vec2 u) { float gloss; return mousePad(p, vec3(0, 0, 1.), u, 0., gloss); }
 /** O que cobre a parede do fundo de cada ambiente. */
-vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : room == 7 ? pegboard(u) : room == 8 ? cardiogram(u) : room == 9 ? solar(u) : room == 10 ? radarWall(vec3(u, BACK), u) : cardboard(u); }
+vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : room == 7 ? pegboard(u) : room == 8 ? cardiogram(u) : room == 9 ? solar(u) : room == 10 ? radarWall(vec3(u, BACK), u) : room == 11 ? plateWall(u) : cardboard(u); }
 /**
- * Teto, só pintado (pedido do dono): nas salas de energia e de água, no ambiente clínico, no laboratório e na sala de localização, igual ao piso, sem o caminho gasto; na cozinha,
+ * Teto, só pintado (pedido do dono): nas salas de energia e de água, no ambiente clínico, no laboratório, na sala de localização e na fábrica de armas, igual ao piso, sem o caminho gasto; na cozinha,
  * igual às paredes, com as fileiras a partir da quina do fundo. `u`: x e z.
  */
-bool paintedCeiling() { return room == 2 || room == 4 || room == 5 || room == 8 || room == 9 || room == 10; }
+bool paintedCeiling() { return room == 2 || room == 4 || room == 5 || room == 8 || room == 9 || room == 10 || room == 11; }
 vec3 ceilingColor(vec2 u, out float gloss) {
   if (room == 2) return rubber(u, 0., gloss);
   if (room == 4) return blueTiles(u, 0., gloss);
   if (room == 8) return vinyl(u, 0., gloss);
   if (room == 9) return cuttingMat(u, 0., gloss);
   if (room == 10) return mousePad(vec3(u.x, H, u.y), vec3(0, 1., 0), u, 0., gloss);
+  if (room == 11) return treadPlate(u, 0., gloss);
   gloss = .75;
   return metro(vec2(u.x, u.y - BACK));
 }
@@ -3109,9 +3442,90 @@ vec3 radarColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirror,
   gloss = .3;
   return vec3(.03, .032, .036);
 }
+vec3 factoryColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirror, inout vec3 glow) {
+  gloss = .5;
+  if (id == MACHINE) {
+    // A rosca da barra
+    gloss = .9; mirror = .15;
+    return vec3(.5, .51, .53) * (.62 + .38 * cos((p.y + atan(p.z - MACHINE_Z, p.x) * .3) * 2.6));
+  }
+  if (id == MACHINE_BASE) {
+    vec2 u = vec2(p.x / 84., (p.y - MACHINE_LOW * .5) / 5.2) * .5 + .5;
+    gloss = .6;
+    if (n.z > .6 && max(abs(u.x - .5), abs(u.y - .5)) < .5) return radarPrint(9, u);
+    return vec3(.045, .048, .054);
+  }
+  if (id == PRINTED) {
+    // As camadas da impressão, e a de cima ainda quente
+    float fresh = smoothstep(NOZZLE_Y - 5., NOZZLE_Y - .5, p.y);
+    gloss = .55;
+    glow = vec3(.5, .09, .03) * fresh * fresh;
+    return vec3(.68, .02, .024) * (n.y > .7 ? .9 + .2 * cos((p.x + p.z) * 2.2) : .78 + .28 * cos(p.y * 3.1));
+  }
+  if (id == BOT) { gloss = .75; return vec3(.74, .76, .78); }
+  if (id == JOINT || id == BLACK_PART) { gloss = .5; return vec3(.022, .023, .027); }
+  if (id == BOT_RIM) { gloss = .9; mirror = .15; return vec3(.66, .44, .2); }
+  if (id == BOT_STEEL) { gloss = .85; mirror = .12; return vec3(.36, .38, .41); }
+  if (id == BLADE) { gloss = .9; return vec3(.014, .015, .017); }
+  if (id == DRONE) { gloss = .75; return vec3(.84, .2, .015); }
+  if (id == GUNMETAL) { gloss = .8; mirror = .05; return vec3(.075, .08, .092); }
+  if (id == COIL) { gloss = .9; mirror = .1; return vec3(.68, .27, .1) * (.8 + .2 * cos(p.y * 5.)); }
+  if (id == FLOSS) return vec3(.82, .84, .84);
+  if (id == DRONE_EYE) { glow = vec3(.3, .9, 1.1); return vec3(.02); }
+  if (id == NINE_VOLT) {
+    gloss = .7;
+    float x = abs(p.x - BENCH_AT.x) - BENCH_SIZE.x + 13.;
+    if (p.x < BENCH_AT.x) x = -x;
+    vec2 u = vec2(x / 11.2, p.y / BENCH_SIZE.z * 2. - 1.) * .5 + .5;
+    return n.z > .5 ? radarPrint(10, u) : p.y > BENCH_SIZE.z * .73 ? vec3(.48, .2, .05) : vec3(.012);
+  }
+  if (id == VISE) { gloss = .65; return vec3(.03, .13, .4) * (.85 + .25 * noise(p.xy * .4 + p.z)); }
+  if (id == RIFLE) { gloss = .25; return wood(p.xy * vec2(1., 2.4) + floor(p.y / 28.) * 37., vec3(.66, .44, .24)); }
+  if (id == PLANK) { gloss = .3; return wood(abs(n.y) > .6 ? p.xz : p.xy, vec3(.62, .43, .22)); }
+  if (id == METER) {
+    vec3 q = fromMeter(p);
+    gloss = .6;
+    vec2 u = vec2(q.x / METER_SIZE.x, q.y / METER_SIZE.y * 2.) * .5 + .5;
+    if (n.z > .6 && q.z > 0.) {
+      vec3 c = radarPrint(8, u);
+      // A tela tem luz própria
+      if (u.y > .67 && u.y < .93 && abs(u.x - .5) < .38) { gloss = .1; glow = c * .5; }
+      return c;
+    }
+    return vec3(.5, .012, .018);
+  }
+  if (id == RUBBER_BELT) {
+    gloss = .2;
+    // Os dentes, na beirada virada para o vidro
+    return vec3(.03, .031, .034) * (n.z > .5 ? .7 + .9 * smoothstep(-.2, .4, cos(p.x * 1.6)) : 1.);
+  }
+  if (id == CALIPER) {
+    vec3 q = p - CALIPER_AT;
+    gloss = .85;
+    vec2 k = q.xy - vec2(-CALIPER_HALF + 62., -1.);
+    if (max(abs(k.x) - 29., abs(k.y) - 12.) < 0. && q.z > 5.) {
+      // O cursor, com a tela de cristal líquido
+      return max(abs(k.x) - 19., abs(k.y - 2.) - 5.5) < 0. ? vec3(.36, .45, .3) * (.9 + .1 * step(.5, fract(k.x * .18))) * (abs(k.y - 2.) < 3.6 && fract(k.x * .125) < .55 && abs(k.x) < 15. ? .12 : 1.) : vec3(.05, .052, .058);
+    }
+    vec2 u = vec2((q.x + CALIPER_HALF - 34.) / (16. * uCm), (q.y + 7.) / 14.);
+    if (n.z > .6 && u.x > 0. && u.x < 1. && u.y > 0. && u.y < 1.) return radarPrint(12, u);
+    mirror = .08;
+    return vec3(.56, .58, .6);
+  }
+  if (id == PROJECT) { gloss = .05; return radarPrint(11, (p - PROJECT_AT).xy / PROJECT_HALF * .5 + .5); }
+  if (id == HEX_KEY) { gloss = .8; return vec3(.045, .046, .05); }
+  if (id == BEARING) { gloss = .9; mirror = .2; return vec3(.5, .51, .53); }
+  if (id == BED_PLATE) { gloss = .8; mirror = .08; return vec3(.5, .52, .54); }
+  if (id == BRASS) { gloss = .85; mirror = .12; return vec3(.66, .42, .12); }
+  if (id == RED_PART) { gloss = .7; return vec3(.62, .016, .02); }
+  if (id == GLUE) { gloss = .85; return vec3(.72, .07, .06); }
+  if (id == LENS) { gloss = .95; mirror = .3; return vec3(.5, .6, .64); }
+  return vec3(.5);
+}
 vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out vec3 glow) {
   gloss = .08; mirror = 0.; glow = vec3(0);
   if (id == STRIPE + 200.) { gloss = .55; return pipeColor(p) * .8; }
+  if (id > FACTORY_AT) return factoryColor(id, p, n, gloss, mirror, glow);
   if (id > RADAR_AT) return radarColor(id, p, n, gloss, mirror, glow);
   id = mod(id, 100.);
   // Da sala de vidro, só não são de vidro a porta e a tábua do teto da sala de baixo
@@ -3150,6 +3564,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
       return pegboard(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y));
     }
     if (room == 9) { gloss = .7; return solar(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y)); }
+    if (room == 11) return treadPlate(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y), 0., gloss);
     if (room == 10) return mousePad(p, abs(n.z) > .5 ? vec3(0, 0, 1.) : vec3(1., 0, 0), u, 0., gloss);
     if (room == 8) return cardiogram(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
     return cardboard(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
@@ -3169,6 +3584,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     if (room == 8) { c = vinyl(p.xz, 1., gloss); mirror = 0.; }
     if (room == 9) { c = cuttingMat(p.xz, 1., gloss); mirror = 0.; }
     if (room == 10) { c = mousePad(vec3(p.x, 0, p.z), vec3(0, 1., 0), p.xz, 1., gloss); mirror = 0.; }
+    if (room == 11) { c = treadPlate(p.xz, 1., gloss); mirror = 0.; }
     if (room == 2) {
       c = rubber(p.xz, 1., gloss);
       mirror = 0.;

@@ -31,6 +31,7 @@ export const ACTIVITY_LABELS: Record<Activity, string> = {
   storage: 'cuidar do depósito',
   clinic: 'pesquisar a saúde dos Reds',
   lab: 'pesquisar tecnologia',
+  factory: 'fabricar armas',
   water: 'tratar a água',
   cook: 'cozinhar',
   drink: 'beber água',

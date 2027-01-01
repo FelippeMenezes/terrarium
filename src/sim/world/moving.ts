@@ -20,9 +20,11 @@ import {
   REST_SECONDS,
   SEARCH_SECONDS,
   SERVE_SECONDS,
+  SHIFT_SECONDS,
   STEP_SECONDS,
   WORK_SECONDS,
 } from './settings.ts';
+import { hasShift } from './shiftRoutine.ts';
 import { hasRound } from './workRounds.ts';
 import { lasting, pick, type WorldState } from './WorldState.ts';
 
@@ -69,8 +71,8 @@ function begin(world: WorldState, resident: Resident): void {
 
 /** Quanto tempo se fica em cada lugar. Os fixos são os que têm uma animação com começo e fim. */
 function secondsAt(world: WorldState, { spot, activity }: Resident): number {
-  // Onde se trabalha em dupla, à espera da vez: pergunta de novo a cada passo
-  if (!spot && (activity === 'cook' || activity === 'eat' || hasRound(activity))) return 0;
+  // Onde se trabalha em dupla ou em rodízio, à espera da vez: pergunta de novo a cada passo
+  if (!spot && (activity === 'cook' || activity === 'eat' || hasRound(activity) || hasShift(activity))) return 0;
   switch (spot) {
     case 'fridge': return FRIDGE_SECONDS;
     case 'buffet': case 'buffetSide': return SERVE_SECONDS;
@@ -78,6 +80,7 @@ function secondsAt(world: WorldState, { spot, activity }: Resident): number {
     case 'compute': return lasting(world, COMPUTE_SECONDS);
     case 'quantum': return QUANTUM_SECONDS;
     case 'ray': return RAY_SECONDS;
+    case 'bench': case 'panel': case 'belt': case 'spar': case 'print': case 'fly': return SHIFT_SECONDS;
     case 'fountain': return DRINK_SECONDS;
     case 'toilet': return VISIT.seconds;
     case 'stove': return lasting(world, COOK_SECONDS);

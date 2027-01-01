@@ -36,6 +36,13 @@ export const WORK_YAW = {
   goggles: 0.14,
   shock: 0.14,
   recover: 0.14,
+  // Na fábrica, de costas e um pouco de lado, diante de cada objeto; o painel fica à esquerda
+  assemble: 2.68,
+  tune: -2.5,
+  pack: 2.72,
+  // De lado: para o robô, à esquerda, e para o drone, à direita, com o rosto à mostra
+  spar: -1.42,
+  fly: 1.4,
   // Um pouco virado, como a cadeira
   settle: Math.PI - STORAGE.chair.turn,
   write: Math.PI - STORAGE.chair.turn,

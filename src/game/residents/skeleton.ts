@@ -47,6 +47,8 @@ export const BONES = [
   'pan',
   // Os óculos de proteção: das mãos ao rosto.
   'goggles',
+  // O controle remoto do drone.
+  'remote',
 ] as const;
 type Bone = (typeof BONES)[number];
 /** Posição de um osso nessa lista. */
@@ -179,6 +181,8 @@ export function toBones(pose: Solved, rest: Vec3[], size: number): Float32Array<
     const turn = pose.body.map((row, i) => between(row, pose.head[i]!, worn)) as Mat3;
     set('goggles', turn, [0, 0, 0], between(apply(pose.body, at), pose.headAt, worn));
   } else hide('goggles', hands);
+  if (pose.remote) set('remote', mul(pose.body, pose.remote.turn), [0, 0, 0], apply(pose.body, pose.remote.at));
+  else hide('remote', hands);
   out.set([pose.eyeOpen, pose.smile, pose.mouthOpen, ...pose.gaze], FACE);
   return out;
 }
@@ -233,6 +237,11 @@ const FORWARD: ModelClip[] = [
   'goggles',
   'shock',
   'recover',
+  'assemble',
+  'tune',
+  'pack',
+  'spar',
+  'fly',
 ];
 const tables = new Map<string, Float32Array[]>();
 

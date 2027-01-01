@@ -63,6 +63,11 @@ export const RAY_SECONDS = 10.4;
 /** Quanto se pensa diante do telão, sozinho. Com um parceiro, quem dita é ele: ver workRounds.ts. */
 export const COMPUTE_SECONDS: Duration = { least: 9, extra: 5 };
 
+// ---- Fábrica de armas ----
+
+/** Segundos em cada um dos seis postos (regra do dono). Com a sala cheia, é o mínimo: ver shiftRoutine.ts. */
+export const SHIFT_SECONDS = 5;
+
 // ---- Paradas rápidas, na sala de água ----
 
 /** Segundos no bebedouro. É fixo: a pose e o jato seguem este relógio (fountains.ts). */

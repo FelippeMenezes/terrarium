@@ -1,5 +1,5 @@
 // Lugares que um Red pode reservar só para si, em qualquer ambiente. Aqui ficam só os tipos: quem diz onde cada lugar
-// está é o arquivo do ambiente (powerRoom.ts, waterRoom.ts, kitchen.ts, storage.ts, clinic.ts e lab.ts).
+// está é o arquivo do ambiente (powerRoom.ts, waterRoom.ts, kitchen.ts, storage.ts, clinic.ts, lab.ts e factory.ts).
 
 /** Que tipo de lugar é. O nome é também o que o desenho usa para saber a pose de quem está nele. */
 export type SpotKind =
@@ -16,7 +16,9 @@ export type SpotKind =
   // Ambiente clínico: diante das cartelas, atrás da maca, e diante do relógio, junto do esqueleto. A mesa é a mesma do depósito (`desk`)
   | 'blisters' | 'watch'
   // Laboratório: o computador quântico, a calculadora e a mira do raio
-  | 'quantum' | 'compute' | 'ray';
+  | 'quantum' | 'compute' | 'ray'
+  // Fábrica de armas: a bancada, o painel da impressora, a esteira, a trena, a frente da impressora e a solda
+  | 'bench' | 'panel' | 'belt' | 'spar' | 'print' | 'fly';
 
 /** Um lugar que se reserva: roda, cadeira, buffet... */
 export interface Spot {

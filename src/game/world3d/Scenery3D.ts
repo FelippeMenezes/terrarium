@@ -16,6 +16,7 @@ import type { View } from '../webgl/gl.ts';
 import { Closets3D } from './Closets3D.ts';
 import { Curtains3D } from './Curtains3D.ts';
 import { Elevators3D } from './Elevators3D.ts';
+import { FactoryMachines3D } from './FactoryMachines3D.ts';
 import { FarPhoto } from './FarPhoto.ts';
 import { GrowthRay3D } from './GrowthRay3D.ts';
 import { Hatch3D } from './Hatch3D.ts';
@@ -58,6 +59,7 @@ export class Scenery3D {
   private curtains!: Curtains3D;
   private storage!: Storage3D;
   private growthRay!: GrowthRay3D;
+  private factories!: FactoryMachines3D;
   private hatch!: Hatch3D;
   private readonly stoves: Stove[];
   private readonly panPose = restingPan();
@@ -133,6 +135,7 @@ export class Scenery3D {
     this.machinery3D.draw(view, visible);
     this.curtains.draw(view, visible);
     this.storage.draw(view, visible);
+    this.factories.draw(view, visible);
     this.hatch.draw(view);
     this.tank.drawFrame(view);
     this.walls.draw(view);
@@ -177,6 +180,7 @@ export class Scenery3D {
       // Um pouco acima do piso, para os dois não disputarem o mesmo lugar.
       shadows.add(x, y - 0.8, depth, 21 * CHARACTER_SCALE, 17 * CHARACTER_SCALE);
     }
+    this.factories.addShadows(shadows, this.visible);
     gl.depthMask(false);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -289,6 +293,7 @@ export class Scenery3D {
     this.curtains = new Curtains3D(gl, this.machinery.curtains);
     this.storage = new Storage3D(gl, this.machinery.storage, refresh);
     this.growthRay = new GrowthRay3D(gl, this.machinery.rays);
+    this.factories = new FactoryMachines3D(gl, this.machinery.factories);
     this.hatch = new Hatch3D(gl, this.machinery.lid);
     this.elevators = new Elevators3D(gl, this.layout, this.doors);
     this.shadows = new Shadows(gl);

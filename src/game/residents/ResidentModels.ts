@@ -112,6 +112,7 @@ export class ResidentModels {
       gl.uniform3f(uniforms.uCloth!, ...rgb(GOGGLES_COLOR));
       this.drawPart(residents, `goggles${level}`);
     }
+    if (isShown(pose, 'remote')) this.drawPart(residents, `remote${level}`);
     const { meal, cooked = false } = actor.resident;
     if (meal && isShown(pose, 'food')) {
       gl.uniform3f(uniforms.uCloth!, ...rgb(foodColor(meal, cooked)));
