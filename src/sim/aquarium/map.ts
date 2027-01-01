@@ -58,6 +58,7 @@ export const FREE_DEPTH: Partial<Record<Activity, number>> = {
   storage: 118,
   clinic: 100,
   lab: 100,
+  radar: 120,
 };
 /** O mesmo, para uma sala que ainda não tem móveis. */
 export const UNFURNISHED_DEPTH = 140;

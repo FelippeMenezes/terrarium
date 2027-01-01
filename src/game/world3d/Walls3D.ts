@@ -39,6 +39,7 @@ const TINT: Record<Activity, Color> = {
   storage: [0.9, 0.86, 0.8],
   clinic: [0.92, 0.96, 0.96],
   lab: [0.86, 0.92, 0.98],
+  radar: [0.78, 0.9, 0.84],
   water: [0.86, 0.92, 0.95],
   drink: [0.86, 0.92, 0.95],
   toilet: [0.86, 0.92, 0.95],

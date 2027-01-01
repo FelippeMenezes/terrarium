@@ -1,6 +1,6 @@
 import type { Room } from '../../sim/aquarium/layout.ts';
 import { MODULE_WIDTH } from '../../sim/aquarium/map.ts';
-import { CLINIC, isAllGlass, LAB, ledsOf, type Modules, POWER, ROOMS } from '../../sim/furniture/index.ts';
+import { CLINIC, isAllGlass, LAB, ledsOf, type Modules, POWER, RADAR, ROOMS } from '../../sim/furniture/index.ts';
 import type { Activity } from '../../sim/types.ts';
 import { ROOM_INNER } from './rooms.ts';
 
@@ -85,6 +85,12 @@ const ROOM_LIGHTS: Partial<Record<Activity, (modules: Modules) => Lighting>> = {
     lamps: withFill(modules, leds(modules, [0.88, 0.96, 1], 1.05), (x) => (x < 0
       ? lamp([LAB.phone.x, LAB.phone.y, 195], [0.45, 0.8, 1], 0.6, 110)
       : lamp([x, 150, 110], [0.9, 0.95, 1], 0.6, 185))),
+  }),
+  // Penumbra, como em toda sala de radar: LEDs fracas e, no meio, o brilho verde da tela
+  radar: (modules) => ({
+    ambient: [0.23, 0.27, 0.28],
+    lamps: withFill(modules, leds(modules, [0.84, 0.95, 1], 0.84), () =>
+      lamp([RADAR.screen.x, RADAR.screen.y, 185], [0.35, 1, 0.55], 0.75, 130)),
   }),
   // Penumbra azulada, com um pouco de luz quente e baixa, como a de um abajur, perto do armário
   bedroom: (modules) => ({

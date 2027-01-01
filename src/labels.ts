@@ -27,6 +27,7 @@ export const ACTIVITY_LABELS: Record<Activity, string> = {
   generate: 'gerar energia',
   glass: 'ficar à toa',
   entrance: 'ficar à toa',
+  radar: 'ficar à toa',
   storage: 'cuidar do depósito',
   clinic: 'pesquisar a saúde dos Reds',
   lab: 'pesquisar tecnologia',

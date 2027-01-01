@@ -8,7 +8,7 @@ precision highp float;
 uniform vec2 uSize;      // tamanho da imagem, em unidades do jogo
 uniform float uScale;    // pixels por unidade
 uniform vec2 uOffset;    // canto do ladrilho, em pixels
-uniform int uPiece;      // ambiente (0 = quarto, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água, 5 = cozinha, 6 = entrada, 7 = depósito, 8 = ambiente clínico e 9 = laboratório, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
+uniform int uPiece;      // ambiente (0 = quarto, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água, 5 = cozinha, 6 = entrada, 7 = depósito, 8 = ambiente clínico, 9 = laboratório e 10 = sala de localização, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
 uniform float uHalf;     // salas: do meio até o lado de dentro da parede
 uniform float uAt[12];   // onde fica cada beliche e furo do canudo de ar: ver furnitureOf, em bake-rooms.mjs
 uniform vec3 uAmbient;   // luz da sala: ver roomLights.ts
@@ -74,6 +74,10 @@ uniform float uClinic[59]; // ambiente clínico: ver os #define de GURNEY_AT em 
 uniform sampler2D uClinicPrints; // o que vai impresso nos objetos dele (paint-clinic.js)
 uniform float uLab[36]; // laboratório: ver os #define de PHONE_AT em diante, e LAB (sim/furniture/)
 uniform sampler2D uLabPrints; // o que vai impresso nos objetos dele (paint-lab.js)
+uniform float uRadar[52]; // sala de localização: ver os #define de RADAR_AT em diante, e RADAR (sim/furniture/)
+uniform vec4 uRadarPrints[8]; // lugar de cada pintura na folha, de 0 a 1: canto de baixo e tamanho
+uniform sampler2D uRadarSheet; // o que vai impresso nos objetos dela (paint-radar.js)
+uniform sampler2D uStreetMap; // o mapa de ruas da tela do smartphone dela (paint-radar.js)
 uniform vec2 uBunk;      // profundidade do travesseiro, a partir do vidro; e o meio da escada, a partir do meio do beliche
 uniform float uAisle;    // piso livre na frente dos móveis (0 nas peças avulsas)
 uniform vec2 uEye;       // posição da câmera: lado e altura
@@ -1809,6 +1813,195 @@ void lab(inout vec2 m, vec3 p) {
 
 }
 
+// ---------- Sala de localização de novos Reds ----------
+// Na ordem de radarNumbers, em bake-rooms.mjs. Os materiais dela têm números próprios, a partir de RADAR_AT.
+const float RADAR_AT = 300., TABLET = 301., REMOTE = 302., DOMINO = 303., TOWER = 304., TART = 305., PINHEAD = 306., HANDSET = 307., TART_PIN = 308., DIE = 309., CHART = 310.,
+  COMPASS = 311., TRACKER = 314., GLOBE = 316., STEEL = 317., RUBBER = 318.;
+#define TABLET_AT vec3(uRadar[0], uRadar[1], BACK)
+#define TABLET_SIZE vec3(uRadar[2], uRadar[3], uRadar[4])
+#define REMOTE_AT vec3(uRadar[5], uRadar[6], uRadar[7])
+#define REMOTE_HALF vec2(uRadar[8], uRadar[9])
+#define DOMINO_APART uRadar[11]
+#define DOMINO_HALF vec3(uRadar[12], uRadar[13] * .5, uRadar[14])
+#define ANTENNA_AT vec3(uRadar[15], 0., uRadar[16])
+#define TOWER_SIZE vec2(uRadar[17], uRadar[18])
+#define TART_AT vec3(uRadar[15], uRadar[19], uRadar[16])
+#define TART_SIZE vec2(uRadar[20], uRadar[21])
+#define TART_AIM normalize(vec3(uRadar[22], uRadar[23], uRadar[24]))
+#define COMPASS_SIZE vec2(uRadar[27], uRadar[28])
+#define TRACKER_SIZE vec2(uRadar[29], uRadar[30])
+#define GLOBE_AT vec3(uRadar[34], uRadar[35], uRadar[36])
+#define GLOBE_RADIUS uRadar[37]
+#define GLOBE_BASE uRadar[38]
+/** x do meio do pedaço do mapa que aparece na tela dele, a partir do meio do mapa. */
+const float PHONE_VIEW = -240.;
+#define HANDSET_AT vec3(uRadar[39], uRadar[40], BACK)
+#define HANDSET_SIZE vec3(uRadar[41], uRadar[42], uRadar[43])
+
+/** Um ponto visto pelo controle remoto, como em fromPanel. */
+vec3 fromRemote(vec3 p) {
+  vec3 q = p - REMOTE_AT;
+  float c = cos(uRadar[10]), s = sin(uRadar[10]);
+  return vec3(q.x, q.y * c + q.z * s, q.z * c - q.y * s);
+}
+/** O dado mais perto, a partir do meio dele: 4 por fileira, 2 fileiras, no vão entre os dominós e com a frente na linha deles. `cell`: coluna (-2 a 1) e fileira (0 e 1). */
+vec3 fromDie(vec3 p, out vec2 cell) {
+  vec3 q = p - vec3(REMOTE_AT.x, uRadar[44], REMOTE_AT.z + DOMINO_HALF.z - uRadar[44]);
+  cell = vec2(clamp(floor(q.x / uRadar[45]), -2., 1.), clamp(floor(q.y / (uRadar[44] * 2.) + .5), 0., 1.));
+  return q - vec3((cell.x + .5) * uRadar[45], cell.y * uRadar[44] * 2., 0);
+}
+/** Distância até o ponto mais perto da face de número `face`; `u`, de -1 a 1. */
+float pips(vec2 u, float face) {
+  float d = mod(face, 2.) > .5 ? length(u) : 9.;
+  if (face > 1.5) d = min(d, min(length(u - .52), length(u + .52)));
+  if (face > 3.5) d = min(d, min(length(u - vec2(.52, -.52)), length(u + vec2(.52, -.52))));
+  if (face > 5.5) d = min(d, length(vec2(abs(u.x) - .52, u.y)));
+  return d;
+}
+/** Um ponto visto pela forminha: y ao longo do eixo dela, a partir do fundo. */
+vec3 fromTart(vec3 p) {
+  vec3 way = TART_AIM, side = normalize(cross(way, vec3(0, 1, 0))), q = p - TART_AT;
+  return vec3(dot(q, side), dot(q, way), dot(q, cross(side, way)));
+}
+/** A bússola, na parede da direita, vista de frente: z para fora da parede. */
+vec3 fromCompass(vec3 p) { return vec3(p.z - uRadar[25], p.y - uRadar[26], W - p.x); }
+/** O mesmo, no rastreador mais perto, na parede da esquerda, e a partir do meio dele. */
+vec3 fromTracker(vec3 p) {
+  float y = p.y > (uRadar[31] + uRadar[32]) * .5 ? uRadar[31] : uRadar[32];
+  return vec3(uRadar[33] - p.z, p.y - y, p.x + W - TRACKER_SIZE.y * .5);
+}
+/** O smartphone, a partir do meio dele. */
+vec3 fromHandset(vec3 p) { return p - HANDSET_AT - vec3(0, 0, HANDSET_SIZE.z * .5 + 1.); }
+/** O mapa de papel: y ao longo do papel, a partir do pé; z para fora dele, a partir da sanfona. */
+vec3 fromChart(vec3 p) {
+  vec3 q = p - vec3(uRadar[46], uRadar[50] * sin(uRadar[51]), uRadar[47]);
+  q.yz = rot(-uRadar[51]) * q.yz;
+  float part = (q.x / uRadar[48] + 1.) * 2.;
+  q.z -= uRadar[50] * (1. - 2. * abs(mod(part, 2.) - 1.));
+  return q;
+}
+/** O globo, com o eixo inclinado. */
+vec3 fromGlobe(vec3 p) { vec3 q = p - GLOBE_AT; q.xy = rot(.41) * q.xy; return q; }
+/** Um fio em curva, de `a` a `b`, puxado por `bow`. */
+float cable(vec3 p, vec3 a, vec3 bow, vec3 b, float r) {
+  float d = 1e4;
+  vec3 from_ = a;
+  for (float i = 1.; i < 9.; i++) {
+    float t = i / 8.;
+    vec3 to_ = mix(mix(a, bow, t), mix(bow, b, t), t);
+    d = min(d, cap(p, from_, to_, r));
+    from_ = to_;
+  }
+  return d;
+}
+
+/** A torre de xadrez e a forminha em cima dela, com os palitos. */
+void antenna(inout vec2 m, vec3 p) {
+  float around = length(p - vec3(ANTENNA_AT.x + 8., 62., ANTENNA_AT.z + 10.)) - 78.;
+  if (around > 8.) { add(m, around, TOWER); return; }
+  vec3 q = p - ANTENNA_AT;
+  float R = TOWER_SIZE.x, tall = TOWER_SIZE.y, r = length(q.xz);
+  float d = min(turnedPart(q, 0., 6., R, 1.6), turnedPart(q, 5., 10., R * .8, 1.6));
+  // O corpo afina para cima
+  d = min(d, max(r - mix(R * .68, R * .48, clamp((q.y - 9.) / (tall - 20.), 0., 1.)), abs(q.y - tall * .45) - tall * .32) * .95);
+  d = min(d, turnedPart(q, tall - 14., tall - 10.5, R * .74, 1.));
+  float crown = max(turnedPart(q, tall - 11., tall, R * .7, .6), -turnedPart(q, tall - 5., tall + 5., R * .46, .2));
+  float a = (fract(atan(q.x, q.z) / 6.2832 * 6.) - .5) / 6. * 6.2832;
+  crown = max(crown, -max(abs(r * sin(a)) - 1.7, tall - 4.6 - q.y));
+  add(m, min(d, crown), TOWER);
+  // A bolinha de massa de modelar que segura a forminha
+  add(m, smin(ell(q - vec3(0, tall, 0), vec3(7., 5., 7.)), cap(p, ANTENNA_AT + vec3(0, tall, 0), TART_AT - TART_AIM * 1., 4.5), 5.), RUBBER);
+  // A forminha: o fundo, a lateral em gomos e a aba
+  q = fromTart(p);
+  float wide = TART_SIZE.x, deep = TART_SIZE.y, ripple = clamp(q.y / deep, 0., 1.);
+  r = length(q.xz) * (1. + .05 * ripple * cos(atan(q.x, q.z) * 20.));
+  vec3 k = vec3(r, q.y, 0);
+  float tart = min(cap(k, vec3(0), vec3(wide * .62, 0, 0), 1.3), cap(k, vec3(wide * .62, 0, 0), vec3(wide, deep, 0), 1.3));
+  add(m, min(tart, cap(k, vec3(wide, deep, 0), vec3(wide + 2.2, deep, 0), 1.2)) * .8, TART);
+  // Três palitos, da aba até a cabeça do alfinete
+  vec3 focus = vec3(0, deep + wide * .62, 0);
+  for (float i = 0.; i < 3.; i++) {
+    float turn = i * 2.0944 + .5;
+    add(m, cap(q, vec3(sin(turn) * wide * .93, deep - 1., cos(turn) * wide * .93), focus, 1.35), TOOTHPICK);
+  }
+  add(m, length(q - focus) - 4.6, TART_PIN);
+}
+void globe(inout vec2 m, vec3 p) {
+  float around = length(p - GLOBE_AT + vec3(0, 12., 0)) - 46.;
+  if (around > 8.) { add(m, around, GLOBE); return; }
+  vec3 q = fromGlobe(p);
+  float R = GLOBE_RADIUS;
+  add(m, length(q) - R, GLOBE);
+  // O arco, de um polo ao outro, e os pinos
+  float arc_ = length(vec2(length(q.xy) - R - 4., q.z)) - 1.7;
+  add(m, min(max(arc_, -q.x), cap(q, vec3(0, -R - 5., 0), vec3(0, R + 5., 0), 1.8)), STEEL);
+  vec3 k = p - vec3(GLOBE_AT.x, 0, GLOBE_AT.z);
+  float foot = min(turnedPart(k, 0., 7., GLOBE_BASE, 1.6), turnedPart(k, 6., 10., GLOBE_BASE * .55, 1.5));
+  add(m, min(foot, cap(k, vec3(0, 8., 0), vec3(9., GLOBE_AT.y - R - 2.5, 0), 2.6)), PINHEAD);
+}
+void radar(inout vec2 m, vec3 p) {
+  // O tablet, apoiado em dois percevejos, como o telão do laboratório
+  vec3 q = p - TABLET_AT, size = TABLET_SIZE;
+  add(m, roundedSlab(q - vec3(0, 0, size.z * .5 + 1.), vec3(size.xy, size.z * .5), 8.), TABLET);
+  add(m, cylz(vec3(abs(q.x) - size.x * .6, q.y + size.y + 3., q.z - 5.), 5., 3.2, .9), GOLD);
+
+  // O controle remoto, em cima das pedras de dominó
+  q = fromRemote(p);
+  add(m, box(q, vec3(REMOTE_HALF.x, 5., REMOTE_HALF.y), 3.), REMOTE);
+  vec2 key = vec2(clamp(floor((q.x + 8.) / 11.) + .5, -4.5, 4.5) * 11. - 8., clamp(floor(q.z / 11.5 + .5), -1., 1.) * 11.5);
+  add(m, cyl(q - vec3(key.x, 5., key.y), 1.5, 4.1, .6), REMOTE);
+  q = p - vec3(REMOTE_AT.x, DOMINO_HALF.y, REMOTE_AT.z);
+  add(m, box(vec3(abs(q.x) - DOMINO_APART, q.yz), DOMINO_HALF, 1.2), DOMINO);
+  vec2 cell;
+  q = fromDie(p, cell);
+  add(m, box(q, vec3(uRadar[44]), 1.6), DIE);
+
+  antenna(m, p);
+  globe(m, p);
+
+  // A bússola: a caixa de latão, o vidro, mais fundo, e a argola
+  q = fromCompass(p);
+  vec2 wide = COMPASS_SIZE;
+  add(m, max(cylz(q - vec3(0, 0, wide.y * .5), wide.y * .5, wide.x, 1.2), -cylz(q - vec3(0, 0, wide.y), 1.6, wide.x - 2.8, .3)), COMPASS);
+  add(m, length(vec2(length(q.xy - vec2(0, wide.x + 5.)) - 4.6, q.z - 4.)) - 1.5, COMPASS);
+
+  // Os rastreadores, redondos e estufados
+  q = fromTracker(p);
+  add(m, smin(cylz(q, TRACKER_SIZE.y * .5, TRACKER_SIZE.x, 2.6), ell(q, vec3(TRACKER_SIZE.x * .8, TRACKER_SIZE.x * .8, TRACKER_SIZE.y * .5 + 1.2)), 2.), TRACKER);
+
+  // O mapa de papel, em sanfona. O fator é porque, nas partes inclinadas, a conta em z passa da distância de verdade
+  q = fromChart(p);
+  add(m, box(q - vec3(0, uRadar[49] * .5, 0), vec3(uRadar[48], uRadar[49] * .5, 1.4), .3) * .84, CHART);
+
+  // O smartphone, em pé, preso na parede como o tablet
+  q = fromHandset(p);
+  size = HANDSET_SIZE;
+  add(m, roundedSlab(q, vec3(size.xy, size.z * .5), 7.), HANDSET);
+  add(m, cylz(vec3(abs(q.x) - size.x * .6, q.y + size.y + 3., q.z), 5., 3.2, .9), GOLD);
+
+  // Os cabos (pedido do dono): brancos, com a pontinha de plástico, como o do telão do laboratório, do teto até o tablet e o smartphone.
+  // Continuam vermelhos o da antena e o do tablet até o controle remoto
+  float cord = uMode == 1 ? max(uPower[0], 1.45) : uPower[0];
+  // No tablet, entra pela lateral direita, onde dá para vê-lo
+  vec3 plug = TABLET_AT + vec3(TABLET_SIZE.x, 12., 4.), turn = plug + vec3(18., 22., -1.);
+  add(m, box(p - plug - vec3(5., 0, 0), vec3(5.5, 2.8, 2.2), 1.), PLASTIC);
+  add(m, cap(p, vec3(turn.x, H - 6., turn.z), turn, cord), PLASTIC);
+  add(m, cable(p, turn, vec3(turn.x, plug.y, turn.z), plug + vec3(10., 0, 0), cord), PLASTIC);
+  // Dali de baixo sai o do controle, que faz uma barriga e entra na lateral dele
+  plug = TABLET_AT + vec3(TABLET_SIZE.x, -TABLET_SIZE.y + 14., 4.);
+  add(m, cable(p, plug, vec3(plug.x + 34., 14., (plug.z + REMOTE_AT.z) * .5), REMOTE_AT + vec3(REMOTE_HALF.x - 1., 0, 0), cord), WIRE);
+  // No smartphone, entra por baixo, como o de um carregador
+  plug = HANDSET_AT + vec3(0, -HANDSET_SIZE.y, 4.);
+  turn = vec3(plug.x + HANDSET_SIZE.x + 14., plug.y + 14., BACK + 3.);
+  add(m, box(p - plug + vec3(0, 5., 0), vec3(2.8, 5.5, 2.2), 1.), PLASTIC);
+  add(m, cap(p, vec3(turn.x, H - 6., turn.z), turn, cord), PLASTIC);
+  vec3 low = vec3((turn.x + plug.x) * .5 + 4., plug.y - 20., BACK + 4.);
+  add(m, min(cable(p, turn, vec3(turn.x, low.y, low.z), low, cord), cable(p, low, vec3(plug.x, low.y, low.z), plug - vec3(0, 10., 0), cord)), PLASTIC);
+  vec3 up = vec3(-W + 9., H - 6., BACK + 3.);
+  add(m, cap(p, up, vec3(up.x, 40., up.z), cord), WIRE);
+  add(m, cable(p, vec3(up.x, 40., up.z), vec3(up.x, 1.5, up.z + 6.), ANTENNA_AT + vec3(-TOWER_SIZE.x + 2., 3., -4.), cord), WIRE);
+}
+
 vec2 map(vec3 p) {
   vec2 m = vec2(1e4, 0.);
   if (uPiece == SHAFT) { shaft(m, p); return m; }
@@ -1830,7 +2023,8 @@ vec2 map(vec3 p) {
   }
   if (uMode != 1) shell(m, p);
   if (room == 0) bedroom(m, p);
-  if (room == 1 || room == 2 || room == 4 || room == 5 || room == 7 || room == 8 || room == 9) airAndPower(m, p);
+  // O quarto chama a dele
+  if (!ALL_GLASS && room != 0) airAndPower(m, p);
   if (!ALL_GLASS) exhaust(m, p);
   if (room == 5) kitchen(m, p);
   if (room == 4) { waterworks(m, p); spareParts(m, p); toilet(m, p); }
@@ -1838,6 +2032,7 @@ vec2 map(vec3 p) {
   if (room == 7) storage(m, p);
   if (room == 8) clinic(m, p);
   if (room == 9) lab(m, p);
+  if (room == 10) radar(m, p);
   return m;
 }
 
@@ -2305,18 +2500,44 @@ vec3 cuttingMat(vec2 u, float worn, out float gloss) {
   gloss = mix(.35, .1, path);
   return c;
 }
-/** O que cobre a parede do fundo de cada ambiente. */
-vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : room == 7 ? pegboard(u) : room == 8 ? cardiogram(u) : room == 9 ? solar(u) : cardboard(u); }
 /**
- * Teto, só pintado (pedido do dono): nas salas de energia e de água, no ambiente clínico e no laboratório, igual ao piso, sem o caminho gasto; na cozinha,
+ * Piso, paredes e teto da sala de localização (pedido do dono: todos com o desenho do piso): mouse pads gigantes, desses que cobrem a mesa
+ * (80 x 30 cm), estampados com um radar. Os anéis são ondas que saem de um ponto do piso, e por isso se encontram em todas as quinas. `p`: o
+ * ponto na sala; `n`: para onde o pano olha; `u`: o ponto, no plano do pano. `worn`: como em rubber; só o piso tem a costura vermelha e o caminho gasto.
+ */
+vec3 mousePad(vec3 p, vec3 n, vec2 u, float worn, out float gloss) {
+  // A trama do tecido
+  vec3 c = vec3(.042, .05, .056) * (.9 + .25 * noise(u * vec2(1.5, .8))) * (.9 + .2 * fbm(u * .03));
+  vec3 k = p - vec3(0, 0, -28.);
+  float r = length(k), flat_ = length(k.xz), a = atan(k.z, k.x);
+  // Onde a onda chega quase de raspão, o anel sairia grosso: a largura é medida no plano do pano
+  float graze = max(length(k - n * dot(k, n)) / max(r, 1.), .05);
+  float ring = smoothstep(1.5, .7, abs(mod(r + 27., 54.) - 27.) / graze) * step(20., r);
+  float spoke = smoothstep(1.3, .6, abs(fract(a / 6.2832 * 12. + .5) - .5) / 12. * 6.2832 * flat_) * step(20., flat_);
+  float beam = smoothstep(.75, 0., mod(a + 2.2, 6.2832)) * smoothstep(0., .012, mod(a + 2.2, 6.2832));
+  c = mix(c, vec3(.05, .42, .2), max(.62 * ring, .3 * spoke));
+  c += vec3(.01, .1, .045) * beam * smoothstep(330., 60., r);
+  if (worn > 0.) c = mix(c, vec3(.6, .02, .025), .9 * smoothstep(2.6, 1.8, min(min(u.y - BACK, 92. - u.y), W - abs(u.x))) * step(.3, fract((u.x + u.y) * .2)));
+  float off = abs(u.y - 44.) + (fbm(u * vec2(.018, .05) + 21.) - .5) * 34.;
+  float path = smoothstep(40., 16., off) * worn;
+  c = mix(c, vec3(.1, .105, .105) * (.65 + .6 * noise(u * vec2(.05, .6) + 150.)), path * .5);
+  gloss = .12;
+  return c;
+}
+vec3 radarWall(vec3 p, vec2 u) { float gloss; return mousePad(p, vec3(0, 0, 1.), u, 0., gloss); }
+/** O que cobre a parede do fundo de cada ambiente. */
+vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : room == 7 ? pegboard(u) : room == 8 ? cardiogram(u) : room == 9 ? solar(u) : room == 10 ? radarWall(vec3(u, BACK), u) : cardboard(u); }
+/**
+ * Teto, só pintado (pedido do dono): nas salas de energia e de água, no ambiente clínico, no laboratório e na sala de localização, igual ao piso, sem o caminho gasto; na cozinha,
  * igual às paredes, com as fileiras a partir da quina do fundo. `u`: x e z.
  */
-bool paintedCeiling() { return room == 2 || room == 4 || room == 5 || room == 8 || room == 9; }
+bool paintedCeiling() { return room == 2 || room == 4 || room == 5 || room == 8 || room == 9 || room == 10; }
 vec3 ceilingColor(vec2 u, out float gloss) {
   if (room == 2) return rubber(u, 0., gloss);
   if (room == 4) return blueTiles(u, 0., gloss);
   if (room == 8) return vinyl(u, 0., gloss);
   if (room == 9) return cuttingMat(u, 0., gloss);
+  if (room == 10) return mousePad(vec3(u.x, H, u.y), vec3(0, 1., 0), u, 0., gloss);
   gloss = .75;
   return metro(vec2(u.x, u.y - BACK));
 }
@@ -2793,9 +3014,105 @@ vec3 labColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirror, i
   gloss = .5;
   return vec3(.78, .79, .8);
 }
+/** Uma pintura da folha de paint-radar.js. `i`: qual, na ordem de RADAR_PRINTS, em bake-rooms.mjs. */
+vec3 radarPrint(int i, vec2 u) {
+  u = clamp(u, .006, .994);
+  return pow(textureLod(uRadarSheet, uRadarPrints[i].xy + u * uRadarPrints[i].zw, .6).rgb, vec3(2.2));
+}
+vec3 radarColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirror, inout vec3 glow) {
+  if (id == TABLET) {
+    vec3 q = p - TABLET_AT, size = TABLET_SIZE;
+    gloss = .8;
+    vec2 u = q.xy / (size.xy - 5.);
+    if (n.z > .6 && q.z > size.z && max(abs(u.x), abs(u.y)) < 1.) {
+      // A tela é acesa, e sem reflexo, como a do telão do laboratório
+      gloss = 0.;
+      glow = radarPrint(0, u * .5 + .5) * 1.45;
+      return vec3(.004);
+    }
+    return n.z > .6 ? vec3(.01) : vec3(.3, .31, .33);
+  }
+  if (id == HANDSET) {
+    vec3 q = fromHandset(p), size = HANDSET_SIZE;
+    gloss = .85;
+    vec2 u = q.xy / (size.xy - 2.2);
+    if (n.z > .6 && q.z > 0. && max(abs(u.x), abs(u.y)) < 1. && length(max(abs(q.xy) - size.xy + 8., 0.)) < 5.8) {
+      // A tela é acesa, sem reflexo, com a câmera em um furo no alto
+      gloss = 0.;
+      if (length(q.xy - vec2(0, size.y - 7.)) < 1.8) return vec3(.004);
+      // O pedaço do mapa que aparece: a altura inteira, em volta de PHONE_VIEW
+      float wide = H * (size.x - 2.2) / (size.y - 2.2);
+      vec2 at = vec2((PHONE_VIEW + u.x * wide * .5) / (2. * W), u.y * .5) + .5;
+      glow = pow(textureLod(uStreetMap, at, .4).rgb, vec3(2.2)) * .85;
+      return vec3(.004);
+    }
+    return n.z > .6 ? vec3(.008) : vec3(.4, .41, .43);
+  }
+  if (id == REMOTE) {
+    vec3 q = fromRemote(p);
+    gloss = .35;
+    float up = dot(n, vec3(0, cos(uRadar[10]), sin(uRadar[10])));
+    return up > .5 ? radarPrint(1, vec2(q.x, -q.z) / REMOTE_HALF * .5 + .5) : vec3(.012, .013, .016);
+  }
+  if (id == COMPASS) {
+    vec3 q = fromCompass(p);
+    gloss = .85;
+    if (n.x < -.5 && length(q.xy) < COMPASS_SIZE.x - 2.9) return radarPrint(2, q.xy / (2. * (COMPASS_SIZE.x - 2.8)) + .5);
+    mirror = .15;
+    return vec3(.7, .44, .13);
+  }
+  if (id == TRACKER) {
+    vec3 q = fromTracker(p);
+    gloss = .7;
+    if (q.z > 1. && length(q.xy) < TRACKER_SIZE.x - 1.) return radarPrint(3, q.xy / (2. * TRACKER_SIZE.x) + .5);
+    return vec3(.55, .57, .59);
+  }
+  if (id == GLOBE) {
+    vec3 q = normalize(fromGlobe(p));
+    gloss = .7;
+    // As Américas viradas para o vidro
+    return radarPrint(4, vec2(fract(atan(q.x, q.z) / 6.2832 + .5 - .14), asin(clamp(q.y, -1., 1.)) / 3.14159 + .5));
+  }
+  if (id == DOMINO) {
+    float side = p.x < REMOTE_AT.x ? -1. : 1.;
+    vec2 u = vec2(p.x - REMOTE_AT.x - side * DOMINO_APART, p.y - DOMINO_HALF.y) / DOMINO_HALF.xy * .5 + .5;
+    gloss = .5;
+    return n.z > .5 ? radarPrint(side < 0. ? 5 : 6, u) : vec3(.76, .7, .58);
+  }
+  if (id == DIE) {
+    vec2 cell;
+    vec3 q = fromDie(p, cell) / uRadar[44];
+    gloss = .7;
+    bool red = mod(cell.x + cell.y + 4., 2.) < .5;
+    // As faces opostas somam 7, como em um dado de verdade: `front`, `top` e a que sobra
+    float front = mod(cell.x * 2. + cell.y * 3. + 7., 6.) + 1., top = mod(front, 6.) + 1.;
+    if (front + top == 7.) top = mod(top, 6.) + 1.;
+    float side = 6. - min(front, 7. - front) - min(top, 7. - top);
+    vec3 a = abs(n);
+    float d = a.z > a.x && a.z > a.y ? pips(q.xy, front) : a.y > a.x ? pips(q.xz, top) : pips(q.zy, side);
+    return mix(red ? vec3(.66, .014, .02) : vec3(.86, .52, .02), red ? vec3(.86) : vec3(.016), smoothstep(.21, .16, d));
+  }
+  if (id == CHART) {
+    vec3 q = fromChart(p);
+    gloss = .06;
+    return q.z > 0. ? radarPrint(7, clamp(vec2(q.x / uRadar[48] * .5 + .5, q.y / uRadar[49]), .002, .998)) : vec3(.5, .34, .16);
+  }
+  if (id == TART) {
+    // Alumínio pintado de vermelho, com riscos de uso (pedido do dono; antes, sem pintura e com o alfinete vermelho)
+    gloss = .8; mirror = .05;
+    return vec3(.66, .02, .024) * (.86 + .2 * noise(p.xy * vec2(.5, 1.3)));
+  }
+  if (id == TART_PIN) { gloss = .85; return vec3(.78, .77, .74); }
+  if (id == PINHEAD) { gloss = .85; return vec3(.68, .016, .02); }
+  if (id == TOWER) { gloss = .7; mirror = .04; return vec3(.03, .028, .028); }
+  if (id == STEEL) { gloss = .9; mirror = .25; return vec3(.56, .57, .58); }
+  gloss = .3;
+  return vec3(.03, .032, .036);
+}
 vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out vec3 glow) {
   gloss = .08; mirror = 0.; glow = vec3(0);
   if (id == STRIPE + 200.) { gloss = .55; return pipeColor(p) * .8; }
+  if (id > RADAR_AT) return radarColor(id, p, n, gloss, mirror, glow);
   id = mod(id, 100.);
   // Da sala de vidro, só não são de vidro a porta e a tábua do teto da sala de baixo
   if (ALL_GLASS && id != DOOR && !(id == FLOOR && p.y < -SLAB * .5)) return clearGlass(p, n, gloss, glow);
@@ -2833,6 +3150,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
       return pegboard(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y));
     }
     if (room == 9) { gloss = .7; return solar(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y)); }
+    if (room == 10) return mousePad(p, abs(n.z) > .5 ? vec3(0, 0, 1.) : vec3(1., 0, 0), u, 0., gloss);
     if (room == 8) return cardiogram(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
     return cardboard(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
   }
@@ -2850,6 +3168,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     if (room == 5) { c = shards(p.xz, gloss); mirror = 0.; }
     if (room == 8) { c = vinyl(p.xz, 1., gloss); mirror = 0.; }
     if (room == 9) { c = cuttingMat(p.xz, 1., gloss); mirror = 0.; }
+    if (room == 10) { c = mousePad(vec3(p.x, 0, p.z), vec3(0, 1., 0), p.xz, 1., gloss); mirror = 0.; }
     if (room == 2) {
       c = rubber(p.xz, 1., gloss);
       mirror = 0.;
