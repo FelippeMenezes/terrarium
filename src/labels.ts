@@ -4,7 +4,7 @@
 import type { AttributeId } from './sim/residents/attributes.ts';
 import type { Mood } from './sim/residents/mood.ts';
 import type { Build, ClothesId, Gender, Slot } from './sim/residents/wardrobe.ts';
-import type { Activity, HairStyle } from './sim/types.ts';
+import type { Activity, CommonHair } from './sim/types.ts';
 
 export const MOOD_LABELS: Record<Mood, string> = {
   healthy: 'Saudável',
@@ -13,7 +13,7 @@ export const MOOD_LABELS: Record<Mood, string> = {
   dissatisfied: 'Insatisfeito',
 };
 
-export const HAIR_STYLE_LABELS: Record<HairStyle, string> = {
+export const HAIR_STYLE_LABELS: Record<CommonHair, string> = {
   short: 'Curto',
   long: 'Comprido',
   curly: 'Cacheado',
@@ -62,6 +62,7 @@ export const CLOTHES_LABELS: Record<ClothesId, string> = {
   'tank-basic': 'Regata básica',
   'tank-racer': 'Regata nadador',
   'tank-jersey': 'Regata de basquete',
+  'puffer-jacket': 'Jaqueta acolchoada',
   pants: 'Calça',
   shorts: 'Bermuda',
   sneakers: 'Tênis',

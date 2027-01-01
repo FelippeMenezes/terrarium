@@ -2,6 +2,7 @@ import { session, world } from '../session.ts';
 import { ArrivalPanel } from './ArrivalPanel.tsx';
 import { CameraPanel } from './CameraPanel.tsx';
 import { CreateForm } from './CreateForm.tsx';
+import { FindPanel } from './FindPanel.tsx';
 import { PerformancePanel } from './PerformancePanel.tsx';
 import { ResidentPanel } from './ResidentPanel.tsx';
 import { SoundPanel } from './SoundPanel.tsx';
@@ -17,6 +18,7 @@ export function App() {
   return (
     <>
       <h1>Terrarium</h1>
+      <FindPanel />
       <CreateForm />
       <ArrivalPanel />
       <ResidentPanel resident={selected} />

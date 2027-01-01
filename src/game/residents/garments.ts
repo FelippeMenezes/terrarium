@@ -21,7 +21,7 @@ interface Top extends Cloth {
   vNeck?: boolean;
   /** Só regata: onde a alça termina, e quanto a cava desce. */
   strap?: [outer: number, armhole: number];
-  print?: 'band' | 'ribs' | 'trim' | 'jersey';
+  print?: 'band' | 'ribs' | 'trim' | 'jersey' | 'puffer';
 }
 /** Corte de uma parte de baixo. */
 interface Bottom extends Cloth {
@@ -45,6 +45,8 @@ export const GARMENTS: Record<ClothesId, Garment> = {
   'tank-basic': { kind: 'top', fit: 0.35, sleeve: 0, hem: -0.8, neck: [2.9, 4], strap: [4.8, 5], print: 'ribs' },
   'tank-racer': { kind: 'top', fit: 0.3, sleeve: 0, hem: -0.8, neck: [2.6, 3.6], strap: [4.1, 6], print: 'trim' },
   'tank-jersey': { kind: 'top', fit: 0.9, sleeve: 0, hem: 1.6, neck: [2.8, 3.8], strap: [5.1, 5.4], print: 'jersey' },
+  // Jaqueta aberta sobre uma camisa polo, em uma pintura só.
+  'puffer-jacket': { kind: 'top', fit: 0.5, sleeve: 0.93, hem: 1.6, neck: [2.3, 1.7], print: 'puffer' },
   pants: { kind: 'bottom', fit: 0.5, leg: 0.82, print: 'jeans' },
   shorts: { kind: 'bottom', fit: 0.75, leg: 0.44, print: 'cargo' },
   sneakers: { kind: 'shoes', model: 'sneaker' },

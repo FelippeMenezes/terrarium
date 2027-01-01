@@ -2,7 +2,7 @@ import { PROJECT } from '../webgl/gl.ts';
 import { WAISTBAND } from './garments.ts';
 import { MATERIALS as M, POSITION_SCALE } from './modelFormat.ts';
 import { FIGURES, HEAD_SCALE } from './poses/index.ts';
-import { BONES, boneIndex } from './skeleton.ts';
+import { BONES, boneIndex, TEETH_SMILE } from './skeleton.ts';
 import { CHARTS, CUFF, LIMB, LOOSE_MAX, REGIONS } from './skinLayout.ts';
 
 // Os dois programas que a placa de vídeo roda para desenhar um Red, escritos em GLSL, a linguagem dela.
@@ -115,7 +115,7 @@ export const RESIDENT_VERTEX = `
 // as da régua do rosto (HEAD_SCALE), em que a cabeça tem uns 10 de raio.
 export const RESIDENT_FRAGMENT = `
   precision mediump float;
-  uniform vec3 uSkin, uHair, uCloth;
+  uniform vec3 uSkin, uHair, uHairTips, uCloth;
   uniform sampler2D uTopSkin, uBottomSkin;
   uniform vec3 uTopColor, uBottomColor;
   uniform float uFemale;
@@ -186,7 +186,8 @@ export const RESIDENT_FRAGMENT = `
       vec2 o = vec2(q.x / (1.5 + .5 * max(smile, 0.)), (curve + uFace[2] * .7) / (.25 + uFace[2] * 1.15));
       float hole = inside(length(o) - 1.);
       vec3 inner = o.y < -.3 ? vec3(.78, .3, .28) : vec3(.25, .05, .05);
-      if (o.y > .45 && smile > .3) inner = vec3(.96, .94, .9);
+      // Quem ri mostra a fileira de dentes inteira.
+      if (o.y > (smile > ${float(TEETH_SMILE)} ? .05 : .45) && smile > .3) inner = vec3(.96, .94, .9);
       color = mix(color, inner, hole);
       skin *= 1. - hole;
     } else {
@@ -222,7 +223,8 @@ export const RESIDENT_FRAGMENT = `
     } else if (is(${M.HAIR}.)) {
       gloss = .2;
       // As dobras entre as mechas escurecem, e as pontas pegam mais luz.
-      color = uHair * mix(vec3(.72, .56, .5), vec3(1.1), smoothstep(.45, .95, vSurface.x));
+      // No cabelo, o lugar na skin guarda outra coisa: o quanto este ponto já tem a cor das pontas.
+      color = mix(uHair, uHairTips, vSkin.x) * mix(vec3(.72, .56, .5), vec3(1.1), smoothstep(.45, .95, vSurface.x));
     } else if (is(${M.CLOTH}.)) { color = uCloth; gloss = .14; }
     else if (is(${M.SOLE}.)) color = vec3(.93, .91, .87);
     else if (is(${M.BREAD}.)) { gloss = .3; color = vec3(.89, .68, .4); }

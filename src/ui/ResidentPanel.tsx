@@ -1,20 +1,9 @@
-import { ACTIVITY_LABELS, ATTRIBUTE_LABELS, GENDER_LABELS, MOOD_LABELS } from '../labels.ts';
+import { ATTRIBUTE_LABELS, GENDER_LABELS, MOOD_LABELS } from '../labels.ts';
 import { session } from '../session.ts';
 import { ATTRIBUTE_IDS, MAX_ATTRIBUTE, MAX_LEVEL } from '../sim/residents/attributes.ts';
 import { FULL_ENERGY, HIGH_ENERGY, LOW_ENERGY, moodOf } from '../sim/residents/mood.ts';
-import { isRunning } from '../sim/world/pace.ts';
 import type { Resident } from '../sim/types.ts';
-
-/** O que o Red faz agora, em uma frase. */
-function statusOf(resident: Resident): string {
-  const { state, activity, romance, entering } = resident;
-  if (entering) return 'Agora: entrar no aquário';
-  if (romance) return 'Agora: namorar';
-  const label = ACTIVITY_LABELS[activity];
-  if (state === 'doing') return `Agora: ${label}`;
-  // "Indo comer", mas "Indo ao banheiro": o rótulo já começa com "ir"
-  return isRunning(resident) ? `Correndo para ${label}` : `Indo ${label.replace(/^ir /, '')}`;
-}
+import { statusOf } from './statusOf.ts';
 
 /** Como está o Red selecionado, ou uma dica quando não há nenhum. */
 export function ResidentPanel({ resident }: { resident: Resident | undefined }) {

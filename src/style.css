@@ -44,6 +44,20 @@ fieldset { margin: 0 0 8px; padding: 0; border: 0; }
   background: #0f2329; color: inherit; font: inherit; cursor: pointer;
 }
 .attribute button:disabled { opacity: .35; cursor: not-allowed; }
+.find { position: relative; margin-bottom: 16px; padding-bottom: 6px; border-bottom: 1px solid #34555d; }
+/* Por cima do formulário, e não entre ele e a busca: abrir e fechar não empurra o que o jogador ia clicar. */
+.found {
+  position: absolute; z-index: 1; top: 100%; left: 0; right: 0; max-height: 264px; overflow-y: auto;
+  margin: -8px 0 0; padding: 0; list-style: none;
+  border: 1px solid #4b7079; border-radius: 4px; background: #0f2329; box-shadow: 0 6px 14px rgba(0, 0, 0, .45);
+}
+.found button {
+  display: block; width: 100%; padding: 6px 8px; border: 0; border-bottom: 1px solid #1a363d;
+  background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.found button:hover, .found button:focus-visible { background: #24464f; outline-offset: -2px; }
+.found small { display: block; color: #a9c3c2; }
+.nobody { padding: 8px; }
 .camera { display: flex; gap: 6px; }
 .camera button, .secondary {
   flex: 1; padding: 7px 4px; border: 1px solid #4b7079; border-radius: 4px;

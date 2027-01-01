@@ -38,8 +38,10 @@ export type Activity =
   /** Comer à mesa da cozinha. */
   | 'eat';
 
-/** Curto, comprido, cacheado ou coque. */
-export type HairStyle = 'short' | 'long' | 'curly' | 'bun';
+/** Os cortes que o jogador pode escolher: curto, comprido, cacheado ou coque. */
+export type CommonHair = 'short' | 'long' | 'curly' | 'bun';
+/** Todos os cortes. O ondulado, muito comprido, é só da Aninha (setup/aninha.ts), e por isso não aparece no painel. */
+export type HairStyle = CommonHair | 'wavy';
 
 /** A aparência de um Red. As cores são textos no formato #rrggbb. */
 export interface Look {
@@ -48,6 +50,10 @@ export interface Look {
   skin: string;
   hair: string;
   hairStyle: HairStyle;
+  /** A cor das pontas do cabelo. Sem ela, ele é de uma cor só. */
+  hairTips?: string;
+  /** Ri de boca aberta quando está à toa e saudável. */
+  grin?: boolean;
   outfit: Outfit;
   /** Está com barriga de grávida. Quando e como a gravidez acaba, o dono ainda vai definir. */
   pregnant?: boolean;

@@ -23,6 +23,7 @@ describe('dados de um Red novo', () => {
     for (const color of ['red', '#fff', '#12345g', 'url(https://exemplo)']) {
       expect(problemWith(withLook({ skin: color }))).not.toBeNull();
       expect(problemWith(withLook({ hair: color }))).not.toBeNull();
+      expect(problemWith(withLook({ hairTips: color }))).not.toBeNull();
     }
   });
 

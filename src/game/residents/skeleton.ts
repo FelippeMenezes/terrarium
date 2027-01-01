@@ -9,6 +9,7 @@ import {
   dot,
   FIGURES,
   footSize,
+  HEAD,
   legOf,
   mul,
   NECK,
@@ -49,6 +50,8 @@ export const BONES = [
   'goggles',
   // O controle remoto do drone.
   'remote',
+  // As pontas do cabelo muito comprido, que descansam no corpo e acompanham o peito, e não a cabeça.
+  'tresses',
 ] as const;
 type Bone = (typeof BONES)[number];
 /** Posição de um osso nessa lista. */
@@ -132,6 +135,8 @@ export function toBones(pose: Solved, rest: Vec3[], size: number): Float32Array<
   set('head', pose.head, [0, 0, 0], pose.headAt);
   // A respiração estufa o tronco para a frente.
   const swell: Vec3 = [1, 1, 1 + pose.breath * 0.05];
+  // Gira com o peito, mas é medido a partir da cabeça, como todo cabelo: só assim um ponto pode seguir um pouco de cada um.
+  set('tresses', pose.chest, [0, 0, 0], add(joint(1), apply(pose.chest, [0, NECK + HEAD, 0.3])));
   set('hip', pose.hips, rest[0]!, joint(0), swell);
   set('spine', pose.spine, add(rest[0]!, [0, SPINE * SPINE_BENDS[0], 0]), pose.spineAt, swell);
   set('chest', pose.chest, rest[1]!, joint(1), swell);
@@ -185,6 +190,18 @@ export function toBones(pose: Solved, rest: Vec3[], size: number): Float32Array<
   else hide('remote', hands);
   out.set([pose.eyeOpen, pose.smile, pose.mouthOpen, ...pose.gaze], FACE);
   return out;
+}
+
+/** O sorriso de quem ri de boca aberta, e a abertura da boca. O shader mostra os dentes acima de TEETH_SMILE. */
+const GRIN = { smile: 2, mouth: 1.25 };
+/** Um sorriso mais largo que o de qualquer jeito (FACES): só quem ri chega a ele. */
+export const TEETH_SMILE = 1.5;
+/** A risada de quem tem esse traço (`Look.grin`): só à toa e saudável. Nas outras horas, quem manda no rosto é o jeito. */
+export function showGrin(pose: Float32Array, grin: boolean | undefined, clip: Clip, mood: Mood): void {
+  if (!grin || clip !== 'ride' || mood !== 'healthy') return;
+  const face = faceOf(pose);
+  face[1] = GRIN.smile;
+  face[2] = GRIN.mouth;
 }
 
 /** Animações do modelo 3D. De costas e de frente são o mesmo andar (ou correr), com o Red girado. */

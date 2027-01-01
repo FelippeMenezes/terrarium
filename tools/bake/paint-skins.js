@@ -29,6 +29,29 @@ function cuffTone(d) {
   return 0.05 * Math.sin(k * Math.PI) - 0.1 * smooth(0.25, 0, k) - 0.06 * line(d - CUFF.height * 0.72, 0.22);
 }
 
+/**
+ * Jaqueta acolchoada. Em pano preto a sombra não aparece: quem mostra os gomos é o brilho no alto de cada um.
+ * `along`: distância ao longo da peça, em unidades. `side`: -1 a 1, de um lado ao outro.
+ */
+function quilt(along, side) {
+  const k = (((along / 3.3) % 1) + 1) % 1;
+  const puckers = Math.sin(side * 17 + Math.floor(along / 3.3) * 2.3) * 0.03 * smooth(0.35, 0, Math.min(k, 1 - k));
+  return 0.47 + 0.075 * bump(k, 0.6, 0.24) - 0.24 * smooth(0.07, 0, Math.min(k, 1 - k)) + puckers;
+}
+/** A frente aberta da jaqueta, com a camisa polo por baixo: gola, abertura e dois botões. */
+function openFront(x, side, y) {
+  const wide = 1.5 + 1.7 * smooth(5, 17, y);
+  const edge = x - wide;
+  // O zíper, metade de cada lado
+  if (edge > 0) return edge < 0.45 ? 0.72 - 0.16 * smooth(0.25, 0.45, edge) : quilt(y, side) - 0.12 * smooth(1, 0.45, edge);
+  let tone = 0.36 - 0.12 * smooth(-0.6, 0, edge);
+  // A gola: duas abas que descem do pescoço
+  const flap = y - (13.2 + Math.abs(x - 1.5) * 0.9);
+  if (flap > 0) tone = 0.53 - 0.2 * smooth(0.4, 0, flap);
+  else if (x < 0.7 && y > 10) tone = Math.hypot(x, y - 11.2) < 0.34 ? 0.85 : 0.42 - line(x - 0.65, 0.14) * 0.12;
+  return tone;
+}
+
 /** Camisetas e regatas. Devolve o cinza e o quanto há de pano, em unidades até a borda. */
 function top(garment, { region, back, side, y }) {
   const { neck: [half, drop], sleeve, hem, strap, vNeck, print, fit } = garment;
@@ -37,6 +60,7 @@ function top(garment, { region, back, side, y }) {
   if (region === 'arm') {
     if (!sleeve) return null;
     const inside = (sleeve - y) * LIMB.arm;
+    if (garment.print === 'puffer') return { tone: inside < CUFF.height ? 0.5 + cuffTone(inside) : quilt(y * LIMB.arm, side), inside };
     tone += cuffTone(inside) + fold((y - 0.12 - side * 0.05) * LIMB.arm, 1.1) * smooth(1.6, 3, inside);
     return { tone, inside };
   }
@@ -53,6 +77,7 @@ function top(garment, { region, back, side, y }) {
   }
   const bottom = y + hem;
   const inside = Math.min(trim, bottom);
+  if (print === 'puffer') return { tone: back ? quilt(y, side) : openFront(x, side, y), inside };
   // Pano que junta na cintura, puxado da axila, e a sombra embaixo do peito
   const wide = 0.7 + fit * 0.6;
   tone += fold(y - 3.6 - x * 0.28 + (back ? 0.8 : 0), 1.2) * wide * smooth(0.15, 0.6, Math.abs(side));

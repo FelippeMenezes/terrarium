@@ -8,7 +8,7 @@ import { floorY } from '../scenery/rooms.ts';
 import { isTravelling } from './characters.ts';
 import { figureOf } from './poses/index.ts';
 import type { ResidentMotion } from './ResidentMotion.ts';
-import { blendPose, faceOf, modelClip, POSE_SIZE, samplePose, type ModelClip } from './skeleton.ts';
+import { blendPose, faceOf, modelClip, POSE_SIZE, samplePose, showGrin, type ModelClip } from './skeleton.ts';
 import { workYaw } from './work.ts';
 
 /** Duração da passagem de uma animação para outra, em milissegundos. */
@@ -104,6 +104,7 @@ export class Actor {
       this.changedAt = fresh ? -Infinity : now;
     }
     samplePose(pose, this.mood, figureOf(this.resident.look), clip, motion.cycle, this.resident.look.pregnant);
+    showGrin(pose, this.resident.look.grin, clip, this.mood);
     const time = (now - this.changedAt) / FADE;
     if (time < 1) {
       blendPose(pose, from, 1 - time * time * (3 - 2 * time));

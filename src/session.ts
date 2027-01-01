@@ -1,6 +1,7 @@
 // Ponto de encontro das três partes do jogo: a simulação (src/sim), o desenho (src/game) e o painel (src/ui).
 // O desenho e o painel não se conhecem. Os dois leem o `world` e trocam recados pela `session`.
 
+import { startingRed } from './setup/aninha.ts';
 import { createDemoAquarium } from './setup/demoAquarium.ts';
 import { sampleEnergies, sampleRed } from './setup/sampleReds.ts';
 import { readUrlOptions } from './setup/urlOptions.ts';
@@ -14,7 +15,7 @@ export const { forceCanvas } = options;
 
 /** O mundo do jogo. A semente é a hora em que ele abre: a vida dos Reds é diferente a cada vez. */
 export const world = new World(Date.now(), createDemoAquarium(), sampleRed);
-sampleEnergies(options.population, createRandom(Date.now())).forEach((energy, i) => world.add(sampleRed(i), energy));
+sampleEnergies(options.population, createRandom(Date.now())).forEach((energy, i) => world.add(startingRed(i), energy));
 
 /** Aproximar, afastar, enquadrar o mapa inteiro ou seguir um Red. */
 type CameraRequest = 'in' | 'out' | 'all' | { follow: number };
