@@ -13,6 +13,8 @@ export type Activity =
   | 'glass'
   /** Só tipo de sala: a de vidro com a tampa por onde chegam os Reds. Quem está nela também fica à toa. */
   | 'entrance'
+  /** Só tipo de sala: a de localização de novos Reds, com um radar de enfeite. Quem está nela também fica à toa. */
+  | 'radar'
   /** Abrir gavetas e armários e escrever à mesa, no depósito. Os itens guardados nele ainda não existem. */
   | 'storage'
   /** Olhar as cartelas, pensar diante do relógio e do esqueleto e escrever, à mesa, no ambiente clínico. O que a pesquisa rende ainda não existe. */

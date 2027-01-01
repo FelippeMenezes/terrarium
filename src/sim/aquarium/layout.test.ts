@@ -30,6 +30,13 @@ describe('Layout: salas', () => {
     expect(new Layout([...plan].reverse())).toEqual(new Layout(plan));
   });
 
+  it('a sala de localização só existe com dois módulos, e é uma por aquário', () => {
+    expect(sizes(layoutOf('rri', 'iii'))).toEqual(['radar 2', 'idle 1', 'idle 3']);
+    expect(() => layoutOf('r|i')).toThrow('não existe com 1');
+    expect(() => layoutOf('rrr')).toThrow('não existe com 3');
+    expect(() => layoutOf('rr', 'rr')).toThrow('Só pode haver uma');
+  });
+
   it('recusa peças sobrepostas ou fora do aquário', () => {
     expect(() => new Layout([
       { kind: 'eat', floor: 0, cell: 0 }, { kind: 'elevator', floor: 0, cell: 2 },

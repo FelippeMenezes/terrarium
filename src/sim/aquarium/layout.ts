@@ -1,4 +1,4 @@
-import { HATCH, middlesOf, type Modules, type Obstacle, obstaclesOf, workSpotsOf } from '../furniture/index.ts';
+import { HATCH, isUnique, middlesOf, type Modules, type Obstacle, obstaclesOf, sizesOf, workSpotsOf } from '../furniture/index.ts';
 import type { Activity, Stop } from '../types.ts';
 import {
   CELL_WIDTH, CELLS, DOOR_DEPTH, FLOORS, FREE_DEPTH, MODULE_CELLS, MODULE_WIDTH, SHAFT_WIDTH,
@@ -79,6 +79,7 @@ export class Layout {
     for (let floor = 0; floor < FLOORS; floor++) {
       this.arrange(plan.filter((piece) => piece.floor === floor).sort((a, b) => a.cell - b.cell));
     }
+    this.checkRooms();
     this.connectElevators();
     this.addDoors();
   }
@@ -211,6 +212,16 @@ export class Layout {
     const fits = entrance.length === MAX_MODULES
       && entrance.every(({ floor, cell }) => floor === entrance[0]!.floor && cell < MAX_MODULES * MODULE_CELLS);
     if (entrance.length && !fits) throw new Error('A sala de entrada é uma só, grande e encostada na parede esquerda.');
+  }
+
+  /** Recusa uma sala em um tamanho que não existe, ou repetida, se só pode haver uma. Só se sabe o tamanho depois de fundir os módulos. */
+  private checkRooms(): void {
+    const seen = new Set<Activity>();
+    for (const { activity, modules } of this.rooms) {
+      if (!sizesOf(activity).includes(modules)) throw new Error(`A sala ${activity} não existe com ${modules} módulo(s).`);
+      if (isUnique(activity) && seen.has(activity)) throw new Error(`Só pode haver uma sala ${activity} no aquário.`);
+      seen.add(activity);
+    }
   }
 
   /** Um andar, da esquerda para a direita: funde módulos iguais e vizinhos, até MAX_MODULES. */

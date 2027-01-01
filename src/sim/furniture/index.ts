@@ -18,6 +18,7 @@ export * from './entrance.ts';
 export * from './storage.ts';
 export * from './clinic.ts';
 export * from './lab.ts';
+export * from './radarRoom.ts';
 export * from './ownPaths.ts';
 export * from './workSpots.ts';
 export * from './obstacles.ts';

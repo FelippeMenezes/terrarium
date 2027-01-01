@@ -151,11 +151,11 @@ function lockRooms(plan: Placement[], random: () => number): Placement[] {
 }
 
 /**
- * Troca salas vazias e abertas por salas de trabalho, uma de cada tamanho em que o ambiente existe. Cada uma em um
+ * Troca salas vazias e abertas por salas de trabalho, ou pela de localização, uma de cada tamanho em que o ambiente existe. Cada uma em um
  * andar: vizinhas, elas se fundiriam. Se não houver sala vazia do tamanho exato, usa um pedaço de uma maior.
  */
 export function addWorkRooms(
-  plan: Placement[], random: () => number, kind: 'generate' | 'water' | 'cook' | 'storage' | 'clinic' | 'lab', sizes = [...sizesOf(kind)].reverse(),
+  plan: Placement[], random: () => number, kind: 'generate' | 'water' | 'cook' | 'storage' | 'clinic' | 'lab' | 'radar', sizes = [...sizesOf(kind)].reverse(),
 ): Placement[] {
   let current = plan;
   const floors = new Set<number>();
