@@ -54,6 +54,10 @@ export const BONES = [
   'tresses',
   // O alfinete de cabeça redonda que serve de martelo, e a agulha de bordar.
   'hammer', 'needle',
+  // A arma na mão, qualquer que seja.
+  'weapon',
+  // As duas metades da corda do arco, que esticam quando ela é puxada, e a flecha.
+  'cordHigh', 'cordLow', 'arrow',
 ] as const;
 type Bone = (typeof BONES)[number];
 /** Posição de um osso nessa lista. */
@@ -190,6 +194,16 @@ export function toBones(pose: Solved, rest: Vec3[], size: number): Float32Array<
   } else hide('goggles', hands);
   if (pose.remote) set('remote', mul(pose.body, pose.remote.turn), [0, 0, 0], apply(pose.body, pose.remote.at));
   else hide('remote', hands);
+  if (pose.weapon) set('weapon', mul(pose.body, pose.weapon.turn), [0, 0, 0], apply(pose.body, pose.weapon.at));
+  else hide('weapon', hands);
+  for (const [bone, end] of [['cordHigh', 'high'], ['cordLow', 'low']] as const) {
+    if (!pose.cord) { hide(bone, hands); continue; }
+    // O modelo é um fio em pé, de comprimento 1: aqui ele ganha a direção e o tamanho
+    const way = sub(pose.cord.at, pose.cord[end]);
+    set(bone, mul(pose.body, arc([0, 1, 0], unit(way))), [0, 0, 0], apply(pose.body, pose.cord[end]), [1, Math.hypot(...way), 1]);
+  }
+  if (pose.arrow) set('arrow', mul(pose.body, pose.arrow.turn), [0, 0, 0], apply(pose.body, pose.arrow.at));
+  else hide('arrow', hands);
   // Os dois sobem a partir da mão
   for (const bone of ['hammer', 'needle'] as const) {
     const held = pose[bone];
@@ -226,8 +240,8 @@ export function modelClip(clip: Clip): ModelClip {
   return clip === 'runAway' || clip === 'runToward' ? 'run' : clip;
 }
 
-/** Quem está parado tem um ciclo de quase 10 segundos: por isso, mais amostras. */
-const samplesIn = (clip: ModelClip) => (clip === 'ride' ? 96 : 32);
+/** Quem está parado tem um ciclo de quase 10 segundos, e o coice de um tiro dura um instante: por isso, mais amostras. */
+const samplesIn = (clip: ModelClip) => (clip === 'ride' || clip === 'rifle' || clip === 'bow' ? 96 : 32);
 /** Nestas, quem vira o Red é o jogo: a pose sai de frente. */
 const FORWARD: ModelClip[] = [
   'walk',
@@ -273,6 +287,8 @@ const FORWARD: ModelClip[] = [
   'wire',
   'design',
   'fit',
+  'rifle',
+  'bow',
 ];
 const tables = new Map<string, Float32Array[]>();
 

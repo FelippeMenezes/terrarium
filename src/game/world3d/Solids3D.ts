@@ -5,7 +5,7 @@ import { COLOR_FRAGMENT } from '../webgl/ColorMesh.ts';
 import { createProgram, PROJECT, useProgram, type Program, type View } from '../webgl/gl.ts';
 import { Mesh } from '../webgl/Mesh.ts';
 
-// O que se mexe no ateliê e na academia, em 3D. As contas estão em atelierMachines.ts e gymMachines.ts, e a forma, em atelierShapes.ts e gymShapes.ts.
+// O que se mexe no ateliê, na academia e no estande de tiro, em 3D. As contas estão em atelierMachines.ts, gymMachines.ts e rangeMachines.ts, e a forma, em atelierShapes.ts, gymShapes.ts e rangeShapes.ts.
 
 const VERTEX = `
   attribute vec3 aPoint;   // x, altura e profundidade, a partir do eixo da peça

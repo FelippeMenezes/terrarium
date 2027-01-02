@@ -6,7 +6,7 @@ describe('aquário que está no ar', () => {
   const layout = createDemoAquarium();
   const roomsOf = (activity: Activity) => layout.rooms.filter((room) => room.activity === activity);
 
-  it.each(['bedroom', 'generate', 'water', 'cook', 'storage', 'clinic', 'lab', 'gym'] as const)('%s: uma sala de cada tamanho, e nenhuma trancada', (activity) => {
+  it.each(['bedroom', 'generate', 'water', 'cook', 'storage', 'clinic', 'lab', 'gym', 'range'] as const)('%s: uma sala de cada tamanho, e nenhuma trancada', (activity) => {
     expect(roomsOf(activity).map(({ modules }) => modules).sort()).toEqual([1, 2, 3]);
     expect(roomsOf(activity).some(({ locked }) => locked)).toBe(false);
   });
@@ -27,6 +27,6 @@ describe('aquário que está no ar', () => {
 
   it('da entrada se chega aos três depósitos, aos três ambientes clínicos, aos três laboratórios e às três academias', () => {
     const entrance = { x: layout.entrance!.left + 1, floor: layout.entrance!.floor };
-    expect([...roomsOf('storage'), ...roomsOf('clinic'), ...roomsOf('lab'), ...roomsOf('gym')].every(({ left, floor }) => layout.reachable(entrance, { x: left, floor }))).toBe(true);
+    expect([...roomsOf('storage'), ...roomsOf('clinic'), ...roomsOf('lab'), ...roomsOf('gym'), ...roomsOf('range')].every(({ left, floor }) => layout.reachable(entrance, { x: left, floor }))).toBe(true);
   });
 });

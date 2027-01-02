@@ -86,7 +86,7 @@ function secondsAt(world: WorldState, { spot, activity }: Resident): number {
     case 'fountain': return DRINK_SECONDS;
     case 'toilet': return VISIT.seconds;
     case 'stove': return lasting(world, COOK_SECONDS);
-    case 'wheel': case 'filter': case 'valve': return lasting(world, WORK_SECONDS);
+    case 'wheel': case 'filter': case 'valve': case 'rifle': case 'bow': return lasting(world, WORK_SECONDS);
     default: return lasting(world, REST_SECONDS);
   }
 }

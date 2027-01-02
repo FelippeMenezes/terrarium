@@ -1,4 +1,4 @@
-import { DINER, STORAGE } from '../../../sim/furniture/index.ts';
+import { DINER, RANGE, STORAGE } from '../../../sim/furniture/index.ts';
 
 /** À mesa, cada um se vira para o meio dela. */
 const TABLE_YAW = (({ stoolFront, stoolBack }) => (
@@ -53,6 +53,9 @@ export const WORK_YAW = {
   // Na academia: de frente para o vidro, com a barra nas costas; e de lado, para o puxador, à direita
   lift: 0,
   pull: 1.25,
+  // No estande, de lado e um pouco de costas: cada um de frente para o seu alvo
+  rifle: Math.atan2(RANGE.shot.x, -RANGE.shot.depth),
+  bow: Math.atan2(RANGE.shot.x, -RANGE.shot.depth),
   // Um pouco virado, como a cadeira
   settle: Math.PI - STORAGE.chair.turn,
   write: Math.PI - STORAGE.chair.turn,

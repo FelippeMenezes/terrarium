@@ -78,7 +78,7 @@ export const goggles: Act = (t, b) => {
 };
 
 /** Com os óculos no rosto. */
-const WORN = { at: [0, 0, 0] as Vec3, worn: 1 };
+export const WORN = { at: [0, 0, 0] as Vec3, worn: 1 };
 
 /** O choque: o corpo todo duro e tremendo, braços abertos, cabeça para trás. Repete-se várias vezes por segundo. */
 export const shock: Act = (t, b) => {

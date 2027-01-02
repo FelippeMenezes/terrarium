@@ -13,4 +13,5 @@ export { LENSES } from './growthWork.ts';
 export { SCREEN_TURN } from './labWork.ts';
 export { gripAt, holdAt } from './storageWork.ts';
 export { HAMMER, HAMMER_HEAD } from './atelierWork.ts';
+export { WEAPON_IN } from './rangeWork.ts';
 export { WORK_YAW } from './workYaw.ts';

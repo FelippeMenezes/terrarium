@@ -1,4 +1,4 @@
-// Os postos de trabalho das salas de energia (rodas) e de água (registros e filtros), e quem dá a vez em qualquer sala de
+// Os postos das salas de energia (rodas) e de água (registros e filtros) e do estande de tiro (raias), e quem dá a vez em qualquer sala de
 // trabalho cheia. As regras são do dono. Na cozinha, no depósito, no ambiente clínico e no laboratório não há posto fixo: os Reds se revezam
 // (pairs.ts), e na fábrica e no ateliê, também (shiftRoutine.ts).
 
@@ -10,7 +10,7 @@ import type { Resident } from '../types.ts';
 import { isTaken } from './occupancy.ts';
 import { middleOf, pick, type WorldState } from './WorldState.ts';
 
-const POSTS: ReadonlySet<SpotKind> = new Set<SpotKind>(['wheel', 'valve', 'filter']);
+const POSTS: ReadonlySet<SpotKind> = new Set<SpotKind>(['wheel', 'valve', 'filter', 'rifle', 'bow']);
 /** Este lugar é um posto, em que o Red fica até o jogador o tirar? O bebedouro e o banheiro da sala de água não são. */
 export const isPost = (spot: SpotKind | null): boolean => spot !== null && POSTS.has(spot);
 
@@ -26,7 +26,7 @@ export const firstFreePost = (world: WorldState, room: Room, resident: Resident)
 
 /**
  * Quem sai da sala cheia para outro entrar: o que tem menos da habilidade daquele trabalho (WORK_ATTRIBUTE: Vigor na
- * energia, Observação na água, Agilidade na cozinha). No depósito, no ambiente clínico, no laboratório, na fábrica, no ateliê e na academia, que ainda não têm a sua, e no empate, o de menos pontos somando todos os VALORES. Se ainda houver empate, um deles, por
+ * energia, Observação na água, Agilidade na cozinha). No depósito, no ambiente clínico, no laboratório, na fábrica, no ateliê, na academia e no estande de tiro, que ainda não têm a sua, e no empate, o de menos pontos somando todos os VALORES. Se ainda houver empate, um deles, por
  * sorteio. Quem ainda está a caminho também conta, menos quem está chegando agora (`newcomer`).
  */
 export function whoLeaves(world: WorldState, room: Room, newcomer: Resident): Resident | undefined {

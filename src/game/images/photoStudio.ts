@@ -4,7 +4,7 @@ import type { Look } from '../../sim/types.ts';
 import {
   CHARACTER_SCALE, type Clip, CLIPS, FRAME_HEIGHT, frameTime, FRAME_WIDTH, GROUND, moodShown, SHEET_COLUMNS, TILT,
 } from '../residents/characters.ts';
-import { figureOf, FIGURES, footSize, solve, WORK_YAW } from '../residents/poses/index.ts';
+import { figureOf, FIGURES, footSize, solve, WEAPON_IN, WORK_YAW } from '../residents/poses/index.ts';
 import { type Posed, ResidentModels } from '../residents/ResidentModels.ts';
 import { BONES, POSE_SIZE, restingPan, restJoints, showGrin, toBones } from '../residents/skeleton.ts';
 import type { View } from '../webgl/gl.ts';
@@ -146,7 +146,7 @@ export class PhotoStudio {
         tilt(pose);
         const red: Posed = {
           x: 0, y: 0, depth: 0, yaw: 0, shaft: null, pose, light: LIGHT,
-          mood: shown, resident: { look },
+          mood: shown, resident: { look }, weapon: WEAPON_IN[clip],
         };
         gl.viewport(column * frame.width, 0, frame.width, frame.height);
         gl.scissor(column * frame.width, 0, frame.width, frame.height);

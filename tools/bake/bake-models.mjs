@@ -8,9 +8,10 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { CHARACTER_SCALE } from '../../src/game/residents/characters.ts';
 import { GARMENTS } from '../../src/game/residents/garments.ts';
 import { MATERIALS as M, POSITION_SCALE, VERTEX_BYTES } from '../../src/game/residents/modelFormat.ts';
-import { FACES, FIGURES, footSize, HAIRS, HAMMER, HAMMER_HEAD, HEAD_SCALE, PAN_GRIP, SPATULA, SPINE, TOE_JOINT, unit } from '../../src/game/residents/poses/index.ts';
+import { FACES, FIGURES, footSize, HAIRS, HAMMER, HAMMER_HEAD, HEAD_SCALE, PAN_GRIP, SPATULA, SPINE, TOE_JOINT, unit, WEAPON_IN } from '../../src/game/residents/poses/index.ts';
 import { ARM_REST, boneIndex, restJoints } from '../../src/game/residents/skeleton.ts';
 import { CUFF, HEMS, LIMB, LOOSE_MAX, REGIONS, skinPoint } from '../../src/game/residents/skinLayout.ts';
+import { boundsOf, WEAPON_SHAPES } from '../../src/game/residents/weaponShapes.ts';
 import { FOOD_IDS, FOOD_SIZE } from '../../src/sim/residents/food.ts';
 import { KITCHEN } from '../../src/sim/furniture/index.ts';
 import { CM } from '../../src/sim/aquarium/map.ts';
@@ -735,6 +736,31 @@ function goggles(level) {
   return layers.map(([material, shape, triangles]) => dressed(scaled(sculpt(shape, bounds, both(triangles))[level]), solid('goggles', material)));
 }
 
+/**
+ * Os abafadores de ouvido de quem atira: duas pontas de borracha de fone de ouvido, com a boca na orelha, presas a um clipe de papel
+ * desdobrado, que passa por cima do cabelo. Na régua da cabeça, e no osso dos óculos, que só se usam juntos.
+ */
+function muffs(level) {
+  const side = (p) => [Math.abs(p[0]), p[1] + 0.9, p[2] + 0.6];
+  /** Um disco de lado, deste raio, entre estes dois x. */
+  const disc = (q, radius, from, to, round) => {
+    const e = [Math.hypot(q[1], q[2]) - radius + round, Math.abs(q[0] - (from + to) / 2) - (to - from) / 2 + round];
+    return Math.hypot(Math.max(e[0], 0), Math.max(e[1], 0)) + Math.min(Math.max(...e), 0) - round;
+  };
+  const layers = [
+    [M.CLOTH, (p) => { const q = side(p); return blend(disc(q, 5, 11.4, 13.9, 1.1), disc(q, 3.3, 13, 15.2, 0.9), 0.8); }, 520],
+    [M.DARK, (p) => disc(side(p), 4.5, 9.4, 11.7, 0.9), 300],
+    // Os dois arames do clipe
+    [M.METAL, (p) => {
+      const up = Math.max(p[1], 0);
+      const arch = (Math.hypot(p[0] / 14.2, up / 15.2) - 1) * 14.4;
+      return Math.hypot(arch, Math.abs(p[2] + 0.6) - 1.3, Math.min(p[1], 0)) - 0.62;
+    }, 560],
+  ];
+  const bounds = { min: [-16.4, -7, -7], max: [16.4, 17, 6], cell: 0.3 };
+  return layers.map(([material, shape, triangles]) => dressed(scaled(sculpt(shape, bounds, both(triangles))[level]), solid('goggles', material)));
+}
+
 /** O controle remoto do drone: uma caixinha branca, com duas alavancas e uma antena. Fica deitado, com a frente para +z. */
 function remote(level) {
   const layers = [
@@ -760,6 +786,53 @@ function needle(level) {
     [M.METAL, (p) => stick(p, [0, -2, 0], [0, 9, 0], 0.42, 0.24), 50],
     [M.CLOTH, (p) => Math.min(stick(p, [0, -1.8, 0], [0.4, -4.5, -1.6], 0.28), stick(p, [0.4, -4.5, -1.6], [0, -7.5, -3.8], 0.28)), 80],
   ].map(([material, shape, triangles]) => dressed(sculpt(shape, bounds, [triangles, triangles])[level], solid('needle', material)));
+}
+
+/** O material de cada peça de arma. O vermelho e o que tem luz própria recebem a cor do jogo (CLOTH). */
+const WEAPON_MATERIAL = { wood: M.BREAD, gunmetal: M.DARK, black: M.DARK, steel: M.METAL, copper: M.METAL, shell: M.SOLE, red: M.CLOTH, glow: M.CLOTH, string: M.SOLE };
+/** Uma peça de weaponShapes.ts, em centímetros. As mesmas formas de weapon-glsl.mjs, que pinta as armas paradas da fábrica. */
+function weaponPiece(piece) {
+  if (piece.kind === 'rod') {
+    const [from, to] = [piece.from, piece.to].map(([x, y, z = 0]) => [x, y, z]);
+    return (p) => stick(p, from, to, piece.radius, piece.end ?? piece.radius);
+  }
+  const [ax, ay, az = 0] = piece.at;
+  if (piece.kind === 'box') {
+    const [c, s] = [Math.cos(piece.tilt ?? 0), Math.sin(piece.tilt ?? 0)];
+    const round = Math.min(0.1, ...piece.half.map((half) => half * 0.9));
+    return ([x, y, z]) => box([c * (x - ax) + s * (y - ay), c * (y - ay) - s * (x - ax), z - az], [0, 0, 0], piece.half, round);
+  }
+  return ([x, y, z]) => {
+    const [dx, dy, dz] = [x - ax, y - ay, z - az];
+    const [out, along] = piece.axis === 'x' ? [Math.hypot(dy, dz), dx] : [Math.hypot(dx, dy), dz];
+    const disc = Math.max(out - piece.radius, Math.abs(along) - piece.half);
+    return piece.hole ? Math.max(disc, piece.hole - out) : disc;
+  };
+}
+/** Uma arma do catálogo, ou a flecha, a partir da mão que a segura: aqui, a frente é z, e não x. A corda do arco fica de fora, porque ela se mexe. */
+function weapon(id, level, bone = 'weapon') {
+  const pieces = WEAPON_SHAPES[id].filter(({ material }) => material !== 'string');
+  const { min, max } = boundsOf(pieces);
+  const turned = ([x, y, z], edge) => [z * REAL + edge, y * REAL + edge, x * REAL + edge];
+  const bounds = { min: turned(min, -0.6), max: turned(max, 0.6), cell: 0.17 };
+  return [...new Set(pieces.map(({ material }) => WEAPON_MATERIAL[material]))].map((material) => {
+    const shapes = pieces.filter((one) => WEAPON_MATERIAL[one.material] === material);
+    const parts = shapes.map(weaponPiece);
+    const shape = ([x, y, z]) => Math.min(...parts.map((part) => part([z / REAL, y / REAL, x / REAL]))) * REAL;
+    return dressed(sculpt(shape, bounds, both(130 * shapes.length))[level], solid(bone, material));
+  });
+}
+/** Meia corda do arco, de comprimento 1: o osso a estica e a aponta (skeleton.ts). Seis lados bastam. */
+function cord(level) {
+  const sides = level ? 3 : 6;
+  return ['cordHigh', 'cordLow'].map((bone) => {
+    const vertices = [];
+    const ring = (k) => { const a = ((k % sides) / sides) * Math.PI * 2; return [Math.cos(a), 0, Math.sin(a)]; };
+    for (const y of [0, 1]) for (let k = 0; k < sides; k++) { const n = ring(k); vertices.push({ p: [n[0] * 0.42, y, n[2] * 0.42], normal: n, light: 1, ...solid(bone, M.SOLE) }); }
+    const indices = [];
+    for (let k = 0; k < sides; k++) { const next = (k + 1) % sides; indices.push(k, k + sides, next, next, k + sides, next + sides); }
+    return { vertices, indices };
+  });
 }
 
 // ---------- Montagem ----------
@@ -795,9 +868,14 @@ function residents() {
   push('pan', pan);
   push('board', board);
   push('goggles', goggles);
+  push('muffs', muffs);
   push('remote', remote);
   push('hammer', hammer);
   push('needle', needle);
+  // Só as que alguém usa
+  for (const id of new Set(Object.values(WEAPON_IN))) push(`weapon-${id}`, (level) => weapon(id, level));
+  push('cord', cord);
+  push('arrow', (level) => weapon('arrow', level, 'arrow'));
   return parts;
 }
 

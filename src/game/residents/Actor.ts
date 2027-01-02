@@ -6,7 +6,8 @@ import { isRunningInWheel, wheelSide } from '../mechanisms/wheels.ts';
 import { lightAt, LIGHT_SIZE } from '../scenery/roomLights.ts';
 import { floorY } from '../scenery/rooms.ts';
 import { isTravelling } from './characters.ts';
-import { figureOf } from './poses/index.ts';
+import type { WeaponId } from '../../sim/residents/weapons.ts';
+import { figureOf, WEAPON_IN } from './poses/index.ts';
 import type { ResidentMotion } from './ResidentMotion.ts';
 import { blendPose, faceOf, modelClip, POSE_SIZE, samplePose, showGrin, type ModelClip } from './skeleton.ts';
 import { workYaw } from './work.ts';
@@ -35,6 +36,8 @@ export class Actor {
   private clip: ModelClip | null = null;
   /** O jeito da última pose. */
   mood: Mood = 'healthy';
+  /** A última arma que teve nas mãos. Continua valendo enquanto ela some, na passagem para outra animação. */
+  weapon: WeaponId | null = null;
   /** Pose de quando a animação mudou, de onde a nova parte. */
   private readonly from = new Float32Array(POSE_SIZE);
   private changedAt = 0;
@@ -50,7 +53,7 @@ export class Actor {
     const { state, activity } = this.resident;
     return (
       this.clip === 'ride' &&
-      !(state === 'doing' && (activity === 'idle' || activity === 'bedroom' || activity === 'cook' || activity === 'eat' || activity === 'storage' || activity === 'clinic' || activity === 'lab' || activity === 'factory' || activity === 'atelier' || activity === 'gym'))
+      !(state === 'doing' && (activity === 'idle' || activity === 'bedroom' || activity === 'cook' || activity === 'eat' || activity === 'storage' || activity === 'clinic' || activity === 'lab' || activity === 'factory' || activity === 'atelier' || activity === 'gym' || activity === 'range'))
     );
   }
 
@@ -100,6 +103,7 @@ export class Actor {
     if (clip !== this.clip || motion.mood !== this.mood) {
       from.set(pose);
       this.clip = clip;
+      this.weapon = WEAPON_IN[clip] ?? this.weapon;
       this.mood = motion.mood;
       this.changedAt = fresh ? -Infinity : now;
     }

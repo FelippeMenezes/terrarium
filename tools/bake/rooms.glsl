@@ -8,7 +8,7 @@ precision highp float;
 uniform vec2 uSize;      // tamanho da imagem, em unidades do jogo
 uniform float uScale;    // pixels por unidade
 uniform vec2 uOffset;    // canto do ladrilho, em pixels
-uniform int uPiece;      // ambiente (0 = quarto, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água, 5 = cozinha, 6 = entrada, 7 = depósito, 8 = ambiente clínico, 9 = laboratório, 10 = sala de localização, 11 = fábrica de armas, 12 = ateliê e 13 = academia, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
+uniform int uPiece;      // ambiente (0 = quarto, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água, 5 = cozinha, 6 = entrada, 7 = depósito, 8 = ambiente clínico, 9 = laboratório, 10 = sala de localização, 11 = fábrica de armas, 12 = ateliê, 13 = academia e 14 = estande de tiro, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
 uniform float uHalf;     // salas: do meio até o lado de dentro da parede
 uniform float uAt[12];   // onde fica cada beliche e furo do canudo de ar: ver furnitureOf, em bake-rooms.mjs
 uniform vec3 uAmbient;   // luz da sala: ver roomLights.ts
@@ -75,7 +75,7 @@ uniform sampler2D uClinicPrints; // o que vai impresso nos objetos dele (paint-c
 uniform float uLab[36]; // laboratório: ver os #define de PHONE_AT em diante, e LAB (sim/furniture/)
 uniform sampler2D uLabPrints; // o que vai impresso nos objetos dele (paint-lab.js)
 uniform float uRadar[52]; // sala de localização: ver os #define de RADAR_AT em diante, e RADAR (sim/furniture/)
-uniform vec4 uRadarPrints[21]; // lugar de cada pintura na folha, de 0 a 1: canto de baixo e tamanho. A partir da 8, são as da fábrica de armas, da 13, as do ateliê, e da 18, as da academia
+uniform vec4 uRadarPrints[21]; // lugar de cada pintura na folha, de 0 a 1: canto de baixo e tamanho. A partir da 8, são as da fábrica de armas, da 13, as do ateliê e da 18, as da academia
 uniform sampler2D uRadarSheet; // o que vai impresso nos objetos dela (paint-radar.js)
 uniform float uFactory[56]; // fábrica de armas: ver os #define de MACHINE_Z em diante, e FACTORY (sim/furniture/)
 uniform sampler2D uStreetMap; // o mapa de ruas da tela do smartphone dela (paint-radar.js)
@@ -2703,6 +2703,79 @@ void gym(inout vec2 m, vec3 p) {
   gymThings(m, p);
 }
 
+// ---------- Estande de tiro ----------
+// Os materiais dele têm números próprios, acima dos da academia. Os lugares e as medidas saem de RANGE (sim/furniture/), em range-glsl.mjs.
+const float RANGE_AT = 700., SPONGE = 701., MUFF = 702., MUFF_PAD = 703., GOGGLE_STRAP = 704., GOGGLE_CUP = 705., COASTER = 706., MAP_PIN = 707.,
+  THIMBLE_CAP = 710., TACK_STEEL = 711., RANGE_MATCHBOX = 712.;
+//@RANGE
+
+/** Um ponto visto da esponja ou do balcão da raia `i`: x atravessado, y altura, z para quem atira. */
+vec3 fromSponge(vec3 p, int i) { return vec3(rot(SPONGE_TURN) * (p.xz - LANE_AT[i] - SPONGE_FROM), p.y).xzy; }
+vec3 fromCounter(vec3 p, int i) { return vec3(rot(COUNTER_TURN) * (p.xz - LANE_AT[i] - COUNTER_FROM), p.y).xzy; }
+/** De que raia é o que fica a esta distância (`from`) de quem atira. */
+int laneOf(vec3 p, vec2 from) { return length(p.xz - LANE_AT[0] - from) < length(p.xz - LANE_AT[1] - from) ? 0 : 1; }
+/** Um alfinete de mapa espetado neste ponto, com a cabeça para `way`. */
+void mapPin(inout vec2 m, vec3 p, vec3 at, vec3 way) {
+  add(m, cap(p, at, at + way * 9., 1.4), TACK_STEEL);
+  add(m, taper(p, at + way * 8., at + way * 15., 3.4, 2.5), MAP_PIN);
+  add(m, length(p - at - way * 17.) - 4., MAP_PIN);
+}
+/** Uma alça em arco, que pende da tachinha: meia elipse de arame, de `r.x` para cada lado e `r.y` para baixo. */
+float strap(vec3 q, vec2 r, float thick) {
+  q.y += r.y;
+  float arch = (length(vec2(q.x, max(q.y, 0.)) / r) - 1.) * r.x;
+  return (length(vec3(arch, min(q.y, 0.), q.z)) - thick) * .8;
+}
+float thimble(vec3 q) {
+  float r = THIMBLE_PLACE.z, tall = THIMBLE_PLACE.w;
+  float side = (length(q.xz) - mix(r, r * .74, clamp(q.y / tall, 0., 1.))) * .97;
+  return min(smin(max(side, abs(q.y - tall * .5) - tall * .5), 1e3, .1), torus(q - vec3(0, 1.3, 0), r, 1.3));
+}
+
+void range(inout vec2 m, vec3 p) {
+  p.x = inModule(p.x);
+  for (int i = 0; i < 2; i++) {
+    vec3 q = fromSponge(p, i);
+    q.y -= SPONGE_SIZE.y * .5;
+    // A espuma e, na frente dela, a fibra, que sobra um pouco em volta
+    add(m, box(q + vec3(0, 0, SPONGE_PAD * .5), vec3(SPONGE_SIZE.x - .9, SPONGE_SIZE.y * .5 - .9, SPONGE_SIZE.z - SPONGE_PAD * .5), 1.8), SPONGE);
+    add(m, box(q - vec3(0, 0, SPONGE_SIZE.z - SPONGE_PAD * .5), vec3(SPONGE_SIZE.xy * vec2(1., .5), SPONGE_PAD * .5), 1.2), SPONGE);
+    // A caixa de fósforos, em pé
+    q = fromCounter(p, i) - vec3(0, COUNTER_SIZE.y * .5, 0);
+    add(m, box(q, vec3(COUNTER_SIZE.x, COUNTER_SIZE.y * .5, COUNTER_SIZE.z), .6), RANGE_MATCHBOX);
+    // A tachinha que prende o fio do alvo ao teto
+    vec2 hook = LANE_AT[i] + HOOK_FROM;
+    add(m, cyl(p - vec3(hook.x, H - 2., hook.y), 2., 5., .8), MAP_PIN);
+  }
+  // O abafador e os óculos de reserva
+  vec3 q = p - vec3(MUFFS_PLACE, BACK);
+  vec3 s = vec3(abs(q.x), q.yz);
+  add(m, strap(q - vec3(0, 0, 6.), vec2(11., 12.), 1.45), TACK_STEEL);
+  add(m, ell(s - vec3(11.6, -13.5, 6.), vec3(3.2, 4.8, 4.8)), MUFF);
+  add(m, cyl((s - vec3(8.4, -13.5, 6.)).yxz, 1.5, 4.2, .9), MUFF_PAD);
+  add(m, cap(q, vec3(0, -1.4, 0), vec3(0, -.6, 9.), 1.2), TACK_STEEL);
+  add(m, length(q - vec3(0, -.4, 10.)) - 2.6, MAP_PIN);
+  q = p - vec3(GOGGLES_PLACE, BACK);
+  s = vec3(abs(q.x), q.yz);
+  add(m, strap(q - vec3(0, 0, 4.), vec2(7.2, 14.), 1.45), GOGGLE_STRAP);
+  add(m, cylz(s - vec3(4., -15.5, 5.), 3.4, 3.5, .7), GOGGLE_CUP);
+  add(m, cap(q, vec3(-1.5, -14.6, 6.), vec3(1.5, -14.6, 6.), 1.4), GOGGLE_CUP);
+  add(m, cap(q, vec3(0, -1.4, 0), vec3(0, -.6, 9.), 1.2), TACK_STEEL);
+  add(m, length(q - vec3(0, -.4, 10.)) - 2.6, MAP_PIN);
+
+  q = p - vec3(COASTER_PLACE.xy, BACK);
+  add(m, cylz(q - vec3(0, 0, 1.4), 1.4, COASTER_PLACE.z, .4), COASTER);
+  mapPin(m, q, vec3(3., 2., 2.), normalize(vec3(-.3, .2, 1.)));
+  mapPin(m, q, vec3(-13., -9., 2.), normalize(vec3(-.4, .1, 1.)));
+  mapPin(m, q, vec3(12., -19., 2.), normalize(vec3(.1, .3, 1.)));
+
+  // Dois dedais embaixo e um em cima
+  q = p - vec3(THIMBLE_PLACE.x, 0, THIMBLE_PLACE.y);
+  float gap = THIMBLE_PLACE.z + 1.6;
+  add(m, thimble(vec3(abs(q.x) - gap, q.yz)), THIMBLE_CAP);
+  add(m, thimble(q - vec3(0, THIMBLE_PLACE.w, 0)), THIMBLE_CAP);
+}
+
 vec2 map(vec3 p) {
   vec2 m = vec2(1e4, 0.);
   if (uPiece == SHAFT) { shaft(m, p); return m; }
@@ -2737,6 +2810,7 @@ vec2 map(vec3 p) {
   if (room == 11) factory(m, p);
   if (room == 12) atelier(m, p);
   if (room == 13) gym(m, p);
+  if (room == 14) range(m, p);
   return m;
 }
 
@@ -3355,17 +3429,50 @@ vec3 jigsaw(vec2 u, float worn, out float gloss) {
   gloss = mix(.3, .1, path);
   return c;
 }
+/**
+ * Paredes e teto do estande: bandejas de ovos, de 30 cm, que muita gente põe na parede para abafar o som. Só pintadas: as pontas e os
+ * ninhos são luz e sombra, como se ela viesse de cima.
+ */
+vec3 eggTray(vec2 u, out float gloss) {
+  gloss = .04;
+  float size = 5. * uCm;
+  vec2 g = u / size, f = fract(g) - .5;
+  // Uma ponta em cada canto e um ninho redondo no meio
+  float r = length(f), nest = smoothstep(.47, .2, r), peak = smoothstep(.34, .0, length(abs(f) - .5));
+  vec3 c = vec3(.33, .345, .385) * (.84 + .24 * fbm(u * .09)) * (.93 + .14 * noise(u * 1.6));
+  float slope_ = nest * smoothstep(.0, .3, r) * (-f.y / max(r, .01));
+  vec2 k = abs(f) - .5;
+  float rise = peak * smoothstep(0., .1, length(k)) * (sign(f.y) * k.y / max(length(k), .01)) * -1.;
+  c *= 1. - .42 * nest + .42 * slope_ + .34 * peak - .42 * rise;
+  // A emenda entre uma bandeja e outra
+  vec2 seam = abs(mod(u + 15. * uCm, 30. * uCm) - 15. * uCm);
+  return c * mix(.5, 1., smoothstep(.3, 1.6, min(15. * uCm - seam.x, 15. * uCm - seam.y)));
+}
+/** Piso do estande: uma folha de cortiça, de quadro de avisos, com furinhos de tachinha. `worn`: como em rubber. */
+vec3 corkSheet(vec2 u, float worn, out float gloss) {
+  gloss = .08;
+  vec3 c = vec3(.5, .31, .155) * (.8 + .34 * fbm(u * .12));
+  float grain_ = noise(u * .75), dark = noise(u * vec2(.5, .62) + 40.);
+  c *= .84 + .3 * grain_;
+  c = mix(c, vec3(.16, .08, .04), .75 * smoothstep(.72, .84, dark));
+  c = mix(c, vec3(.7, .5, .29), .5 * smoothstep(.74, .86, noise(u * .42 + 90.)));
+  vec2 cell = floor(u / 26.), at = (vec2(hash(cell + 2.), hash(cell + 8.)) * .7 + .15) * 26.;
+  c *= mix(.25, 1., smoothstep(.5, 1.1, length(u - cell * 26. - at) + step(hash(cell + 5.), .45) * 9.));
+  float path = smoothstep(42., 16., abs(u.y - 44.) + (fbm(u * vec2(.018, .05) + 21.) - .5) * 34.) * worn;
+  return mix(c, vec3(.3, .22, .15) * (.7 + .5 * noise(u * vec2(.06, .6))), path * .5);
+}
+vec3 eggWall(vec2 u) { float gloss; return eggTray(u, gloss); }
 vec3 gritWall(vec2 u) { float gloss; return sandpaper(u, gloss); }
 vec3 denimWall(vec2 u) { float gloss; return denim(u, true, gloss); }
 vec3 plateWall(vec2 u) { float gloss; return treadPlate(u, 0., gloss); }
 vec3 radarWall(vec3 p, vec2 u) { float gloss; return mousePad(p, vec3(0, 0, 1.), u, 0., gloss); }
 /** O que cobre a parede do fundo de cada ambiente. */
-vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : room == 7 ? pegboard(u) : room == 8 ? cardiogram(u) : room == 9 ? solar(u) : room == 10 ? radarWall(vec3(u, BACK), u) : room == 11 ? plateWall(u) : room == 12 ? denimWall(u) : room == 13 ? gritWall(u) : cardboard(u); }
+vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : room == 7 ? pegboard(u) : room == 8 ? cardiogram(u) : room == 9 ? solar(u) : room == 10 ? radarWall(vec3(u, BACK), u) : room == 11 ? plateWall(u) : room == 12 ? denimWall(u) : room == 13 ? gritWall(u) : room == 14 ? eggWall(u) : cardboard(u); }
 /**
- * Teto, só pintado (pedido do dono): nas salas de energia e de água, no ambiente clínico, no laboratório, na sala de localização, na fábrica de armas, no ateliê e na academia, igual ao piso, sem o caminho gasto; na cozinha,
+ * Teto, só pintado (pedido do dono): nas salas de energia e de água, no ambiente clínico, no laboratório, na sala de localização, na fábrica de armas, no ateliê, na academia, igual ao piso, sem o caminho gasto; na cozinha,
  * igual às paredes, com as fileiras a partir da quina do fundo. `u`: x e z.
  */
-bool paintedCeiling() { return room == 2 || room == 4 || room == 5 || room == 8 || room == 9 || room == 10 || room == 11 || room == 12 || room == 13; }
+bool paintedCeiling() { return room == 2 || room == 4 || room == 5 || room == 8 || room == 9 || room == 10 || room == 11 || room == 12 || room == 13 || room == 14; }
 vec3 ceilingColor(vec2 u, out float gloss) {
   if (room == 2) return rubber(u, 0., gloss);
   if (room == 4) return blueTiles(u, 0., gloss);
@@ -3375,6 +3482,7 @@ vec3 ceilingColor(vec2 u, out float gloss) {
   if (room == 11) return treadPlate(u, 0., gloss);
   if (room == 12) return sewingFelt(u, 0., gloss);
   if (room == 13) return jigsaw(u, 0., gloss);
+  if (room == 14) return eggTray(u, gloss);
   gloss = .75;
   return metro(vec2(u.x, u.y - BACK));
 }
@@ -4352,9 +4460,88 @@ vec3 gymColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirror) {
   }
   return vec3(.5);
 }
+vec3 rangeColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirror, inout vec3 glow) {
+  gloss = .3;
+  if (id == SPONGE) {
+    vec3 q = fromSponge(p, laneOf(p, SPONGE_FROM));
+    gloss = .03;
+    vec2 across = vec2(cos(SPONGE_TURN), sin(SPONGE_TURN));
+    vec2 u = abs(n.y) > .6 ? q.xz : abs(dot(n.xz, across)) > .7 ? q.zy : q.xy;
+    // A espuma amarela, de poros miúdos
+    if (q.z < SPONGE_SIZE.z - SPONGE_PAD) {
+      float pore = smoothstep(.55, .85, noise(u * 1.7)) * .7 + smoothstep(.6, .85, noise(u * 2.9 + 50.)) * .5;
+      vec3 foam = vec3(.97, .74, .035) * (.92 + .12 * fbm(u * .06)) * (1. - .2 * pore);
+      if (abs(dot(n.xz, across)) < .7) return foam;
+      // A lateral recebe mais ou menos luz conforme a raia: quase toda a cor é fixa, para as esponjas saírem iguais
+      glow = foam * .7;
+      return foam * .22;
+    }
+    // A fibra verde, de fios embolados: riscos finos em três direções
+    float strands = 0.;
+    for (int i = 0; i < 3; i++) {
+      vec2 k = rot(.5 + float(i) * 1.05) * u + noise(u * .35 + float(i) * 17.) * 3.;
+      strands = max(strands, noise(k * vec2(.38, 2.3) + float(i) * 31.));
+    }
+    vec3 c = mix(vec3(.002, .05, .028), vec3(.014, .24, .125), smoothstep(.42, .92, strands)) * (.8 + .35 * fbm(u * .09));
+    // As balas que já pararam nela
+    for (int i = 0; i < 9; i++) {
+      float s = float(i) + (p.x > 60. ? 20. : 0.);
+      vec2 at = vec2(hash(vec2(s, 1.)) - .5, hash(vec2(s, 7.)) - .5) * vec2(34., 38.) + vec2(0, 56.);
+      c *= mix(.12, 1., smoothstep(1.3, 2.3, length(q.xy - at)));
+    }
+    return c;
+  }
+  if (id == RANGE_MATCHBOX) {
+    // As partes da folha são as de matchbox. Aqui o rótulo olha para o vidro, e a lixa fica em cima e embaixo
+    vec3 b = fromCounter(p, laneOf(p, COUNTER_FROM)), face = vec3(rot(COUNTER_TURN) * n.xz, n.y).xzy, size = vec3(COUNTER_SIZE.x * 2., COUNTER_SIZE.y, COUNTER_SIZE.z * 2.);
+    vec3 f = clamp(b / size + vec3(.5, 0, .5), 0., 1.);
+    vec2 u, wide; float top, tall;
+    if (abs(face.z) > .6) { u = vec2(f.x, 1. - f.y); wide = size.xy; top = 0.; tall = 336.; }
+    else if (abs(face.y) > .6) { u = f.xz; wide = size.xz; top = 336.; tall = 144.; }
+    else { u = vec2(f.y, f.z); wide = size.yz; top = 480.; tall = 144.; }
+    u = clamp(u, .015, .985);
+    vec3 c = pow(texture(uMatchbox, vec2(u.x, 1. - (top + u.y * tall) / 624.)).rgb, vec3(2.2));
+    vec2 edge = min(u, 1. - u) * wide;
+    return c * mix(.5, 1., smoothstep(.1, .9, min(edge.x, edge.y))) * (.82 + .3 * fbm(b.xy * .09));
+  }
+  if (id == MUFF) { gloss = .5; return vec3(.86, .48, .03); }
+  if (id == MUFF_PAD || id == GOGGLE_STRAP) { gloss = .3; return vec3(.035, .035, .04); }
+  if (id == GOGGLE_CUP) {
+    vec2 q = p.xy - GOGGLES_PLACE;
+    bool lens = n.z > .6 && length(vec2(abs(q.x) - 4., q.y + 15.5)) < 2.5;
+    gloss = lens ? .9 : .5;
+    return lens ? vec3(.05, .055, .07) + .2 * smoothstep(.5, 0., abs(abs(q.x) - 4. + q.y + 14.8)) : vec3(.58, .01, .016);
+  }
+  if (id == COASTER) {
+    vec2 q = p.xy - COASTER_PLACE.xy;
+    float r = length(q) / COASTER_PLACE.z;
+    gloss = .05;
+    vec3 card = vec3(.72, .63, .46) * (.9 + .16 * fbm(q * .2));
+    // Anéis a canetinha, um pouco tortos, e a marca molhada de um copo
+    float ring_ = r + .012 * sin(atan(q.y, q.x) * 5.) ;
+    float band = ring_ < .14 ? 1. : ring_ < .36 ? 0. : ring_ < .56 ? 1. : ring_ < .74 ? 0. : ring_ < .9 ? 1. : 0.;
+    vec3 c = mix(card, vec3(.5, .016, .024) * (.85 + .25 * noise(q * vec2(.3, 1.4))), band);
+    return c * mix(.72, 1., smoothstep(.6, 2., abs(length(q - vec2(9., 7.)) - 25.)));
+  }
+  if (id == MAP_PIN) { gloss = .8; return vec3(.62, .015, .025); }
+  if (id == TACK_STEEL) { gloss = .9; mirror = .2; return vec3(.6, .62, .64); }
+  if (id == THIMBLE_CAP) {
+    vec3 q = p - vec3(THIMBLE_PLACE.x, 0, THIMBLE_PLACE.y);
+    bool high = q.y > THIMBLE_PLACE.w;
+    q = high ? q - vec3(0, THIMBLE_PLACE.w, 0) : vec3(abs(q.x) - THIMBLE_PLACE.z - 1.6, q.yz);
+    gloss = .9; mirror = .16;
+    // As covinhas que seguram a agulha, só do meio para cima
+    vec2 u = abs(n.y) > .7 ? q.xz / 2.2 : vec2(atan(q.x, q.z) * 24. / 6.2832, q.y / 2.2);
+    u.x += .5 * mod(floor(u.y), 2.);
+    float dent = q.y > THIMBLE_PLACE.w * .36 ? smoothstep(.34, .2, length(fract(u) - .5)) : 0.;
+    return vec3(.62, .63, .64) * (1. - .55 * dent);
+  }
+  return vec3(.5);
+}
 vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out vec3 glow) {
   gloss = .08; mirror = 0.; glow = vec3(0);
   if (id == STRIPE + 200.) { gloss = .55; return pipeColor(p) * .8; }
+  if (id > RANGE_AT) return rangeColor(id, vec3(inModule(p.x), p.yz), n, gloss, mirror, glow);
   if (id > GYM_AT) return gymColor(id, vec3(inModule(p.x), p.yz), n, gloss, mirror);
   if (id > ATELIER_AT) return atelierColor(id, p, n, gloss, mirror);
   if (id > FACTORY_AT) return factoryColor(id, p, n, gloss, mirror, glow);
@@ -4398,6 +4585,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     if (room == 9) { gloss = .7; return solar(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y)); }
     if (room == 12) return denim(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y), abs(n.z) > .5, gloss);
     if (room == 13) return sandpaper(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y), gloss);
+    if (room == 14) return eggTray(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y), gloss);
     if (room == 11) return treadPlate(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y), 0., gloss);
     if (room == 10) return mousePad(p, abs(n.z) > .5 ? vec3(0, 0, 1.) : vec3(1., 0, 0), u, 0., gloss);
     if (room == 8) return cardiogram(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
@@ -4421,6 +4609,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     if (room == 11) { c = treadPlate(p.xz, 1., gloss); mirror = 0.; }
     if (room == 12) { c = sewingFelt(p.xz, 1., gloss); mirror = 0.; }
     if (room == 13) { c = jigsaw(p.xz, 1., gloss); mirror = 0.; }
+    if (room == 14) { c = corkSheet(p.xz, 1., gloss); mirror = 0.; }
     if (room == 2) {
       c = rubber(p.xz, 1., gloss);
       mirror = 0.;
