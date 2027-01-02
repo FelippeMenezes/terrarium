@@ -68,6 +68,11 @@ export const COMPUTE_SECONDS: Duration = { least: 9, extra: 5 };
 /** Segundos em cada posto (regra do dono), nas três salas: seis postos na fábrica e no ateliê, e dois aparelhos em cada módulo da academia. Com a sala cheia, é o mínimo: ver shiftRoutine.ts. */
 export const SHIFT_SECONDS = 5;
 
+// ---- Sala de cardio ----
+
+/** Uma série na esteira ou na bicicleta (proposta do Claude). O Red emenda uma na outra, sem sair do aparelho. */
+export const CARDIO_SECONDS = 5;
+
 // ---- Estande de tiro ----
 
 /** Segundos de uma rodada: erguer a arma, três tiros, baixar e ver o alvo ser trocado. Proposto pelo Claude. É fixo: a pose e o alvo seguem este relógio (rangeMachines.ts). */

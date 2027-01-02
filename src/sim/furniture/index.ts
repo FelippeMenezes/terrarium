@@ -22,6 +22,7 @@ export * from './radarRoom.ts';
 export * from './factory.ts';
 export * from './atelier.ts';
 export * from './gym.ts';
+export * from './cardio.ts';
 export * from './range.ts';
 export * from './ownPaths.ts';
 export * from './workSpots.ts';

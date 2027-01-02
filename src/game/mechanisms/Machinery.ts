@@ -4,6 +4,7 @@ import type { Resident } from '../../sim/types.ts';
 import type { Hatch } from '../../sim/world/WorldState.ts';
 import { FRIDGE_SECONDS, SEARCH_SECONDS, SHIFT_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
 import { type AtelierUnit, atelierUnitsOf, moveAtelier } from './atelierMachines.ts';
+import { type CardioUnit, cardioUnitsOf, moveCardio } from './cardioMachines.ts';
 import { type Curtain, curtainsOf, drawCurtains } from './curtains.ts';
 import { type FactoryUnit, factoryUnitsOf, moveFactory } from './factoryMachines.ts';
 import { HatchLid } from './hatch.ts';
@@ -21,13 +22,13 @@ import { spinWheels, type Wheel, wheelsIn } from './wheels.ts';
 export type Operator = Pick<Resident, 'id' | 'spot' | 'state' | 'targetX' | 'targetFloor' | 'remaining' | 'elapsed' | 'energy' | 'romance' | 'look'>;
 
 /** Lugares em que há uma peça que se mexe. */
-const MOVED_BY: ReadonlySet<SpotKind> = new Set<SpotKind>(['wheel', 'valve', 'fridge', 'fountain', 'toilet', 'bedside', 'drawer', 'tin', 'pills', 'ray', 'spar', 'fly', 'cut', 'sew', 'wire', 'lift', 'pull', 'rifle', 'bow']);
+const MOVED_BY: ReadonlySet<SpotKind> = new Set<SpotKind>(['wheel', 'valve', 'fridge', 'fountain', 'toilet', 'bedside', 'drawer', 'tin', 'pills', 'ray', 'spar', 'fly', 'cut', 'sew', 'wire', 'lift', 'pull', 'rifle', 'bow', 'treadmill', 'bike']);
 /** Depois de uma travada longa, em milissegundos, não tenta recuperar tudo. */
 const LONGEST_FRAME = 250;
 
 /**
  * Tudo o que se mexe nas salas de trabalho: rodas, volantes, geladeiras, bebedouros e banheiros, os
- * móveis do depósito, as cortinas do quarto, o raio do laboratório, o robô e o drone da fábrica, a tesoura, a máquina de costura e as luzes do ateliê, os aparelhos da academia, os alvos do estande de tiro e a tampa da entrada. É só visual, como as portas: a simulação decide quem usa o quê, e aqui se calcula o que o jogador vê. Os dois modos de desenho leem daqui.
+ * móveis do depósito, as cortinas do quarto, o raio do laboratório, o robô e o drone da fábrica, a tesoura, a máquina de costura e as luzes do ateliê, os aparelhos da academia, os alvos do estande de tiro, a esteira e a bicicleta da sala de cardio e a tampa da entrada. É só visual, como as portas: a simulação decide quem usa o quê, e aqui se calcula o que o jogador vê. Os dois modos de desenho leem daqui.
  */
 export class Machinery {
   readonly wheels: Wheel[];
@@ -42,6 +43,7 @@ export class Machinery {
   readonly ateliers: AtelierUnit[];
   readonly gyms: GymUnit[];
   readonly ranges: RangeUnit[];
+  readonly cardios: CardioUnit[];
   readonly lid: HatchLid;
   /** Algo se mexeu neste quadro. Se nada se mexe em lugar nenhum, o desenho nem é refeito. */
   moving = false;
@@ -61,6 +63,7 @@ export class Machinery {
     this.ateliers = atelierUnitsOf(layout);
     this.gyms = gymUnitsOf(layout);
     this.ranges = rangeUnitsOf(layout);
+    this.cardios = cardioUnitsOf(layout);
     this.lid = new HatchLid(layout, hatch);
   }
 
@@ -90,6 +93,7 @@ export class Machinery {
       moveAtelier(this.ateliers, operators, time, SHIFT_SECONDS, (1 - progress) * STEP_SECONDS),
       moveGym(this.gyms, operators, time, SHIFT_SECONDS, (1 - progress) * STEP_SECONDS),
       moveRange(this.ranges, operators, time, (1 - progress) * STEP_SECONDS),
+      moveCardio(this.cardios, operators, time, (1 - progress) * STEP_SECONDS),
     ];
     this.lid.update(progress);
     this.moving = this.lid.moving || changes.includes(true);

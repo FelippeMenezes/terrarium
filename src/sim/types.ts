@@ -29,6 +29,8 @@ export type Activity =
   | 'gym'
   /** Atirar no alvo, para desenvolver a Observação. Quanto se ganha é regra do dono: ver residents/training.ts. */
   | 'range'
+  /** Correr na esteira ou pedalar na bicicleta ergométrica, para desenvolver a Estamina. Idem. */
+  | 'cardio'
   /** Ficar à toa no quarto, sem sair dele, por ordem do jogador. Quem só passa pelo quarto continua `idle`. */
   | 'bedroom'
   /** Correr nas rodas de hamster, para gerar energia elétrica. Não confundir com `Resident.energy`, a disposição dele. */
@@ -105,6 +107,8 @@ export interface Resident {
   task: StorageTask | ClinicTask | LabTask | FactoryTask | AtelierTask | GymTask;
   /** Quantas séries já completou na academia, na vida toda. */
   sets: number;
+  /** E na sala de cardio. */
+  cardioSets: number;
   /** Quantas rodadas de tiro já completou no estande, na vida toda. */
   rounds: number;
   /** O encontro no quarto: o `id` do par, o meio do beliche deles no mapa e o lado em que fica (-1 = esquerda). null: sem par. */

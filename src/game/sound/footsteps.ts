@@ -1,6 +1,7 @@
 // Quando um pé toca o chão, e como soa a pisada de cada Red.
 
 import type { Look } from '../../sim/types.ts';
+import { isOnTreadmill } from '../mechanisms/cardioMachines.ts';
 import { isRunningInWheel } from '../mechanisms/wheels.ts';
 import { isTravelling } from '../residents/characters.ts';
 import type { ResidentMotion } from '../residents/ResidentMotion.ts';
@@ -10,8 +11,8 @@ export type Walker = Pick<ResidentMotion, 'clip' | 'cycle' | 'visible'> & {
   resident: Pick<ResidentMotion['resident'], 'id' | 'spot' | 'state'>;
 };
 
-/** Quem corre na roda de hamster pisa em arame, e não em madeira. */
-const isOnFloor = ({ clip, resident }: Walker): boolean => isTravelling(clip) && !isRunningInWheel(resident);
+/** Quem corre na roda de hamster pisa em arame, e na esteira, em borracha, e não em madeira. */
+const isOnFloor = ({ clip, resident }: Walker): boolean => isTravelling(clip) && !isRunningInWheel(resident) && !isOnTreadmill(resident);
 
 /**
  * Percebe cada pisada pela animação, e não por um relógio: assim o som cai no instante em que o pé toca o chão, seja qual

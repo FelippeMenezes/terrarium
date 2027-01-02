@@ -5,7 +5,7 @@ import { toiletYaw } from '../mechanisms/toilets.ts';
 import { WORK_YAW } from './poses/index.ts';
 
 /**
- * Para onde se vira quem está em um lugar da sala de água, da cozinha, da mesa, do depósito, do ambiente clínico, do laboratório, da fábrica, do ateliê, da academia, do estande de tiro ou do quarto, ou no banheiro: positivo = direita.
+ * Para onde se vira quem está em um lugar da sala de água, da cozinha, da mesa, do depósito, do ambiente clínico, do laboratório, da fábrica, do ateliê, da academia, do estande de tiro, da sala de cardio ou do quarto, ou no banheiro: positivo = direita.
  * null: em nenhum deles.
  */
 export function workYaw({
@@ -72,6 +72,11 @@ export function workYaw({
     case 'rifle':
     case 'bow':
       return WORK_YAW[spot];
+    case 'bike':
+      return WORK_YAW.pedal;
+    // Na esteira, como na roda de hamster: um pouco para o vidro, para o rosto aparecer
+    case 'treadmill':
+      return Math.PI / 2 - 0.14;
     // O robô na impressora fica à esquerda dele
     case 'print':
       return -WORK_YAW.inspect;

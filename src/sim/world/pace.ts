@@ -15,7 +15,7 @@ export const isRunner = (id: number): boolean => Math.floor((id - 1) / 2) % 2 ==
 type Tiredness = Pick<Resident, 'energy'>;
 
 /** Quem está exausto é mais lento em tudo. */
-const paceOf = (resident: Tiredness): number => (energyMood(resident) === 'exhausted' ? EXHAUSTED_PACE : 1);
+export const paceOf = (resident: Tiredness): number => (energyMood(resident) === 'exhausted' ? EXHAUSTED_PACE : 1);
 
 /** Está correndo nesta viagem? Com comida nas mãos ninguém corre, e a grávida só anda (regra do dono). */
 export const isRunning = ({ running, meal, look }: Pick<Resident, 'running' | 'meal' | 'look'>): boolean =>
@@ -23,6 +23,6 @@ export const isRunning = ({ running, meal, look }: Pick<Resident, 'running' | 'm
 
 export const walkSpeed = (resident: Tiredness): number => WALK_SPEED * paceOf(resident);
 export const runSpeed = (resident: Tiredness): number => RUN_SPEED * paceOf(resident);
-/** Na roda de hamster todos correm, menos a grávida, que anda. */
+/** Na roda de hamster e na esteira todos correm, menos a grávida, que anda. */
 export const wheelSpeed = (resident: Pick<Resident, 'energy' | 'look'>): number =>
   (resident.look.pregnant ? walkSpeed : runSpeed)(resident);

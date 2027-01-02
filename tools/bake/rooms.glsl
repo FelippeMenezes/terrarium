@@ -8,7 +8,7 @@ precision highp float;
 uniform vec2 uSize;      // tamanho da imagem, em unidades do jogo
 uniform float uScale;    // pixels por unidade
 uniform vec2 uOffset;    // canto do ladrilho, em pixels
-uniform int uPiece;      // ambiente (0 = quarto, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água, 5 = cozinha, 6 = entrada, 7 = depósito, 8 = ambiente clínico, 9 = laboratório, 10 = sala de localização, 11 = fábrica de armas, 12 = ateliê, 13 = academia e 14 = estande de tiro, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
+uniform int uPiece;      // ambiente (0 = quarto, 1 = sala vazia, 2 = sala das rodas, 3 = sala de vidro, 4 = tratamento de água, 5 = cozinha, 6 = entrada, 7 = depósito, 8 = ambiente clínico, 9 = laboratório, 10 = sala de localização, 11 = fábrica de armas, 12 = ateliê, 13 = academia, 14 = estande de tiro e 15 = sala de cardio, na ordem de ROOMS) ou peça avulsa, a partir de LOOSE
 uniform float uHalf;     // salas: do meio até o lado de dentro da parede
 uniform float uAt[12];   // onde fica cada beliche e furo do canudo de ar: ver furnitureOf, em bake-rooms.mjs
 uniform vec3 uAmbient;   // luz da sala: ver roomLights.ts
@@ -75,7 +75,7 @@ uniform sampler2D uClinicPrints; // o que vai impresso nos objetos dele (paint-c
 uniform float uLab[36]; // laboratório: ver os #define de PHONE_AT em diante, e LAB (sim/furniture/)
 uniform sampler2D uLabPrints; // o que vai impresso nos objetos dele (paint-lab.js)
 uniform float uRadar[52]; // sala de localização: ver os #define de RADAR_AT em diante, e RADAR (sim/furniture/)
-uniform vec4 uRadarPrints[21]; // lugar de cada pintura na folha, de 0 a 1: canto de baixo e tamanho. A partir da 8, são as da fábrica de armas, da 13, as do ateliê e da 18, as da academia
+uniform vec4 uRadarPrints[23]; // lugar de cada pintura na folha, de 0 a 1: canto de baixo e tamanho. A partir da 8, são as da fábrica de armas, da 13, as do ateliê, da 18, as da academia e da 21, as da sala de cardio
 uniform sampler2D uRadarSheet; // o que vai impresso nos objetos dela (paint-radar.js)
 uniform float uFactory[56]; // fábrica de armas: ver os #define de MACHINE_Z em diante, e FACTORY (sim/furniture/)
 uniform sampler2D uStreetMap; // o mapa de ruas da tela do smartphone dela (paint-radar.js)
@@ -2776,6 +2776,132 @@ void range(inout vec2 m, vec3 p) {
   add(m, thimble(q - vec3(0, THIMBLE_PLACE.w, 0)), THIMBLE_CAP);
 }
 
+// ---------- Sala de cardio ----------
+// Os materiais dela têm números próprios, acima dos do estande. Os lugares e as medidas saem de CARDIO (sim/furniture/), em cardio-glsl.mjs.
+const float CARDIO_AT = 800., TREAD = 801., BALM = 802., BALM_CAP = 803., ICE_STICK = 804., RED_PENCIL = 805., BLUE_PENCIL = 806., CUT_WOOD = 807.,
+  END_RUBBER = 808., PEDOMETER = 809., PICK = 810., DRIVE_BAND = 811., RED_CLIP = 812., CARDIO_POSTER = 813., MEDAL_COIN = 814., RIBBON = 815., SKIP_ROPE = 816.,
+  ROPE_HANDLE = 817., MICROFIBER = 818., PING_PONG = 819., BANDAGE = 820., CARDIO_STEEL = 821., CARDIO_PIN = 822., LEAD = 823.;
+//@CARDIO
+
+/** A esteira. Os riscos da tira, que correm, são do jogo. */
+void treadmill(inout vec2 m, vec3 p) {
+  vec3 q = p - vec3(TREAD_PLACE.x, 0, TREAD_PLACE.y);
+  float around = box(q - vec3(0, 46., 0), vec3(74., 50., 34.), 0.);
+  if (around > 8.) { add(m, around, TREAD); return; }
+  float half_ = TREAD_SIZE.x, r = TREAD_SIZE.y;
+  vec3 k = vec3(abs(q.x) - half_, q.y - r, abs(q.z));
+  // A tira, em volta dos dois rolos
+  add(m, max(length(vec2(max(k.x, 0.), k.y)) - r, k.z - TREAD_SIZE.z), TREAD);
+  // Os protetores labiais, com a tampa para o vidro e o fundo para a parede
+  add(m, cylz(vec3(k.xy, q.z), TREAD_SIZE.w - 1., r - .8, .8), BALM);
+  add(m, cylz(vec3(k.xy, k.z - TREAD_SIZE.w + 3.2), 3.2, r, .8), BALM_CAP);
+  add(m, roundedSlab(vec3(q.x, k.y, k.z - TREAD_STICK.z), vec3(TREAD_STICK.xy, 1.4), TREAD_STICK.y - .1), ICE_STICK);
+  // O painel: dois lápis em pé, calçados com borrachas, e um atravessado
+  float at = PEDO_PLACE.x - TREAD_PLACE.x;
+  vec3 s = vec3(q.x - at, q.y, k.z - PEDO_POST.x);
+  add(m, cap(s, vec3(0, 4., 0), vec3(0, PEDO_POST.y + 2., 0), 3.), RED_PENCIL);
+  add(m, taper(s, vec3(0, PEDO_POST.y + 2., 0), vec3(0, PEDO_POST.y + 11., 0), 3., 1.4), CUT_WOOD);
+  add(m, length(s - vec3(0, PEDO_POST.y + 10.6, 0)) - 1.5, LEAD);
+  add(m, cyl(s - vec3(0, 3.5, 0), 3.5, 5.6, 1.2), END_RUBBER);
+  add(m, cap(vec3(q.x - at + 3.4, q.y - PEDO_POST.y, q.z), vec3(0, 0, -PEDO_POST.x - 5.), vec3(0, 0, PEDO_POST.x + 5.), 2.6), BLUE_PENCIL);
+  s = p - PEDO_PLACE;
+  s.xz = rot(PEDO_TURN) * s.xz;
+  add(m, box(s, PEDO_SIZE, 3.), PEDOMETER);
+}
+
+/** Um toco de lápis, com a ponta em `b`. */
+void pencilStub(inout vec2 m, vec3 p, vec3 a, vec3 b, float r, float id) {
+  vec3 way = normalize(b - a), neck = b - way * 9.;
+  add(m, cap(p, a, neck, r), id);
+  add(m, taper(p, neck, b, r, 1.3), CUT_WOOD);
+  add(m, length(p - b) - 1.5, LEAD);
+}
+
+/** A bicicleta ergométrica. O spinner, a coroa e os pedais, que giram, são do jogo. */
+void exerciseBike(inout vec2 m, vec3 p) {
+  vec3 q = p - vec3(BIKE_PLACE.x, 0, BIKE_PLACE.y);
+  float around = box(q - vec3(18., 44., 0), vec3(52., 48., 30.), 0.);
+  if (around > 8.) { add(m, around, PICK); return; }
+  float axle = BIKE_AXLE.x, fat = BIKE_FEET.w;
+  // No chão: dois lápis atravessados e um ao comprido, que os liga
+  pencilStub(m, q, vec3(BIKE_FEET.x, fat, -BIKE_FEET.z), vec3(BIKE_FEET.x, fat, BIKE_FEET.z), fat, BLUE_PENCIL);
+  pencilStub(m, q, vec3(BIKE_FEET.y, fat, -BIKE_FEET.z), vec3(BIKE_FEET.y, fat, BIKE_FEET.z), fat, BLUE_PENCIL);
+  add(m, cap(q, vec3(BIKE_FEET.x, fat, 0), vec3(BIKE_FEET.y, fat, 0), 2.8), RED_PENCIL);
+  // O do selim, o que vai do eixo até a frente, e os dois que seguram a roda
+  add(m, cap(q, vec3(-2., fat, 0), vec3(BIKE_SADDLE.x - 1., BIKE_SADDLE.y - 4., 0), 3.), RED_PENCIL);
+  add(m, cap(q, vec3(-6., axle - 2., 0), vec3(BIKE_HEAD, 0), 3.), RED_PENCIL);
+  vec3 s = vec3(q.xy, abs(q.z));
+  add(m, cap(s, vec3(BIKE_HEAD, 8.), vec3(BIKE_WHEEL.x + (BIKE_WHEEL.x - BIKE_HEAD.x) * .7, fat, 8.), 2.3), BLUE_PENCIL);
+  add(m, cap(s, vec3(BIKE_HEAD, 0), vec3(BIKE_HEAD, 8.), 2.4), BLUE_PENCIL);
+  add(m, cap(s, vec3(BIKE_WHEEL, 3.5), vec3(BIKE_WHEEL, 11.), 1.5), CARDIO_STEEL);
+  // Os elásticos que amarram as emendas
+  add(m, box(q - vec3(-7.5, axle, 0), vec3(4., 4.4, 4.), 2.), DRIVE_BAND);
+  add(m, box(q - vec3(BIKE_HEAD, 0), vec3(4., 4.4, 4.), 2.), DRIVE_BAND);
+  // O elástico que leva a força do botão até a roda
+  vec2 along = normalize(BIKE_WHEEL - vec2(0, axle)), side = vec2(-along.y, along.x) * (BIKE_AXLE.y + .6);
+  for (int i = -1; i < 2; i += 2) add(m, cap(q, vec3(vec2(0, axle) + side * float(i), 4.6), vec3(BIKE_WHEEL + side * float(i), 4.6), uMode == 1 ? 1.45 : 1.1), DRIVE_BAND);
+  // A palheta: larga atrás, fina na frente, em cima de uma borracha
+  s = q - vec3(BIKE_SADDLE, 0) + vec3(0, 1.4, 0);
+  float pick = length(s.xz - vec2(1., 0) * clamp(s.x, -7., 11.)) - mix(9.5, 3., smoothstep(-7., 11., s.x));
+  add(m, length(max(vec2(pick * .9, abs(s.y) - .5), 0.)) - .9, PICK);
+  add(m, box(s + vec3(0, 3.6, 0), vec3(5., 2.6, 3.6), 1.), END_RUBBER);
+  // O guidão, um clipe encapado, e uma pilha de botão como mostrador
+  s = vec3(q.xy, abs(q.z));
+  vec3 top = vec3(BIKE_HEAD + vec2(-4., 15.), 0);
+  add(m, cap(q, vec3(BIKE_HEAD, 0), top, 2.4), RED_PENCIL);
+  add(m, cap(s, top, vec3(top.xy, BIKE_GRIP.z), 1.6), RED_CLIP);
+  add(m, cap(s, vec3(top.xy, BIKE_GRIP.z), vec3(BIKE_GRIP.xy - vec2(5., 1.), BIKE_GRIP.z), 1.6), RED_CLIP);
+  s = q - top - vec3(0, 9., 0);
+  s.xz = rot(PEDO_TURN) * s.xz;
+  add(m, cylz(s, 1.5, 7.4, .5), CARDIO_STEEL);
+}
+
+/** O que há na parede e no chão. */
+void cardioThings(inout vec2 m, vec3 p) {
+  vec3 q = p - vec3(CPOSTER_PLACE.xy, BACK);
+  add(m, box(q - vec3(0, 0, .9), vec3(CPOSTER_PLACE.zw, .8), .2), CARDIO_POSTER);
+  add(m, length(vec3(abs(q.x) - CPOSTER_PLACE.z + 3.5, q.y - CPOSTER_PLACE.w + 3.5, q.z - 2.2)) - 2.3, CARDIO_PIN);
+
+  // A medalha: a fita desce da tachinha em duas pontas, que se juntam na moeda
+  q = p - vec3(MEDAL_PLACE.xy, BACK);
+  float up = MEDAL_PLACE.w - MEDAL_PLACE.y, r = MEDAL_PLACE.z;
+  vec3 s = vec3(abs(q.x), q.yz);
+  vec2 a = vec2(1., r), b = vec2(6.5, up);
+  vec2 way = normalize(b - a);
+  vec2 k = vec2(dot(s.xy - a, way), dot(s.xy - a, vec2(way.y, -way.x)));
+  add(m, max(max(abs(k.y) - 3.4, abs(s.z - 1.6) - 1.4), max(-k.x - 2., s.y - up)), RIBBON);
+  add(m, cylz(q - vec3(0, 0, 2.2), 1.4, r, .5), MEDAL_COIN);
+  add(m, cap(q, vec3(-9.5, up, 2.5), vec3(9.5, up, 2.5), 1.6), CARDIO_STEEL);
+  add(m, length(s - vec3(0, up, 4.)) - 3., CARDIO_PIN);
+
+  q = p - vec3(ROPE_PLACE.xy, BACK);
+  s = vec3(abs(q.x), q.yz);
+  // A corda dá a volta na tachinha, e os dois punhos pendem na frente
+  add(m, strap(q - vec3(0, 0, 3.6), ROPE_PLACE.zw, uMode == 1 ? 1.45 : 1.1), SKIP_ROPE);
+  add(m, cap(s, vec3(0, 0, 3.6), vec3(ROPE_PLACE.z, -ROPE_PLACE.w, 3.6), uMode == 1 ? 1.45 : 1.1), SKIP_ROPE);
+  add(m, cap(s, vec3(ROPE_PLACE.z, -ROPE_PLACE.w, 4.), vec3(ROPE_PLACE.z + 2.5, -ROPE_PLACE.w - 20., 4.), 2.8), ROPE_HANDLE);
+  add(m, length(q - vec3(0, 0, 4.6)) - 3.2, CARDIO_PIN);
+
+  // O paninho, dobrado em um palito de dente
+  q = p - vec3(TOWEL_PLACE.xy, BACK);
+  float wavy = .9 * sin(q.x * .42) * smoothstep(TOWEL_PLACE.w, -TOWEL_PLACE.w, q.y);
+  add(m, box(q - vec3(0, 0, 3.4 + wavy), vec3(TOWEL_PLACE.zw, 1.5), 1.2) * .8, MICROFIBER);
+  s = vec3(abs(q.x), q.yz);
+  add(m, cap(s, vec3(0, TOWEL_PLACE.w, 3.4), vec3(TOWEL_PLACE.z + 6., TOWEL_PLACE.w, 3.4), 1.5), ICE_STICK);
+  add(m, length(s - vec3(TOWEL_PLACE.z + 4., TOWEL_PLACE.w, 4.6)) - 2.6, CARDIO_PIN);
+
+  add(m, length(p - BALL_PLACE) - BALL_PLACE.y, PING_PONG);
+
+  add(m, cyl(p - vec3(ROLL_PLACE.x, ROLL_HALF, ROLL_PLACE.z), ROLL_HALF, ROLL_PLACE.y, 1.2), BANDAGE);
+}
+
+void cardio(inout vec2 m, vec3 p) {
+  p.x = inModule(p.x);
+  treadmill(m, p);
+  exerciseBike(m, p);
+  cardioThings(m, p);
+}
+
 vec2 map(vec3 p) {
   vec2 m = vec2(1e4, 0.);
   if (uPiece == SHAFT) { shaft(m, p); return m; }
@@ -2811,6 +2937,7 @@ vec2 map(vec3 p) {
   if (room == 12) atelier(m, p);
   if (room == 13) gym(m, p);
   if (room == 14) range(m, p);
+  if (room == 15) cardio(m, p);
   return m;
 }
 
@@ -3461,18 +3588,47 @@ vec3 corkSheet(vec2 u, float worn, out float gloss) {
   float path = smoothstep(42., 16., abs(u.y - 44.) + (fbm(u * vec2(.018, .05) + 21.) - .5) * 34.) * worn;
   return mix(c, vec3(.3, .22, .15) * (.7 + .5 * noise(u * vec2(.06, .6))), path * .5);
 }
+/** Paredes da sala de cardio: esteiras de mesa, de ripas de bambu de 6 mm em pé, costuradas com linha de algodão. Só pintadas. */
+vec3 bamboo(vec2 u, out float gloss) {
+  gloss = .22;
+  float slat = .6 * uCm, mat_ = 45. * uCm;
+  float i = floor(u.x / slat), f = fract(u.x / slat), seed = hash(vec2(i, 5.));
+  vec3 c = mix(vec3(.6, .47, .26), vec3(.8, .69, .46), seed) * (.88 + .2 * noise(vec2(u.x * 1.3, u.y * .05 + seed * 90.)));
+  // Ripa roliça: clara no meio, escura na emenda
+  c *= mix(.42, 1.05, smoothstep(0., .3, min(f, 1. - f)));
+  // O nó do bambu, em uma altura diferente em cada ripa
+  float knot = abs(mod(u.y + seed * 140., 118.) - 59.);
+  c *= mix(.66, 1., smoothstep(.5, 1.8, knot));
+  // A linha passa por cima de uma ripa e por baixo da outra
+  float row = abs(mod(u.y + 8., 4.6 * uCm) - 2.3 * uCm);
+  if (row < 1.1 && mod(i, 2.) < .5) { gloss = .04; c = vec3(.78, .76, .7) * (.75 + .3 * smoothstep(0., .4, min(f, 1. - f))); }
+  // A beirada de pano, entre uma esteira e outra
+  float edge_ = abs(mod(u.x + mat_ * .5, mat_) - mat_ * .5);
+  if (edge_ < 3.) { gloss = .04; c = vec3(.03, .2, .25) * (.8 + .3 * hash(floor(u * 1.2))); }
+  return c;
+}
+/** Piso e teto da sala de cardio: um tapete de ioga azul-petróleo, com a textura em zigue-zague que não deixa escorregar. `worn`: como em rubber. */
+vec3 yogaMat(vec2 u, float worn, out float gloss) {
+  float zig = abs(fract(u.x / 9.) - .5) * 6.;
+  float line_ = abs(fract((u.y + zig) / 4.4) - .5) * 2.;
+  vec3 c = vec3(.026, .2, .25) * (.86 + .22 * fbm(u * .05)) * mix(.68, 1.1, smoothstep(.2, .7, line_)) * (.93 + .14 * noise(u * 2.));
+  float path = smoothstep(42., 16., abs(u.y - 44.) + (fbm(u * vec2(.018, .05) + 21.) - .5) * 34.) * worn;
+  gloss = mix(.14, .06, path);
+  return mix(c, vec3(.13, .25, .27) * (.75 + .45 * noise(u * vec2(.05, .6) + 150.)), path * .45);
+}
+vec3 bambooWall(vec2 u) { float gloss; return bamboo(u, gloss); }
 vec3 eggWall(vec2 u) { float gloss; return eggTray(u, gloss); }
 vec3 gritWall(vec2 u) { float gloss; return sandpaper(u, gloss); }
 vec3 denimWall(vec2 u) { float gloss; return denim(u, true, gloss); }
 vec3 plateWall(vec2 u) { float gloss; return treadPlate(u, 0., gloss); }
 vec3 radarWall(vec3 p, vec2 u) { float gloss; return mousePad(p, vec3(0, 0, 1.), u, 0., gloss); }
 /** O que cobre a parede do fundo de cada ambiente. */
-vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : room == 7 ? pegboard(u) : room == 8 ? cardiogram(u) : room == 9 ? solar(u) : room == 10 ? radarWall(vec3(u, BACK), u) : room == 11 ? plateWall(u) : room == 12 ? denimWall(u) : room == 13 ? gritWall(u) : room == 14 ? eggWall(u) : cardboard(u); }
+vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : room == 7 ? pegboard(u) : room == 8 ? cardiogram(u) : room == 9 ? solar(u) : room == 10 ? radarWall(vec3(u, BACK), u) : room == 11 ? plateWall(u) : room == 12 ? denimWall(u) : room == 13 ? gritWall(u) : room == 14 ? eggWall(u) : room == 15 ? bambooWall(u) : cardboard(u); }
 /**
- * Teto, só pintado (pedido do dono): nas salas de energia e de água, no ambiente clínico, no laboratório, na sala de localização, na fábrica de armas, no ateliê, na academia, igual ao piso, sem o caminho gasto; na cozinha,
+ * Teto, só pintado (pedido do dono): nas salas de energia e de água, no ambiente clínico, no laboratório, na sala de localização, na fábrica de armas, no ateliê, na academia e na sala de cardio, igual ao piso, sem o caminho gasto; na cozinha,
  * igual às paredes, com as fileiras a partir da quina do fundo. `u`: x e z.
  */
-bool paintedCeiling() { return room == 2 || room == 4 || room == 5 || room == 8 || room == 9 || room == 10 || room == 11 || room == 12 || room == 13 || room == 14; }
+bool paintedCeiling() { return room == 2 || room == 4 || room == 5 || room == 8 || room == 9 || room == 10 || room == 11 || room == 12 || room == 13 || room == 14 || room == 15; }
 vec3 ceilingColor(vec2 u, out float gloss) {
   if (room == 2) return rubber(u, 0., gloss);
   if (room == 4) return blueTiles(u, 0., gloss);
@@ -3483,6 +3639,7 @@ vec3 ceilingColor(vec2 u, out float gloss) {
   if (room == 12) return sewingFelt(u, 0., gloss);
   if (room == 13) return jigsaw(u, 0., gloss);
   if (room == 14) return eggTray(u, gloss);
+  if (room == 15) return yogaMat(u, 0., gloss);
   gloss = .75;
   return metro(vec2(u.x, u.y - BACK));
 }
@@ -4538,9 +4695,92 @@ vec3 rangeColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirror,
   }
   return vec3(.5);
 }
+vec3 cardioColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirror, inout vec3 glow) {
+  gloss = .3;
+  if (id == TREAD) { gloss = .12; return vec3(.03, .031, .035) * (.8 + .4 * hash(floor(p.xz * 1.1))); }
+  if (id == BALM || id == BALM_CAP) {
+    gloss = .7;
+    vec3 c = id == BALM ? vec3(.86, .84, .78) : vec3(.6, .016, .024);
+    // As estrias da tampa
+    vec2 q = vec2(abs(p.x - TREAD_PLACE.x) - TREAD_SIZE.x, p.y - TREAD_SIZE.y);
+    return id == BALM_CAP && abs(n.z) < .5 ? c * (.72 + .4 * step(.5, fract(atan(q.y, q.x) * 6.))) : c;
+  }
+  if (id == ICE_STICK) { gloss = .12; return wood(p.yx * vec2(1., 2.), vec3(.82, .64, .4)); }
+  if (id == RED_PENCIL || id == BLUE_PENCIL) { gloss = .65; return (id == RED_PENCIL ? vec3(.62, .02, .03) : vec3(.02, .27, .36)) * (.92 + .12 * noise(p.xy * .3)); }
+  if (id == CUT_WOOD) { gloss = .1; return vec3(.72, .52, .3); }
+  if (id == LEAD) { gloss = .4; return vec3(.55, .02, .03); }
+  if (id == END_RUBBER) { gloss = .05; return vec3(.72, .7, .66) * (.88 + .16 * noise(p.xz * .5)); }
+  if (id == PEDOMETER) {
+    vec3 q = p - PEDO_PLACE;
+    q.xz = rot(PEDO_TURN) * q.xz;
+    vec2 facing = rot(PEDO_TURN) * n.xz, u = q.xy / (PEDO_SIZE.xy - .8) * .5 + .5;
+    gloss = .45;
+    if (facing.y > .6 && max(abs(u.x - .5), abs(u.y - .5)) < .5) { vec3 c = radarPrint(21, u); glow = c * .3; return c * .8; }
+    return vec3(.02, .022, .028);
+  }
+  if (id == PICK) {
+    // Tartaruga de mentira, como em toda palheta
+    gloss = .85;
+    return mix(vec3(.55, .2, .03), vec3(.07, .02, .008), smoothstep(.42, .62, fbm(p.xz * .22 + 3.)));
+  }
+  if (id == DRIVE_BAND) { gloss = .3; return vec3(.72, .42, .13); }
+  if (id == RED_CLIP) { gloss = .8; return vec3(.68, .016, .026); }
+  if (id == CARDIO_POSTER) { gloss = .2; return radarPrint(22, (p.xy - CPOSTER_PLACE.xy) / CPOSTER_PLACE.zw * .5 + .5); }
+  if (id == MEDAL_COIN) {
+    vec2 q = p.xy - MEDAL_PLACE.xy;
+    float r = length(q) / MEDAL_PLACE.z;
+    gloss = .9; mirror = .15;
+    vec3 c = vec3(.78, .53, .14) * (abs(r - .84) < .04 ? .55 : 1.);
+    // O número 1, de primeiro lugar, riscado por um Red
+    bool one = (abs(q.x) < .9 && abs(q.y) < 4.) || (abs(q.y + 4.) < .8 && abs(q.x) < 2.6) || (q.x < 0. && q.x > -2.6 && abs(q.y - 3.4 - q.x * .8) < .8);
+    return one ? c * .3 : c;
+  }
+  if (id == RIBBON) { gloss = .4; vec3 s = p - vec3(MEDAL_PLACE.xy, 0); float k = abs(abs(s.x) - 1. - (s.y - MEDAL_PLACE.z) * .2); return k < 1.1 ? vec3(.85, .83, .76) : vec3(.56, .014, .024); }
+  if (id == SKIP_ROPE) { gloss = .1; return vec3(.84, .8, .7) * (.7 + .35 * step(.5, fract((p.x + p.y) * .35))); }
+  if (id == ROPE_HANDLE) { gloss = .8; return vec3(.02, .12, .5); }
+  if (id == MICROFIBER) {
+    vec2 q = p.xy - TOWEL_PLACE.xy;
+    gloss = .03;
+    vec3 c = vec3(.86, .5, .05) * (.84 + .2 * hash(floor(p.xy * 1.1)));
+    return abs(q.y + TOWEL_PLACE.w - 9.) < 1.6 || abs(q.y + TOWEL_PLACE.w - 14.) < .9 ? vec3(.86, .84, .78) : c;
+  }
+  if (id == PING_PONG) {
+    vec3 q = (p - BALL_PLACE) / BALL_PLACE.y;
+    gloss = .35;
+    // Uma faixa a canetinha, um pouco torta
+    return mix(vec3(.9, .88, .82), vec3(.82, .3, .02), smoothstep(.2, .16, abs(q.y * .9 + q.x * .42)));
+  }
+  if (id == BANDAGE) {
+    vec3 q = p - vec3(ROLL_PLACE.x, ROLL_HALF, ROLL_PLACE.z);
+    gloss = .02;
+    // Em cima, as voltas; por fora, a trama, e um pedaço de fita que não a deixa abrir
+    if (abs(n.y) > .6) return vec3(.84, .8, .72) * (.55 + .5 * smoothstep(.2, .6, abs(fract(length(q.xz) * .5 + atan(q.x, q.z) / 6.2832) - .5) * 2.));
+    if (abs(q.y - 9.) < 4.) return vec3(.62, .02, .03);
+    return vec3(.86, .82, .74) * (.78 + .26 * step(.35, fract(p.y * .55)) * step(.3, fract(atan(q.x, q.z) * 6.)));
+  }
+  if (id == CARDIO_STEEL) {
+    // O mostrador da bicicleta: um ponteiro riscado na pilha
+    vec3 q = p - vec3(BIKE_PLACE.x + BIKE_HEAD.x - 4., BIKE_HEAD.y + 24., BIKE_PLACE.y);
+    if (length(q) < 9.) {
+      q.xz = rot(PEDO_TURN) * q.xz;
+      float r = length(q.xy);
+      if (q.z > .8 && r < 5.8) {
+        bool needle = abs(q.x - q.y * .7) < .9 && q.y > -.8 && r < 4.6;
+        bool tick = r > 4.3 && r < 5.4 && abs(fract(atan(q.y, q.x) * 1.2732) - .5) > .36;
+        gloss = .6;
+        return needle ? vec3(.8, .02, .03) : tick ? vec3(.8) : vec3(.02, .025, .03);
+      }
+    }
+    gloss = .9; mirror = .2;
+    return vec3(.6, .62, .64);
+  }
+  if (id == CARDIO_PIN) { gloss = .8; return vec3(.62, .015, .025); }
+  return vec3(.5);
+}
 vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out vec3 glow) {
   gloss = .08; mirror = 0.; glow = vec3(0);
   if (id == STRIPE + 200.) { gloss = .55; return pipeColor(p) * .8; }
+  if (id > CARDIO_AT) return cardioColor(id, vec3(inModule(p.x), p.yz), n, gloss, mirror, glow);
   if (id > RANGE_AT) return rangeColor(id, vec3(inModule(p.x), p.yz), n, gloss, mirror, glow);
   if (id > GYM_AT) return gymColor(id, vec3(inModule(p.x), p.yz), n, gloss, mirror);
   if (id > ATELIER_AT) return atelierColor(id, p, n, gloss, mirror);
@@ -4585,6 +4825,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     if (room == 9) { gloss = .7; return solar(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y)); }
     if (room == 12) return denim(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y), abs(n.z) > .5, gloss);
     if (room == 13) return sandpaper(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y), gloss);
+    if (room == 15) return bamboo(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y), gloss);
     if (room == 14) return eggTray(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y), gloss);
     if (room == 11) return treadPlate(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y), 0., gloss);
     if (room == 10) return mousePad(p, abs(n.z) > .5 ? vec3(0, 0, 1.) : vec3(1., 0, 0), u, 0., gloss);
@@ -4610,6 +4851,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     if (room == 12) { c = sewingFelt(p.xz, 1., gloss); mirror = 0.; }
     if (room == 13) { c = jigsaw(p.xz, 1., gloss); mirror = 0.; }
     if (room == 14) { c = corkSheet(p.xz, 1., gloss); mirror = 0.; }
+    if (room == 15) { c = yogaMat(p.xz, 1., gloss); mirror = 0.; }
     if (room == 2) {
       c = rubber(p.xz, 1., gloss);
       mirror = 0.;

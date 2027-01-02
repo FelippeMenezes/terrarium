@@ -21,7 +21,7 @@ import { TOILET_LAYER } from './ToiletDrawings.ts';
 
 /** As folhas que o trabalho dele pede: as da sala e a da mesa, que serve ao depósito e ao ambiente clínico. */
 const extraFor = ({ activity }: Resident): ExtraPart[] =>
-  activity === 'storage' || activity === 'clinic' ? [activity, 'desk'] : activity === 'lab' || activity === 'factory' || activity === 'atelier' || activity === 'gym' || activity === 'range' ? [activity] : [];
+  activity === 'storage' || activity === 'clinic' ? [activity, 'desk'] : activity === 'lab' || activity === 'factory' || activity === 'atelier' || activity === 'gym' || activity === 'range' || activity === 'cardio' ? [activity] : [];
 
 /** Reds desenhados com imagens prontas, para PCs sem placa de vídeo. */
 export class ResidentSprites {
@@ -144,7 +144,7 @@ export class ResidentSprites {
     const [common, key] = await Promise.all([
       loadResidentSheet(this.scene, look, 'common'), loadResidentSheet(this.scene, look, mood),
     ]);
-    return { common, energy: { mood, key }, dissatisfied: null, romance: null, storage: null, clinic: null, lab: null, desk: null, factory: null, atelier: null, gym: null, range: null };
+    return { common, energy: { mood, key }, dissatisfied: null, romance: null, storage: null, clinic: null, lab: null, desk: null, factory: null, atelier: null, gym: null, range: null, cardio: null };
   }
 
   /**

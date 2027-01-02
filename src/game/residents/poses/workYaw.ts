@@ -56,6 +56,8 @@ export const WORK_YAW = {
   // No estande, de lado e um pouco de costas: cada um de frente para o seu alvo
   rifle: Math.atan2(RANGE.shot.x, -RANGE.shot.depth),
   bow: Math.atan2(RANGE.shot.x, -RANGE.shot.depth),
+  // Na bicicleta, bem de lado: os pés precisam cair nos pedais
+  pedal: Math.PI / 2,
   // Um pouco virado, como a cadeira
   settle: Math.PI - STORAGE.chair.turn,
   write: Math.PI - STORAGE.chair.turn,
