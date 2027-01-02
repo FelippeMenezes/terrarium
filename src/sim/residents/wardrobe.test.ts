@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CLOTHES_IDS, type ClothesId, clothesFor, GENDERS, isWearable, type Outfit, SLOTS, WARDROBE,
+  CLOTHES_IDS, type ClothesId, clothesFor, GENDERS, isWearable, type Outfit, SLOTS, UNIFORM, WARDROBE,
 } from './wardrobe.ts';
 
 const outfit = (shoes: ClothesId): Outfit => ({
@@ -35,6 +35,15 @@ describe('guarda-roupa', () => {
     const jacket = { item: 'puffer-jacket', color: WARDROBE['puffer-jacket'].colors[0] } as const;
     expect(isWearable({ ...outfit('flats'), top: jacket }, 'female')).toBe(true);
     for (const gender of GENDERS) expect(clothesFor('top', gender)).not.toContain('puffer-jacket');
+  });
+
+  it('o Uniforme basta, com tênis branco, e qualquer roupa pode ir por cima dele', () => {
+    expect(UNIFORM.shoes).toEqual({ item: 'sneakers', color: '#e8e8ec' });
+    for (const gender of GENDERS) {
+      expect(isWearable(UNIFORM, gender)).toBe(true);
+      expect(isWearable({ ...UNIFORM, top: outfit('flats').top }, gender)).toBe(true);
+      expect(isWearable({ ...UNIFORM, bottom: outfit('flats').bottom }, gender)).toBe(true);
+    }
   });
 
   it('recusa peça que não serve ou no lugar errado', () => {

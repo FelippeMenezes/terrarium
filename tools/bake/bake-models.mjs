@@ -8,7 +8,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { CHARACTER_SCALE } from '../../src/game/residents/characters.ts';
 import { GARMENTS } from '../../src/game/residents/garments.ts';
 import { MATERIALS as M, POSITION_SCALE, VERTEX_BYTES } from '../../src/game/residents/modelFormat.ts';
-import { FACES, FIGURES, footSize, HAIRS, HEAD_SCALE, PAN_GRIP, SPATULA, SPINE, TOE_JOINT, unit } from '../../src/game/residents/poses/index.ts';
+import { FACES, FIGURES, footSize, HAIRS, HAMMER, HAMMER_HEAD, HEAD_SCALE, PAN_GRIP, SPATULA, SPINE, TOE_JOINT, unit } from '../../src/game/residents/poses/index.ts';
 import { ARM_REST, boneIndex, restJoints } from '../../src/game/residents/skeleton.ts';
 import { CUFF, HEMS, LIMB, LOOSE_MAX, REGIONS, skinPoint } from '../../src/game/residents/skinLayout.ts';
 import { FOOD_IDS, FOOD_SIZE } from '../../src/sim/residents/food.ts';
@@ -745,6 +745,23 @@ function remote(level) {
   return layers.map(([material, shape, triangles]) => dressed(sculpt(shape, bounds, both(triangles))[level], solid('remote', material)));
 }
 
+/** O martelo: um alfinete curto, de cabeça redonda. Sobe a partir da mão. */
+function hammer(level) {
+  const bounds = { min: [-3, -4, -3], max: [3, HAMMER + 3, 3], cell: 0.2 };
+  return [
+    [M.METAL, (p) => stick(p, [0, -3, 0], [0, HAMMER, 0], 0.55), 50],
+    [M.CLOTH, (p) => ball(p, [0, HAMMER, 0], [HAMMER_HEAD, HAMMER_HEAD, HAMMER_HEAD]), 160],
+  ].map(([material, shape, triangles]) => dressed(sculpt(shape, bounds, both(triangles))[level], solid('hammer', material)));
+}
+/** A agulha de bordar, também a partir da mão, com um resto de linha vermelha pendurado. */
+function needle(level) {
+  const bounds = { min: [-2, -9, -5], max: [2, 11, 2], cell: 0.2 };
+  return [
+    [M.METAL, (p) => stick(p, [0, -2, 0], [0, 9, 0], 0.42, 0.24), 50],
+    [M.CLOTH, (p) => Math.min(stick(p, [0, -1.8, 0], [0.4, -4.5, -1.6], 0.28), stick(p, [0.4, -4.5, -1.6], [0, -7.5, -3.8], 0.28)), 80],
+  ].map(([material, shape, triangles]) => dressed(sculpt(shape, bounds, [triangles, triangles])[level], solid('needle', material)));
+}
+
 // ---------- Montagem ----------
 
 function residents() {
@@ -779,6 +796,8 @@ function residents() {
   push('board', board);
   push('goggles', goggles);
   push('remote', remote);
+  push('hammer', hammer);
+  push('needle', needle);
   return parts;
 }
 

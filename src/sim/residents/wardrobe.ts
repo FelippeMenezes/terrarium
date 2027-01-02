@@ -1,4 +1,8 @@
 // O guarda-roupa: que roupas existem, quem pode usar e em que cores.
+//
+// Todo Red veste o Uniforme, vermelho e branco, como uma segunda pele (regra do dono). O que está aqui se usa por cima dele, e ele aparece onde
+// a roupa não cobre. A única exceção é a Aninha: ver Look.noUniform.
+//
 // O corte de cada uma está em game/residents/garments.ts, e o nome para o jogador, em labels.ts. O
 // TypeScript recusa uma roupa que exista aqui e falte em um dos dois.
 
@@ -45,8 +49,11 @@ export const CLOTHES_IDS = Object.keys(CLOTHES) as ClothesId[];
 
 /** Uma roupa vestida: qual é e em que cor. */
 export interface Worn { item: ClothesId; color: string }
-/** O que um Red veste, escolhido ao criá-lo: uma peça em cada lugar. */
-export type Outfit = Record<Slot, Worn>;
+/** O que um Red veste por cima do Uniforme, escolhido ao criá-lo. Em cima e embaixo, null = nada: só o Uniforme. Calçado, todos usam. */
+export interface Outfit { top: Worn | null; bottom: Worn | null; shoes: Worn }
+
+/** Só o Uniforme, com o tênis branco que faz parte dele: é como todo Red chega. */
+export const UNIFORM: Outfit = { top: null, bottom: null, shoes: { item: 'sneakers', color: CLOTHES.sneakers.colors[1] } };
 
 /** A peça é deste lugar do corpo e serve neste gênero? */
 const fits = (id: ClothesId, slot: Slot, gender: Gender): boolean =>
@@ -60,5 +67,6 @@ export const clothesFor = (slot: Slot, gender: Gender): ClothesId[] =>
 export const isWearable = (outfit: Outfit, gender: Gender): boolean =>
   SLOTS.every((slot) => {
     const worn = outfit[slot];
-    return !!worn && fits(worn.item, slot, gender);
+    // Descalço, não: o Uniforme não cobre os pés
+    return worn ? fits(worn.item, slot, gender) : worn === null && slot !== 'shoes';
   });

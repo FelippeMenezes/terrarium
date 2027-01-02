@@ -39,6 +39,9 @@ export interface Pose {
   goggles?: { at: Vec3; worn: number };
   /** O controle remoto do drone: onde está e como está virado. */
   remote?: { at: Vec3; turn: Mat3 };
+  /** O alfinete que serve de martelo, e a agulha de costura: onde a mão os segura e para onde apontam. */
+  hammer?: Tool;
+  needle?: Tool;
   /** A ponta do lápis, quando se escreve sem a prancheta. */
   pencil?: Vec3;
   /** A comida, quando não está entre as duas mãos. */
@@ -48,7 +51,7 @@ export interface Pose {
 }
 /** `tip`: onde a ponta do lápis encosta no papel. */
 interface Board { at: Vec3; turn: Mat3; tip: Vec3 }
-/** O lápis ou a espátula: onde está e para onde aponta. */
+/** O lápis, a espátula, o martelo ou a agulha: onde está e para onde aponta. */
 interface Tool { at: Vec3; way: Vec3 }
 /** A pose já calculada: o lugar de cada junta e o giro de cada parte. */
 export interface Solved {
@@ -58,6 +61,8 @@ export interface Solved {
   pencil?: Vec3;
   goggles?: Pose['goggles'];
   remote?: Pose['remote'];
+  hammer?: Tool;
+  needle?: Tool;
   foodAt?: Vec3;
   /** quadril, peito, pescoço, 2x (ombro, cotovelo, punho), 2x (coxa, joelho, tornozelo) */
   joints: Vec3[];

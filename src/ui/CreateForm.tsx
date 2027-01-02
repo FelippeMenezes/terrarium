@@ -3,11 +3,11 @@ import { BUILD_LABELS, GENDER_LABELS, HAIR_STYLE_LABELS } from '../labels.ts';
 import { session, world } from '../session.ts';
 import { type Attributes, NO_ATTRIBUTES, pointsLeft } from '../sim/residents/attributes.ts';
 import { HAIRS, MAX_NAME_LENGTH, SKINS } from '../sim/residents/newResident.ts';
-import { type Build, clothesFor, type Gender, type Outfit, type Slot, SLOTS, type Worn } from '../sim/residents/wardrobe.ts';
+import { type Build, clothesFor, type Gender, type Outfit, SLOTS, UNIFORM, type Worn } from '../sim/residents/wardrobe.ts';
 import type { CommonHair } from '../sim/types.ts';
 import { AttributePoints } from './fields/AttributePoints.tsx';
 import { Choice } from './fields/Choice.tsx';
-import { ClothesChoice, firstColor } from './fields/ClothesChoice.tsx';
+import { ClothesChoice } from './fields/ClothesChoice.tsx';
 import { Swatches } from './fields/Swatches.tsx';
 
 /** Formulário que cria um Red e já o mostra na tela. */
@@ -18,9 +18,7 @@ export function CreateForm() {
   const [skin, setSkin] = useState(SKINS[0]!);
   const [hair, setHair] = useState(HAIRS[0]!);
   const [hairStyle, setHairStyle] = useState<CommonHair>('short');
-  const [outfit, setOutfit] = useState<Outfit>({
-    top: firstColor('tee-basic'), bottom: firstColor('pants'), shoes: firstColor('flats'),
-  });
+  const [outfit, setOutfit] = useState<Outfit>(UNIFORM);
   const [attributes, setAttributes] = useState<Attributes>(NO_ATTRIBUTES);
   const [full, setFull] = useState(false);
 
@@ -28,11 +26,12 @@ export function CreateForm() {
   function changeGender(next: Gender) {
     setGender(next);
     // Troca só o que não serve no outro corpo.
-    const fit = (slot: Slot): Worn => {
-      const options = clothesFor(slot, next);
-      return options.includes(outfit[slot].item) ? outfit[slot] : firstColor(options[0]!);
-    };
-    setOutfit({ top: fit('top'), bottom: fit('bottom'), shoes: fit('shoes') });
+    const keep = (slot: 'top' | 'bottom', worn: Worn | null) => (worn && clothesFor(slot, next).includes(worn.item) ? worn : null);
+    const { top, bottom, shoes } = outfit;
+    setOutfit({
+      top: keep('top', top), bottom: keep('bottom', bottom),
+      shoes: clothesFor('shoes', next).includes(shoes.item) ? shoes : UNIFORM.shoes,
+    });
   }
 
   function submit(event: FormEvent) {

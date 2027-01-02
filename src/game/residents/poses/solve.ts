@@ -4,6 +4,7 @@ import type { Clip } from '../characters.ts';
 import {
   ARM, collarOf, FACES, type FigureId, FIGURES, HEAD, legOf, NECK, shoulderOf, SPINE, SPINE_BENDS, thighOf,
 } from './body.ts';
+import { cut, design, fit, forge, sew, wire } from './atelierWork.ts';
 import { browse, ponder } from './clinicWork.ts';
 import { carry, cook, fetch, pan, serve, take } from './cooking.ts';
 import { eat, sit } from './eating.ts';
@@ -34,6 +35,7 @@ const ACTS: Record<Clip, Act> = {
   chat, kiss, climb,
   drawer, tin, pills, settle, write, browse, ponder, compute, examine, goggles, shock, recover,
   assemble, tune, pack, spar, fly,
+  cut, sew, forge, wire, design, fit,
   walk, away: walk, toward: walk, run, runAway: run, runToward: run, ride, eat,
 };
 /** Para onde o corpo aponta quando o jogo não diz. */
@@ -57,6 +59,7 @@ const WORKING: ReadonlySet<Clip> = new Set<Clip>([
   'inspect', 'valve', 'fetch', 'cook', 'pan', 'serve', 'carry', 'carryAway', 'carryToward',
   'drawer', 'tin', 'pills', 'write', 'browse', 'ponder', 'compute', 'examine',
   'assemble', 'tune', 'pack', 'spar', 'fly',
+  'cut', 'sew', 'forge', 'wire', 'design', 'fit',
 ]);
 /** O que o jeito soma à cabeça de quem trabalha. Começa e termina em zero, para emendar com a animação seguinte. */
 function attitude(mood: Mood, t: number): Vec3 {
@@ -140,6 +143,8 @@ export function solve(clip: Clip, t: number, mood: Mood, figure: FigureId, yaw =
     pencil: pose.pencil,
     goggles: pose.goggles,
     remote: pose.remote,
+    hammer: pose.hammer,
+    needle: pose.needle,
     foodAt: pose.foodAt,
     joints: joints.map((point) => apply(turn, point)),
     body: turn,

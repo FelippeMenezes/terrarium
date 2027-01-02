@@ -1,5 +1,5 @@
 import { PROJECT } from '../webgl/gl.ts';
-import { WAISTBAND } from './garments.ts';
+import { UNIFORM_SLEEVE, WAISTBAND } from './garments.ts';
 import { MATERIALS as M, POSITION_SCALE } from './modelFormat.ts';
 import { FIGURES, HEAD_SCALE } from './poses/index.ts';
 import { BONES, boneIndex, TEETH_SMILE } from './skeleton.ts';
@@ -40,6 +40,7 @@ export const RESIDENT_VERTEX = `
   uniform vec4 uTop;        // camisa: folga, fim da manga e barra; 0 = sem camisa
   uniform float uBelly;     // 1 = grávida
   uniform vec2 uBottom;     // calça: folga e fim da perna
+  uniform float uUniform;   // 1 = veste o Uniforme
   varying vec3 vLocal;
   varying vec3 vNormal;
   varying vec3 vSurface;    // luz nas dobras, material, x no mapa
@@ -54,6 +55,22 @@ export const RESIDENT_VERTEX = `
   float cuff(float d) {
     float k = (d - ${float(CUFF.height / 2)}) / ${float(CUFF.height / 2 + 0.05)};
     return sqrt(max(0., 1. - k * k * k * k));
+  }
+  /** O mesmo para o Uniforme, que é justo: quase a pele, com a gola e o punho um pouco mais grossos. */
+  float snug() {
+    float part = aSurface.w;
+    if (uUniform < .5 || part < .5) return 0.;
+    float close = .1 + aLoose * ${float(LOOSE_MAX * 0.14)};
+    if (part < ${REGIONS.torso}.5) {
+      float y = mix(${float(CHARTS.torso.top)}, ${float(CHARTS.torso.bottom)}, aSkin.y);
+      return close * smoothstep(18.6, 15., y) + .3 * smoothstep(15.6, 16.6, y) * smoothstep(18.6, 17.8, y);
+    }
+    if (part < ${REGIONS.arm}.5) {
+      float t = mix(${float(CHARTS.arm.top)}, ${float(CHARTS.arm.bottom)}, aSkin.y);
+      return t > ${float(UNIFORM_SLEEVE)} ? 0. : close + .25 * cuff((${float(UNIFORM_SLEEVE)} - t) * ${float(LIMB.arm)});
+    }
+    // No tornozelo, rente à pele: senão, furaria o calcanhar do calçado
+    return close * smoothstep(.95, .8, mix(${float(CHARTS.leg.top)}, ${float(CHARTS.leg.bottom)}, aSkin.y));
   }
   /** Quanto a roupa engorda o corpo neste ponto: é o que dá volume a uma skin. */
   float cloth() {
@@ -79,7 +96,7 @@ export const RESIDENT_VERTEX = `
     vLocal = aPoint / ${POSITION_SCALE}.;
     vSkin = aSkin;
     float weight = aSurface.x / 255.;
-    vec3 body = vLocal + aNormal * cloth(), out_ = aNormal;
+    vec3 body = vLocal + aNormal * max(snug(), cloth()), out_ = aNormal;
     float under = 0., push = 0.;
     if (uBelly > 0. && aSurface.w > .5 && aSurface.w < ${REGIONS.torso}.5) {
       float rise = body.y - ${float(PREGNANT.belly.y)};
@@ -116,8 +133,8 @@ export const RESIDENT_VERTEX = `
 export const RESIDENT_FRAGMENT = `
   precision mediump float;
   uniform vec3 uSkin, uHair, uHairTips, uCloth;
-  uniform sampler2D uTopSkin, uBottomSkin;
-  uniform vec3 uTopColor, uBottomColor;
+  uniform sampler2D uTopSkin, uBottomSkin, uBaseSkin;  // uBaseSkin: o Uniforme, por baixo das outras
+  uniform vec3 uTopColor, uBottomColor, uBaseColor;
   uniform vec3 uIris[2];       // cor do olho: no alto, na sombra da pálpebra, e embaixo, onde bate a luz
   uniform float uFemale;
   uniform float uFace[5];      // olho aberto, sorriso, boca aberta, olhar x e y
@@ -216,10 +233,11 @@ export const RESIDENT_FRAGMENT = `
       gloss = .1;
       color = face(vLocal / ${float(HEAD_SCALE)}, skin, gloss);
     } else if (is(${M.SKIN}.)) {
-      vec4 lower = texture2D(uBottomSkin, vSkin), upper = texture2D(uTopSkin, vSkin);
-      color = mix(uSkin, dyed(lower, uBottomColor), lower.a);
+      vec4 base = texture2D(uBaseSkin, vSkin), lower = texture2D(uBottomSkin, vSkin), upper = texture2D(uTopSkin, vSkin);
+      color = mix(uSkin, dyed(base, uBaseColor), base.a);
+      color = mix(color, dyed(lower, uBottomColor), lower.a);
       color = mix(color, dyed(upper, uTopColor), upper.a);
-      skin = 1. - max(lower.a, upper.a);
+      skin = 1. - max(base.a, max(lower.a, upper.a));
       gloss = mix(.025, .1, skin);
     } else if (is(${M.HAIR}.)) {
       gloss = .2;

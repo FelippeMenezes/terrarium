@@ -2,6 +2,7 @@
 // precisar saber que sala é qual, e um ambiente novo entra com uma linha.
 
 import type { Activity } from '../types.ts';
+import { atelierSpotsOf } from './atelier.ts';
 import { clinicSpotsOf } from './clinic.ts';
 import { factorySpotsOf } from './factory.ts';
 import { kitchenSpotsOf } from './kitchen.ts';
@@ -20,6 +21,7 @@ const WORK_SPOTS: Partial<Record<Activity, (modules: Modules) => PlacedSpot[]>> 
   clinic: clinicSpotsOf,
   lab: labSpotsOf,
   factory: factorySpotsOf,
+  atelier: atelierSpotsOf,
 };
 
 /**

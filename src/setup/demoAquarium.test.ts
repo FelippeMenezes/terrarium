@@ -18,11 +18,11 @@ describe('aquário que está no ar', () => {
     expect(layout.reachable({ x: layout.entrance!.left + 1, floor: layout.entrance!.floor }, { x: radar!.left, floor: radar!.floor })).toBe(true);
   });
 
-  it('há uma fábrica de armas, grande e aberta, e da entrada se chega a ela', () => {
-    const [factory, ...others] = roomsOf('factory');
+  it.each(['factory', 'atelier'] as const)('há uma sala %s, grande e aberta, e da entrada se chega a ela', (activity) => {
+    const [room, ...others] = roomsOf(activity);
     expect(others).toEqual([]);
-    expect([factory!.modules, factory!.locked]).toEqual([3, false]);
-    expect(layout.reachable({ x: layout.entrance!.left + 1, floor: layout.entrance!.floor }, { x: factory!.left, floor: factory!.floor })).toBe(true);
+    expect([room!.modules, room!.locked]).toEqual([3, false]);
+    expect(layout.reachable({ x: layout.entrance!.left + 1, floor: layout.entrance!.floor }, { x: room!.left, floor: room!.floor })).toBe(true);
   });
 
   it('da entrada se chega aos três depósitos, aos três ambientes clínicos e aos três laboratórios', () => {

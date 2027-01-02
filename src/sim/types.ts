@@ -1,6 +1,6 @@
 // Tipos da simulação. Nada aqui (nem em src/sim) conhece Phaser ou React.
 
-import type { ClinicTask, FactoryTask, LabTask, SeatKind, SpotKind, StorageTask } from './furniture/index.ts';
+import type { AtelierTask, ClinicTask, FactoryTask, LabTask, SeatKind, SpotKind, StorageTask } from './furniture/index.ts';
 import type { Attributes } from './residents/attributes.ts';
 import type { Food } from './residents/food.ts';
 import type { Build, Gender, Outfit } from './residents/wardrobe.ts';
@@ -23,6 +23,8 @@ export type Activity =
   | 'lab'
   /** Revezar-se nos seis postos da fábrica de armas. As armas, como itens do jogo, ainda não existem. */
   | 'factory'
+  /** Revezar-se nos seis postos do ateliê. Os trajes, como itens do jogo, ainda não existem. */
+  | 'atelier'
   /** Ficar à toa no quarto, sem sair dele, por ordem do jogador. Quem só passa pelo quarto continua `idle`. */
   | 'bedroom'
   /** Correr nas rodas de hamster, para gerar energia elétrica. Não confundir com `Resident.energy`, a disposição dele. */
@@ -57,6 +59,8 @@ export interface Look {
   /** Ri de boca aberta quando está à toa e saudável. */
   grin?: boolean;
   outfit: Outfit;
+  /** Não usa o Uniforme por baixo da roupa. Só a Aninha (pedido do dono). */
+  noUniform?: boolean;
   /** Está com barriga de grávida. Quando e como a gravidez acaba, o dono ainda vai definir. */
   pregnant?: boolean;
 }
@@ -90,8 +94,8 @@ export interface Resident {
   tableAt: number;
   /** Meio do módulo em que trabalha em dupla, no mapa. Só vale enquanto cozinha, cuida do depósito ou pesquisa. */
   moduleAt: number;
-  /** O que faz, ou vai fazer, no depósito, no ambiente clínico, no laboratório ou na fábrica. Só vale lá. */
-  task: StorageTask | ClinicTask | LabTask | FactoryTask;
+  /** O que faz, ou vai fazer, no depósito, no ambiente clínico, no laboratório, na fábrica ou no ateliê. Só vale lá. */
+  task: StorageTask | ClinicTask | LabTask | FactoryTask | AtelierTask;
   /** O encontro no quarto: o `id` do par, o meio do beliche deles no mapa e o lado em que fica (-1 = esquerda). null: sem par. */
   romance: { partner: number; bunk: number; side: -1 | 1 } | null;
   /** Vem direto do lugar anterior para este (arrivalPath). false: já chegou a ela, e o caminho que vale é o da saída (SEAT_PATHS). */

@@ -4,25 +4,15 @@ import { FLIGHT_TOP, type FactoryUnit } from '../mechanisms/factoryMachines.ts';
 import { BLADE, FactoryShapes, MOTORS, poseWeights } from '../mechanisms/factoryShapes.ts';
 import type { Project } from '../residents/ResidentMotion.ts';
 import type { MeshPart } from '../webgl/Mesh.ts';
+import { addMeshPhoto, type Face, facesOf, layerAt, type Place, SCALE, type Shot, show } from './meshPhoto.ts';
 import { addPhoto } from './photo.ts';
 
-// O robô e o drone da fábrica de armas no modo de imagens. São as mesmas malhas do 3D, pintadas em um canvas, ponto a ponto, com a
-// profundidade de cada um: só ordenar os triângulos do fundo para a frente deixaria as juntas aparecerem através da casca. Isso é lento demais para todo quadro: cada pose do robô e cada altura do drone é pintada uma
+// O robô e o drone da fábrica de armas no modo de imagens. São as mesmas malhas do 3D, pintadas em um canvas
+// (meshPhoto.ts). Isso é lento demais para todo quadro: cada pose do robô e cada altura do drone é pintada uma
 // vez só, na primeira vez que aparece, e depois reaproveitada.
 
-/** Pontos da imagem por unidade do mapa. */
-const SCALE = 2;
-/** Quantas vezes maior a foto é pintada, antes de ser reduzida. */
-const SMOOTH = 2;
 /** Fotos da guarda e da esquiva, e do voo. */
 const [DODGES, HEIGHTS] = [12, 8];
-/** Pouco mais ao fundo que o Red diante de cada um. */
-const layerAt = (depth: number) => 10 - (depth + 3) / 100;
-
-/** Um ponto da malha na sala: x a partir do meio da sala, altura e profundidade. */
-type Place = (at: number) => { x: number; y: number; depth: number };
-/** Uma foto pronta: o nome dela e o canto de cima, à esquerda, no mapa. */
-interface Shot { key: string; left: number; top: number }
 
 export class FactoryDrawings {
   private readonly shapes = new FactoryShapes();
@@ -73,16 +63,9 @@ export class FactoryDrawings {
     if (made) return made;
     const { faces, discs } = paint();
     const screen = (one: ReturnType<Place>) => this.project(x + one.x, floor, one.depth, one.y);
-    const shapes = faces.map(({ points, color }) => ({ color, points: points.map((one) => ({ ...screen(one), depth: one.depth })) }));
     const rounds = discs.map((disc) => disc.map(screen));
-    const all = [...shapes.flatMap(({ points }) => points), ...rounds.flat()];
-    const [xs, ys] = [all.map((point) => point.x), all.map((point) => point.y)];
-    const [left, top] = [Math.min(...xs) - 1, Math.min(...ys) - 1];
-    const { context } = addPhoto(this.scene, key, Math.ceil((Math.max(...xs) + 1 - left) * SCALE), Math.ceil((Math.max(...ys) + 1 - top) * SCALE));
-    const { canvas: { width, height } } = context;
-    // Pintada maior e reduzida: é o que deixa a beirada macia
-    context.imageSmoothingQuality = 'high';
-    context.drawImage(paintFaces(shapes, left, top, width * SMOOTH, height * SMOOTH), 0, 0, width, height);
+    const { shot, context } = addMeshPhoto(this.scene, key, faces, screen, rounds.flat());
+    const { left, top } = shot;
     context.setTransform(SCALE, 0, 0, SCALE, -left * SCALE, -top * SCALE);
     context.fillStyle = 'rgba(40,42,48,0.34)';
     for (const round of rounds) {
@@ -90,22 +73,12 @@ export class FactoryDrawings {
       for (const point of round) context.lineTo(point.x, point.y);
       context.fill();
     }
-    const shot = { key, left, top };
     this.shots.set(key, shot);
     return shot;
   }
 
-  /** As faces de um pedaço da malha, com a cor média de cada uma. */
   private facesOf(part: MeshPart, place: Place): Face[] {
-    const { indices, colors } = this.shapes;
-    const faces: Face[] = [];
-    for (let i = part.first; i < part.first + part.count; i += 3) {
-      const corners = indices.slice(i, i + 3);
-      const points = corners.map(place);
-      const [red, green, blue] = [0, 1, 2].map((channel) => Math.round(corners.reduce((sum, at) => sum + colors[at * 4 + channel]!, 0) / 3));
-      faces.push({ points, color: [red!, green!, blue!] });
-    }
-    return faces;
+    return facesOf(this.shapes, part, place);
   }
 
   private robotAt(dodge: number): { faces: Face[]; discs: Disc[] } {
@@ -137,52 +110,8 @@ export class FactoryDrawings {
     return { faces: [...faces, ...blades], discs: [] };
   }
 }
-/** Um triângulo na sala. */
-interface Face { points: ReturnType<Place>[]; color: [red: number, green: number, blue: number] }
 /** O contorno de um círculo. */
 type Disc = ReturnType<Place>[];
-
-function show(image: Phaser.GameObjects.Image, { key, left, top }: Shot): void {
-  if (image.texture.key !== key) image.setTexture(key).setScale(1 / SCALE);
-  image.setPosition(left, top);
-}
-
-/** Pinta os triângulos. Em cada ponto fica o que está mais perto do vidro, como na placa de vídeo (z-buffer). */
-function paintFaces(
-  faces: readonly { points: readonly { x: number; y: number; depth: number }[]; color: Face['color'] }[],
-  left: number, top: number, width: number, height: number,
-): HTMLCanvasElement {
-  const canvas = document.createElement('canvas');
-  [canvas.width, canvas.height] = [width, height];
-  const context = canvas.getContext('2d')!;
-  const image = context.createImageData(width, height);
-  const nearest = new Float32Array(width * height).fill(Infinity);
-  const zoom = SCALE * SMOOTH;
-  for (const { points, color } of faces) {
-    const [a, b, c] = points.map(({ x, y, depth }) => ({ x: (x - left) * zoom, y: (y - top) * zoom, depth })) as [Corner, Corner, Corner];
-    const area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
-    if (Math.abs(area) < 1e-6) continue;
-    const [right, bottom] = [Math.min(width - 1, Math.max(a.x, b.x, c.x)), Math.min(height - 1, Math.max(a.y, b.y, c.y))];
-    for (let y = Math.max(0, Math.floor(Math.min(a.y, b.y, c.y))); y <= bottom; y++) {
-      for (let x = Math.max(0, Math.floor(Math.min(a.x, b.x, c.x))); x <= right; x++) {
-        const [px, py] = [x + 0.5, y + 0.5];
-        // O quanto o ponto é de cada canto; negativo = fora do triângulo
-        const ofB = ((px - a.x) * (c.y - a.y) - (c.x - a.x) * (py - a.y)) / area;
-        const ofC = ((b.x - a.x) * (py - a.y) - (px - a.x) * (b.y - a.y)) / area;
-        if (ofB < 0 || ofC < 0 || ofB + ofC > 1) continue;
-        const depth = a.depth + (b.depth - a.depth) * ofB + (c.depth - a.depth) * ofC;
-        const at = y * width + x;
-        if (depth >= nearest[at]!) continue;
-        nearest[at] = depth;
-        image.data.set(color, at * 4);
-        image.data[at * 4 + 3] = 255;
-      }
-    }
-  }
-  context.putImageData(image, 0, 0);
-  return canvas;
-}
-interface Corner { x: number; y: number; depth: number }
 
 const SHADOW = 'factory-shadow';
 /** Uma mancha redonda e macia, esticada embaixo de cada um. */

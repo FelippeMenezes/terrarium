@@ -26,13 +26,13 @@ export const WORK_AT = {
 };
 
 /** O corpo de quem trabalha em uma bancada: pernas firmes, costas e cabeça inclinadas para ela. */
-const atBench = (b: Body, lean: number, breathing: number): Pick<Pose, 'hip' | 'pelvis' | 'chest' | 'feet' | 'breath'> => ({
+export const atBench = (b: Body, lean: number, breathing: number): Pick<Pose, 'hip' | 'pelvis' | 'chest' | 'feet' | 'breath'> => ({
   hip: [0, b.hipY - 0.3 - lean, -lean * 0.8],
   pelvis: [0.06 + lean * 0.12, 0, 0], chest: [0.16 + lean * 0.24 + breathing * 0.012, 0, 0],
   feet: [planted(b, 1, 1), planted(b, -1, -1.2, 0.34)], breath: breathing * 0.4,
 });
 /** A mão neste lugar. */
-const handAt = (b: Body, to: Vec3, wrist: Arm['wrist'] = [0.3, 0]): Arm => ({ swing: 0.6, out: 0.28 + roomy(b), bend: 1.2, to, reach: 1, wrist });
+export const handAt = (b: Body, to: Vec3, wrist: Arm['wrist'] = [0.3, 0]): Arm => ({ swing: 0.6, out: 0.28 + roomy(b), bend: 1.2, to, reach: 1, wrist });
 /** Enrola a linha vermelha no meio do arco preso no torno: a esquerda o segura, e a direita dá a volta; depois, puxa para apertar. */
 export const assemble: Act = (t, b) => {
   const winding = during(t, 0.04, 0.74, 0.08);

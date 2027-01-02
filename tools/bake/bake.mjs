@@ -1,4 +1,4 @@
-// Fotos de reserva em public/characters: um Red de cada corpo, com uma roupa só. Só são usadas em
+// Fotos de reserva em public/characters: um Red de cada corpo, só com o Uniforme. Só são usadas em
 // navegadores sem WebGL nenhum, nem o imitado pelo processador. Nos outros, o próprio jogo
 // fotografa os Reds já vestidos (src/game/images/photoStudio.ts). Aqui roda o mesmo estúdio.
 // Uso: npm run bake                   (todos)
@@ -7,7 +7,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
 import { FIGURE_IDS } from '../../src/game/residents/poses/index.ts';
-import { clothesFor, WARDROBE } from '../../src/sim/residents/wardrobe.ts';
+import { UNIFORM } from '../../src/sim/residents/wardrobe.ts';
 import { openBrowser } from './browser.mjs';
 
 const at = (path) => fileURLToPath(new URL(`../../${path}`, import.meta.url));
@@ -35,13 +35,9 @@ try {
   await mkdir(at('public/characters'), { recursive: true });
   for (const figure of FIGURE_IDS.filter((id) => !only || id === only)) {
     const [gender, build] = figure.split('-');
-    const wear = (slot) => {
-      const [item] = clothesFor(slot, gender);
-      return { item, color: WARDROBE[item].colors[0] };
-    };
     const look = {
       gender, build, skin: '#d9a074', hair: '#2b1d18', hairStyle: gender === 'female' ? 'long' : 'short',
-      outfit: { top: wear('top'), bottom: wear('bottom'), shoes: wear('shoes') },
+      outfit: UNIFORM,
     };
     const base64 = await page.evaluate(async (red) => {
       window.studio ??= window.Studio.PhotoStudio.open();

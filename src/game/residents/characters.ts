@@ -64,7 +64,13 @@ export type Clip =
   | 'tune'
   | 'pack'
   | 'spar'
-  | 'fly';
+  | 'fly'
+  | 'cut'
+  | 'sew'
+  | 'forge'
+  | 'wire'
+  | 'design'
+  | 'fit';
 const LENGTHS: Record<Clip, number> = {
   walk: 14,
   /** Parado. Os instantes de cada foto estão em RIDE_TIMES. */
@@ -139,6 +145,13 @@ const LENGTHS: Record<Clip, number> = {
   pack: 8,
   spar: 10,
   fly: 9,
+  /** No ateliê: dá uma tesourada, guia o pano na máquina, martela a armadura, acende o traje, borda e prova o traje no manequim. */
+  cut: 6,
+  sew: 6,
+  forge: 9,
+  wire: 8,
+  design: 8,
+  fit: 7,
 };
 
 /** Primeiro quadro e quantidade de quadros de cada animação, em sequência na folha. */
@@ -176,28 +189,29 @@ const STORAGE_CLIPS: readonly Clip[] = ['drawer', 'tin', 'pills'];
 const CLINIC_CLIPS: readonly Clip[] = ['browse', 'ponder'];
 const LAB_CLIPS: readonly Clip[] = ['compute', 'examine', 'goggles', 'shock', 'recover'];
 const FACTORY_CLIPS: readonly Clip[] = ['assemble', 'tune', 'pack', 'spar', 'fly'];
+const ATELIER_CLIPS: readonly Clip[] = ['cut', 'sew', 'forge', 'wire', 'design', 'fit'];
 const DESK_CLIPS: readonly Clip[] = ['settle', 'write'];
 /**
  * As fotos de um Red, no modo de imagens, são divididas em folhas: uma comum, que serve a todos os jeitos, e uma pequena
- * por jeito. Repetir a folha inteira para cada um multiplicaria a memória. As do casal, do depósito, do ambiente clínico, do laboratório, da fábrica e da mesa
+ * por jeito. Repetir a folha inteira para cada um multiplicaria a memória. As do casal, do depósito, do ambiente clínico, do laboratório, da fábrica, do ateliê e da mesa
  * só são pedidas quando alguém precisa delas.
  */
 export type SheetPart = 'common' | ExtraPart | Mood;
 /** As folhas que poucos usam, pedidas só na hora. */
-export const EXTRA_PARTS = ['romance', 'storage', 'clinic', 'lab', 'desk', 'factory'] as const;
+export const EXTRA_PARTS = ['romance', 'storage', 'clinic', 'lab', 'desk', 'factory', 'atelier'] as const;
 export type ExtraPart = (typeof EXTRA_PARTS)[number];
 const COMMON_CLIPS = (Object.keys(LENGTHS) as Clip[]).filter((clip) => !MOOD_CLIPS.includes(clip) && !ROMANCE_CLIPS.includes(clip)
   && !STORAGE_CLIPS.includes(clip) && !CLINIC_CLIPS.includes(clip) && !LAB_CLIPS.includes(clip) && !DESK_CLIPS.includes(clip)
-  && !FACTORY_CLIPS.includes(clip));
+  && !FACTORY_CLIPS.includes(clip) && !ATELIER_CLIPS.includes(clip));
 const CLIPS_IN: Record<SheetPart, readonly Clip[]> = {
   common: COMMON_CLIPS, healthy: MOOD_CLIPS, tired: MOOD_CLIPS, exhausted: MOOD_CLIPS, dissatisfied: DISSATISFIED_CLIPS,
-  romance: ROMANCE_CLIPS, storage: STORAGE_CLIPS, clinic: CLINIC_CLIPS, lab: LAB_CLIPS, desk: DESK_CLIPS, factory: FACTORY_CLIPS,
+  romance: ROMANCE_CLIPS, storage: STORAGE_CLIPS, clinic: CLINIC_CLIPS, lab: LAB_CLIPS, desk: DESK_CLIPS, factory: FACTORY_CLIPS, atelier: ATELIER_CLIPS,
 };
 /** Os quadros que vão em cada folha. */
 export const PART_FRAMES: Record<SheetPart, readonly number[]> = {
   common: framesOf(COMMON_CLIPS), healthy: framesOf(MOOD_CLIPS), tired: framesOf(MOOD_CLIPS), exhausted: framesOf(MOOD_CLIPS),
   dissatisfied: framesOf(DISSATISFIED_CLIPS), romance: framesOf(ROMANCE_CLIPS),
-  storage: framesOf(STORAGE_CLIPS), clinic: framesOf(CLINIC_CLIPS), lab: framesOf(LAB_CLIPS), desk: framesOf(DESK_CLIPS), factory: framesOf(FACTORY_CLIPS),
+  storage: framesOf(STORAGE_CLIPS), clinic: framesOf(CLINIC_CLIPS), lab: framesOf(LAB_CLIPS), desk: framesOf(DESK_CLIPS), factory: framesOf(FACTORY_CLIPS), atelier: framesOf(ATELIER_CLIPS),
 };
 /** Esta folha tem esta animação? */
 export const partHas = (part: SheetPart, clip: Clip): boolean => CLIPS_IN[part].includes(clip);

@@ -25,6 +25,7 @@ export function problemWith({ name, look, attributes }: NewResident): string | n
   if (look.eyes !== undefined && !isColor(look.eyes)) return 'A cor dos olhos não existe';
   if (look.pregnant) return 'Ninguém chega ao aquário grávida';
   if (!isWearable(look.outfit, look.gender)) return `A roupa de ${name} não serve`;
+  if (look.noUniform && !(look.outfit.top && look.outfit.bottom)) return `Sem o Uniforme, ${name} precisa de roupa em cima e embaixo`;
   if (!isFairStart(attributes)) return `Os VALORES de ${name} não seguem as regras de quem chega`;
   return null;
 }

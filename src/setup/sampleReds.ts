@@ -4,7 +4,7 @@
 import { ATTRIBUTE_IDS, type Attributes, MAX_STARTING } from '../sim/residents/attributes.ts';
 import { FULL_ENERGY, HIGH_ENERGY, LOW_ENERGY } from '../sim/residents/mood.ts';
 import { HAIRS, SKINS } from '../sim/residents/newResident.ts';
-import { BUILDS, clothesFor, type Gender, type Slot, WARDROBE, type Worn } from '../sim/residents/wardrobe.ts';
+import { BUILDS, type Gender, UNIFORM } from '../sim/residents/wardrobe.ts';
 import type { HairStyle, NewResident } from '../sim/types.ts';
 
 /** Alternam entre nomes de mulher e de homem: ver `sampleRed`. */
@@ -16,14 +16,6 @@ const HAIR_STYLES: HairStyle[] = ['long', 'short', 'bun', 'curly'];
 
 /** O item desta posição. Passou do fim da lista, recomeça do primeiro. */
 const pick = <T>(list: T[], index: number): T => list[index % list.length]!;
-
-/** Uma peça que serve, variando o modelo e a cor. */
-function wear(slot: Slot, gender: Gender, index: number): Worn {
-  const options = clothesFor(slot, gender);
-  const item = pick(options, index);
-  // A cada volta na lista, muda a cor: senão cada modelo sairia sempre na mesma.
-  return { item, color: pick(WARDROBE[item].colors, index + Math.floor(index / options.length)) };
-}
 
 /**
  * VALORES que mudam de um Red para o outro. Todos têm um ponto em cada habilidade e mais um na mais forte. Na maioria, um
@@ -59,10 +51,7 @@ export function sampleRed(position: number): NewResident {
       skin: pick(SKINS, index * 3 + 1),
       hair: pick(HAIRS, index + (index >> 2)),
       hairStyle: pick(HAIR_STYLES, index + (index >> 2)),
-      outfit: {
-        top: wear('top', gender, index), bottom: wear('bottom', gender, index >> 1),
-        shoes: wear('shoes', gender, index >> 2),
-      },
+      outfit: UNIFORM,
     },
   };
 }

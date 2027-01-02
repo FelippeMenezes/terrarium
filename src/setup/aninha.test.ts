@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { problemWith } from '../sim/residents/newResident.ts';
-import { WARDROBE } from '../sim/residents/wardrobe.ts';
+import { UNIFORM } from '../sim/residents/wardrobe.ts';
 import { startingRed } from './aninha.ts';
 import { sampleRed } from './sampleReds.ts';
 
@@ -22,13 +22,24 @@ describe('a Aninha', () => {
     });
   });
 
+  it('é a única sem o Uniforme, e continua com a roupa dela (regra do dono)', () => {
+    const [aninha, ...others] = starting;
+    expect(aninha!.look.noUniform).toBe(true);
+    const { top, bottom, shoes } = aninha!.look.outfit;
+    expect([top?.item, bottom?.item, shoes.item]).toEqual(['puffer-jacket', 'pants', 'sneakers']);
+    for (const { look } of others) {
+      expect(look.noUniform).toBeUndefined();
+      expect(look.outfit).toEqual(UNIFORM);
+    }
+  });
+
   it('ninguém mais tem a aparência dela, nem quem chega depois', () => {
     for (let i = 0; i < 400; i++) {
       const { name, look } = sampleRed(i);
       expect(name).not.toBe('Aninha');
       expect(look.hairStyle).not.toBe('wavy');
-      expect(look.hairTips ?? look.grin ?? look.eyes).toBeUndefined();
-      expect(WARDROBE[look.outfit.top.item].exclusive).toBeUndefined();
+      expect(look.hairTips ?? look.grin ?? look.eyes ?? look.noUniform).toBeUndefined();
+      expect(look.outfit).toEqual(UNIFORM);
     }
   });
 });

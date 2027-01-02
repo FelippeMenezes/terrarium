@@ -1,17 +1,18 @@
-// Pinta as skins das roupas em public/skins, uma imagem por peça, e a roupa de baixo.
+// Pinta as skins das roupas em public/skins, uma imagem por peça, o Uniforme e a roupa de baixo.
 // Uso: npm run bake:skins                      (todas)
 //      npm run bake:skins -- pants tee-basic   (só estas)
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
-import { GARMENTS, underwear } from '../../src/game/residents/garments.ts';
+import { GARMENTS, underwear, UNIFORM_SKIN } from '../../src/game/residents/garments.ts';
 import { GENDERS } from '../../src/sim/residents/wardrobe.ts';
 import { openBrowser } from './browser.mjs';
 
 const at = (path) => fileURLToPath(new URL(path, import.meta.url));
 const garments = {
   ...Object.fromEntries(Object.entries(GARMENTS).filter(([, { kind }]) => kind !== 'shoes')),
-  ...Object.fromEntries(GENDERS.map((gender) => [underwear(gender), { gender }])),
+  ...Object.fromEntries(GENDERS.map((gender) => [underwear(gender), { kind: 'underwear', gender }])),
+  [UNIFORM_SKIN]: { kind: 'uniform' },
 };
 const wanted = process.argv.slice(2);
 for (const name of wanted) if (!garments[name]) throw new Error(`Não conheço "${name}". Existem: ${Object.keys(garments).join(', ')}`);

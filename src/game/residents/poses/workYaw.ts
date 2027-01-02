@@ -43,6 +43,13 @@ export const WORK_YAW = {
   // De lado: para o robô, à esquerda, e para o drone, à direita, com o rosto à mostra
   spar: -1.42,
   fly: 1.4,
+  // No ateliê, de costas e um pouco de lado. A tesoura, a máquina e o manequim ficam à esquerda
+  cut: -2.48,
+  sew: -2.66,
+  forge: 2.68,
+  wire: 2.6,
+  design: 2.8,
+  fit: -2.62,
   // Um pouco virado, como a cadeira
   settle: Math.PI - STORAGE.chair.turn,
   write: Math.PI - STORAGE.chair.turn,
