@@ -1,8 +1,12 @@
 import type { Layout, Room } from '../../sim/aquarium/layout.ts';
 import { KITCHEN, KITCHEN_POSTS } from '../../sim/furniture/index.ts';
 import { moodOf } from '../../sim/residents/mood.ts';
+import type { AtelierUnit } from '../mechanisms/atelierMachines.ts';
+import { AtelierShapes } from '../mechanisms/atelierShapes.ts';
 import { type Stove, stovesOf } from '../mechanisms/cooking.ts';
 import type { Doors } from '../mechanisms/Doors.ts';
+import type { GymUnit } from '../mechanisms/gymMachines.ts';
+import { GymShapes } from '../mechanisms/gymShapes.ts';
 import type { Machinery } from '../mechanisms/Machinery.ts';
 import type { Actor } from '../residents/Actor.ts';
 import { CHARACTER_SCALE } from '../residents/characters.ts';
@@ -13,7 +17,6 @@ import { type Carry, GRIP } from '../scene/Carry.ts';
 import { lightAt, LIGHT_SIZE } from '../scenery/roomLights.ts';
 import { FLOOR_HEIGHT, floorY } from '../scenery/rooms.ts';
 import type { View } from '../webgl/gl.ts';
-import { Atelier3D } from './Atelier3D.ts';
 import { Closets3D } from './Closets3D.ts';
 import { Curtains3D } from './Curtains3D.ts';
 import { Elevators3D } from './Elevators3D.ts';
@@ -25,6 +28,7 @@ import { House3D } from './House3D.ts';
 import { Machinery3D } from './Machinery3D.ts';
 import { RoomMeshes } from './RoomMeshes.ts';
 import { Shadows } from './Shadows.ts';
+import { Solids3D } from './Solids3D.ts';
 import { Storage3D } from './Storage3D.ts';
 import { Tank3D } from './Tank3D.ts';
 import { Toilets3D } from './Toilets3D.ts';
@@ -61,7 +65,8 @@ export class Scenery3D {
   private storage!: Storage3D;
   private growthRay!: GrowthRay3D;
   private factories!: FactoryMachines3D;
-  private ateliers!: Atelier3D;
+  private ateliers!: Solids3D<AtelierUnit>;
+  private gyms!: Solids3D<GymUnit>;
   private hatch!: Hatch3D;
   private readonly stoves: Stove[];
   private readonly panPose = restingPan();
@@ -139,6 +144,7 @@ export class Scenery3D {
     this.storage.draw(view, visible);
     this.factories.draw(view, visible);
     this.ateliers.draw(view, visible);
+    this.gyms.draw(view, visible);
     this.hatch.draw(view);
     this.tank.drawFrame(view);
     this.walls.draw(view);
@@ -297,7 +303,15 @@ export class Scenery3D {
     this.storage = new Storage3D(gl, this.machinery.storage, refresh);
     this.growthRay = new GrowthRay3D(gl, this.machinery.rays);
     this.factories = new FactoryMachines3D(gl, this.machinery.factories);
-    this.ateliers = new Atelier3D(gl, this.machinery.ateliers);
+    const [atelier, gym] = [new AtelierShapes(), new GymShapes()];
+    this.ateliers = new Solids3D(gl, this.machinery.ateliers, atelier, (unit) => {
+      const { scissors, machine, lights } = atelier.placed(unit);
+      return [...scissors, ...machine, ...lights];
+    });
+    this.gyms = new Solids3D(gl, this.machinery.gyms, gym, (unit) => {
+      const { bar, puller } = gym.placed(unit);
+      return [...bar, ...puller];
+    });
     this.hatch = new Hatch3D(gl, this.machinery.lid);
     this.elevators = new Elevators3D(gl, this.layout, this.doors);
     this.shadows = new Shadows(gl);

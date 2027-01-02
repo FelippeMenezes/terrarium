@@ -15,7 +15,7 @@ import { RESTING_ROOMS } from './roomChoice.ts';
 import { STEP_SECONDS, WORK_SECONDS } from './settings.ts';
 import { goToBuffet, goToTable } from './tableRoutine.ts';
 import { firstFreePost, isPost, whoLeaves } from './workPosts.ts';
-import { finishShift, hasShift, isTeamFull, startShift } from './shiftRoutine.ts';
+import { finishShift, firstOpenTeam, hasShift, startShift } from './shiftRoutine.ts';
 import { finishTask, hasRound, startRound, stretchTask } from './workRounds.ts';
 import { lasting, type WorldState } from './WorldState.ts';
 
@@ -35,28 +35,24 @@ export function startNextActivity(world: WorldState, resident: Resident, ordered
 /** Vai fazer o que a sala oferece. Na cozinha, é cozinhar, e não comer. No quarto, é ficar à toa sem sair de lá. */
 function useRoom(world: WorldState, resident: Resident, room: Room): void {
   resident.activity = room.activity !== 'bedroom' && RESTING_ROOMS.includes(room.activity) ? 'idle' : room.activity;
-  if (room.activity === 'cook' || hasRound(room.activity)) joinPair(world, resident, room);
-  else if (hasShift(room.activity)) joinTeam(world, resident, room);
+  if (room.activity === 'cook' || hasRound(room.activity) || hasShift(room.activity)) joinTeam(world, resident, room);
   else if (world.layout.workSpots(room).length) goToPost(world, resident, room);
   else standIn(world, resident, room);
 }
 
-/** Nas salas em que se trabalha em dupla: vai para o primeiro módulo com vaga. Com a sala cheia, alguém sai para ele entrar. */
-function joinPair(world: WorldState, resident: Resident, room: Room): void {
-  const free = firstFreeModule(world, room, resident);
+/**
+ * Nas salas em que os Reds se revezam: entra na primeira equipe com vaga, da esquerda para a direita. Quase sempre é a dupla de um módulo; na fábrica e
+ * no ateliê, a sala toda é uma equipe só. Com todas completas, alguém sai para ele entrar, e ele fica com o módulo de quem saiu.
+ */
+function joinTeam(world: WorldState, resident: Resident, room: Room): void {
+  const free = hasShift(room.activity) ? firstOpenTeam(world, room, resident) : firstFreeModule(world, room, resident);
   const leaving = free === undefined ? whoLeaves(world, room, resident) : undefined;
   resident.moduleAt = free ?? leaving!.moduleAt;
   // Primeiro sai quem dá a vez: assim o lugar em que ele estava já fica livre
   if (leaving) startNextActivity(world, leaving);
   if (room.activity === 'cook') goToKitchen(world, resident, room);
+  else if (hasShift(room.activity)) startShift(world, resident, room);
   else startRound(world, resident, room);
-}
-
-/** Na fábrica e no ateliê, em que todos se revezam: entra no rodízio. Com a sala cheia, alguém sai para ele entrar. */
-function joinTeam(world: WorldState, resident: Resident, room: Room): void {
-  const leaving = isTeamFull(world, room, resident) ? whoLeaves(world, room, resident) : undefined;
-  if (leaving) startNextActivity(world, leaving);
-  startShift(world, resident, room);
 }
 
 /** Vai trabalhar no primeiro posto livre. Com todos ocupados, alguém sai para ele entrar. */

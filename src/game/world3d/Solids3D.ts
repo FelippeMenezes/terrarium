@@ -1,12 +1,11 @@
 import type { Room } from '../../sim/aquarium/layout.ts';
-import type { AtelierUnit } from '../mechanisms/atelierMachines.ts';
-import { AtelierShapes, columns } from '../mechanisms/atelierShapes.ts';
+import { columns, type Placed, type SolidBuilder } from '../mechanisms/SolidBuilder.ts';
 import { floorY } from '../scenery/rooms.ts';
 import { COLOR_FRAGMENT } from '../webgl/ColorMesh.ts';
 import { createProgram, PROJECT, useProgram, type Program, type View } from '../webgl/gl.ts';
 import { Mesh } from '../webgl/Mesh.ts';
 
-// O que se mexe no ateliê, em 3D. As contas estão em atelierMachines.ts, e a forma, em atelierShapes.ts.
+// O que se mexe no ateliê e na academia, em 3D. As contas estão em atelierMachines.ts e gymMachines.ts, e a forma, em atelierShapes.ts e gymShapes.ts.
 
 const VERTEX = `
   attribute vec3 aPoint;   // x, altura e profundidade, a partir do eixo da peça
@@ -25,26 +24,30 @@ const VERTEX = `
 /** O que sobra de luz em uma sala trancada. */
 const UNLIT = 0.3;
 
-/** Desenha a tesoura, a agulha, o volante e as luzes de cada ateliê. */
-export class Atelier3D {
+/** O que se mexe em uma sala: a sala, o meio dela e o andar. */
+interface Unit { room: Room; x: number; floor: number }
+
+/** Desenha as peças sólidas de um tipo de sala. `placed`: o lugar de cada uma neste instante. */
+export class Solids3D<U extends Unit> {
   private readonly program: Program;
-  private readonly shapes = new AtelierShapes();
   private readonly mesh: Mesh;
 
-  constructor(private readonly gl: WebGLRenderingContext, private readonly units: readonly AtelierUnit[]) {
+  constructor(
+    private readonly gl: WebGLRenderingContext, private readonly units: readonly U[], shapes: SolidBuilder,
+    private readonly placed: (unit: U) => readonly Placed[],
+  ) {
     this.program = createProgram(gl, VERTEX, COLOR_FRAGMENT, ['aPoint', 'aColor']);
-    this.mesh = new Mesh(gl, this.shapes, [3]);
+    this.mesh = new Mesh(gl, shapes, [3]);
   }
 
   draw(view: View, rooms: ReadonlySet<Room>): void {
-    const { gl, mesh, shapes, program: { uniforms } } = this;
+    const { gl, mesh, program: { uniforms } } = this;
     for (const unit of this.units) {
       if (!rooms.has(unit.room)) continue;
       useProgram(gl, this.program, view);
       mesh.bind();
       const base = floorY(unit.floor);
-      const { scissors, machine, lights } = shapes.placed(unit);
-      for (const list of [scissors, machine, lights]) for (const { part, at, turn, light } of list) {
+      for (const { part, at, turn, light } of this.placed(unit)) {
         gl.uniform1f(uniforms.uLight!, unit.room.locked ? light * UNLIT : light);
         gl.uniform3f(uniforms.uPlace!, unit.x + at.x, base - at.y, at.depth);
         gl.uniformMatrix3fv(uniforms.uTurn!, false, columns(turn));

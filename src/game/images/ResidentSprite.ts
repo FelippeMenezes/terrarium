@@ -42,6 +42,8 @@ export interface Sheets {
   factory: string | null;
   /** E a do ateliê. */
   atelier: string | null;
+  /** As dos exercícios, na academia. Idem. */
+  gym: string | null;
 }
 
 /** Uma foto já mostrada. */

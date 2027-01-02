@@ -3,7 +3,8 @@ import { Layout } from '../../sim/aquarium/layout.ts';
 import { readPlan } from '../../sim/aquarium/readPlan.ts';
 import { ATELIER, ATELIER_POSTS, type AtelierTask } from '../../sim/furniture/index.ts';
 import { atelierUnitsOf, GLOW_PARTS, glowAt, gapeAt, moveAtelier, needleDrop, partGlow, ringAt, SNIPS, STITCHES, stitchesAt } from './atelierMachines.ts';
-import { AtelierShapes, onPlace } from './atelierShapes.ts';
+import { AtelierShapes } from './atelierShapes.ts';
+import { onPlace } from './SolidBuilder.ts';
 
 const unitOf = () => atelierUnitsOf(new Layout(readPlan(['i|aaa'])))[0]!;
 const visitor = (unit: ReturnType<typeof unitOf>, spot: AtelierTask, elapsed: number) => (

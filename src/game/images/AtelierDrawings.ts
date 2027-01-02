@@ -1,7 +1,8 @@
 import type Phaser from 'phaser';
 import { ATELIER } from '../../sim/furniture/index.ts';
 import { type AtelierUnit, GLOW_PARTS } from '../mechanisms/atelierMachines.ts';
-import { AtelierShapes, onPlace, type Placed } from '../mechanisms/atelierShapes.ts';
+import { AtelierShapes } from '../mechanisms/atelierShapes.ts';
+import { onPlace, type Placed } from '../mechanisms/SolidBuilder.ts';
 import type { Project } from '../residents/ResidentMotion.ts';
 import { addMeshPhoto, type Face, facesOf, layerAt, type Shot, show } from './meshPhoto.ts';
 

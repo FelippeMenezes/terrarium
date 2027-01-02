@@ -1,6 +1,6 @@
 // Tipos da simulação. Nada aqui (nem em src/sim) conhece Phaser ou React.
 
-import type { AtelierTask, ClinicTask, FactoryTask, LabTask, SeatKind, SpotKind, StorageTask } from './furniture/index.ts';
+import type { AtelierTask, ClinicTask, FactoryTask, GymTask, LabTask, SeatKind, SpotKind, StorageTask } from './furniture/index.ts';
 import type { Attributes } from './residents/attributes.ts';
 import type { Food } from './residents/food.ts';
 import type { Build, Gender, Outfit } from './residents/wardrobe.ts';
@@ -25,6 +25,8 @@ export type Activity =
   | 'factory'
   /** Revezar-se nos seis postos do ateliê. Os trajes, como itens do jogo, ainda não existem. */
   | 'atelier'
+  /** Revezar-se nos dois aparelhos da academia, para desenvolver o Vigor. Quanto se ganha é regra do dono: ver residents/training.ts. */
+  | 'gym'
   /** Ficar à toa no quarto, sem sair dele, por ordem do jogador. Quem só passa pelo quarto continua `idle`. */
   | 'bedroom'
   /** Correr nas rodas de hamster, para gerar energia elétrica. Não confundir com `Resident.energy`, a disposição dele. */
@@ -92,10 +94,15 @@ export interface Resident {
   stool: SeatKind | null;
   /** Meio do módulo dessa cadeira, no mapa. Na cozinha, também o do buffet em que se serve. */
   tableAt: number;
-  /** Meio do módulo em que trabalha em dupla, no mapa. Só vale enquanto cozinha, cuida do depósito ou pesquisa. */
+  /**
+   * Meio do módulo em que trabalha em dupla, no mapa. Só vale enquanto cozinha, cuida do depósito, pesquisa
+   * ou treina. Na fábrica e no ateliê, em que todos formam um grupo só, é o meio da sala.
+   */
   moduleAt: number;
-  /** O que faz, ou vai fazer, no depósito, no ambiente clínico, no laboratório, na fábrica ou no ateliê. Só vale lá. */
-  task: StorageTask | ClinicTask | LabTask | FactoryTask | AtelierTask;
+  /** O que faz, ou vai fazer, no depósito, no ambiente clínico, no laboratório, na fábrica, no ateliê ou na academia. Só vale lá. */
+  task: StorageTask | ClinicTask | LabTask | FactoryTask | AtelierTask | GymTask;
+  /** Quantas séries já completou na academia, na vida toda. */
+  sets: number;
   /** O encontro no quarto: o `id` do par, o meio do beliche deles no mapa e o lado em que fica (-1 = esquerda). null: sem par. */
   romance: { partner: number; bunk: number; side: -1 | 1 } | null;
   /** Vem direto do lugar anterior para este (arrivalPath). false: já chegou a ela, e o caminho que vale é o da saída (SEAT_PATHS). */
