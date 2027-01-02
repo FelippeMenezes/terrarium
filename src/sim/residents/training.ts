@@ -1,10 +1,23 @@
-// O treino: o que um Red ganha por se exercitar na academia.
+// O treino: o que um Red ganha por se exercitar na academia (Vigor) e por atirar no alvo (Observação).
 //
-// REGRA DO DONO, ainda por escrever. A rotina já chama `skillAfterSet` a cada série completa (5 segundos em um aparelho) e já conta as séries de
-// cada Red (`Resident.sets`). Falta só a conta: por enquanto, treinar não muda nada.
+// REGRAS DO DONO, ainda por escrever: por enquanto, treinar não muda nada. Na academia, a rotina já chama `skillAfterSet` a cada série completa (5 segundos em um aparelho) e já conta as séries de
+// cada Red (`Resident.sets`). No estande, ela chama `observationAfterRound` a cada rodada de três tiros e conta as rodadas (`Resident.rounds`).
+// Falta só a conta de cada um.
+
+import type { Resident } from '../types.ts';
+import type { AttributeId } from './attributes.ts';
 
 /**
  * Quantos pontos a habilidade tem depois de mais uma série. `points`: os de agora; `sets`: quantas séries ele já completou na vida,
  * com esta. O resultado precisa ser inteiro e não passar de MAX_ATTRIBUTE (attributes.ts).
  */
 export const skillAfterSet = (points: number, _sets: number): number => points;
+
+/** O mesmo para a Observação, depois de mais uma rodada no estande de tiro. `rounds`: quantas ele já completou na vida, com esta. */
+export const observationAfterRound = (points: number, _rounds: number): number => points;
+
+/** Dá à habilidade este novo valor. */
+export function improve(resident: Pick<Resident, 'attributes'>, id: AttributeId, points: number): void {
+  // Um objeto novo, e não uma mudança no que existe: dois Reds podem ter nascido com o mesmo
+  if (points !== resident.attributes[id]) resident.attributes = { ...resident.attributes, [id]: points };
+}

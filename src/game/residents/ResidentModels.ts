@@ -1,4 +1,5 @@
 import type { Food } from '../../sim/residents/food.ts';
+import type { WeaponId } from '../../sim/residents/weapons.ts';
 import type { Look, Resident } from '../../sim/types.ts';
 import { foodColor, PAN_COLOR } from '../mechanisms/cooking.ts';
 import { PIPE_RADIUS } from '../scenery/rooms.ts';
@@ -15,10 +16,14 @@ import { type Pack, Wardrobe3D } from './Wardrobe3D.ts';
 
 /** O vermelho dos óculos de proteção do laboratório (pedido do dono). */
 const GOGGLES_COLOR = '#c8141c';
+/** A borracha dos abafadores de ouvido: amarela, para aparecer em qualquer cabelo. */
+const MUFFS_COLOR = '#f0b92a';
 
 /** O que se precisa saber para desenhar um Red. */
 export type Posed = Pick<Actor, 'x' | 'y' | 'depth' | 'yaw' | 'shaft' | 'pose' | 'light' | 'mood'> & {
   resident: Pick<Resident, 'look'> & { meal?: Food | null; cooked?: boolean };
+  /** A arma nas mãos, se a pose tiver uma. */
+  weapon?: WeaponId | null;
   /** Quanto é maior que os outros. Só a imagem que o cursor carrega usa. */
   scale?: number;
 };
@@ -119,6 +124,17 @@ export class ResidentModels {
       // A cabeça do alfinete e a linha
       gl.uniform3f(uniforms.uCloth!, ...rgb(RED_COLOR));
       this.drawPart(residents, `${tool}${level}`);
+    }
+    if (actor.weapon && isShown(pose, 'weapon')) {
+      gl.uniform3f(uniforms.uCloth!, ...rgb(RED_COLOR));
+      this.drawPart(residents, `weapon-${actor.weapon}${level}`);
+      if (actor.weapon === 'bow') {
+        this.drawPart(residents, `cord${level}`);
+        if (isShown(pose, 'arrow')) this.drawPart(residents, `arrow${level}`);
+      }
+      // Quem atira protege os ouvidos (pedido do dono)
+      gl.uniform3f(uniforms.uCloth!, ...rgb(MUFFS_COLOR));
+      this.drawPart(residents, `muffs${level}`);
     }
     const { meal, cooked = false } = actor.resident;
     if (meal && isShown(pose, 'food')) {

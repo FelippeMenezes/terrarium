@@ -44,6 +44,7 @@ export interface Sheets {
   atelier: string | null;
   /** As dos exercícios, na academia. Idem. */
   gym: string | null;
+  range: string | null;
 }
 
 /** Uma foto já mostrada. */

@@ -70,7 +70,7 @@ export type Clip =
   | 'forge'
   | 'wire'
   | 'design'
-  | 'fit' | 'lift' | 'pull';
+  | 'fit' | 'lift' | 'pull' | 'rifle' | 'bow';
 const LENGTHS: Record<Clip, number> = {
   walk: 14,
   /** Parado. Os instantes de cada foto estão em RIDE_TIMES. */
@@ -155,6 +155,9 @@ const LENGTHS: Record<Clip, number> = {
   /** Na academia: agacha com a barra nas costas; e pula no puxador, puxa os pesos e é erguido por eles. */
   lift: 14,
   pull: 16,
+  /** No estande: ergue a arma, atira três vezes, baixa e confere o alvo. Os instantes estão em RIFLE_TIMES e BOW_TIMES. */
+  rifle: 14,
+  bow: 16,
 };
 
 /** Primeiro quadro e quantidade de quadros de cada animação, em sequência na folha. */
@@ -194,28 +197,29 @@ const LAB_CLIPS: readonly Clip[] = ['compute', 'examine', 'goggles', 'shock', 'r
 const FACTORY_CLIPS: readonly Clip[] = ['assemble', 'tune', 'pack', 'spar', 'fly'];
 const ATELIER_CLIPS: readonly Clip[] = ['cut', 'sew', 'forge', 'wire', 'design', 'fit'];
 const GYM_CLIPS: readonly Clip[] = ['lift', 'pull'];
+const RANGE_CLIPS: readonly Clip[] = ['rifle', 'bow'];
 const DESK_CLIPS: readonly Clip[] = ['settle', 'write'];
 /**
  * As fotos de um Red, no modo de imagens, são divididas em folhas: uma comum, que serve a todos os jeitos, e uma pequena
- * por jeito. Repetir a folha inteira para cada um multiplicaria a memória. As do casal, do depósito, do ambiente clínico, do laboratório, da fábrica, do ateliê, da academia e da mesa
+ * por jeito. Repetir a folha inteira para cada um multiplicaria a memória. As do casal, do depósito, do ambiente clínico, do laboratório, da fábrica, do ateliê, da academia, do estande e da mesa
  * só são pedidas quando alguém precisa delas.
  */
 export type SheetPart = 'common' | ExtraPart | Mood;
 /** As folhas que poucos usam, pedidas só na hora. */
-export const EXTRA_PARTS = ['romance', 'storage', 'clinic', 'lab', 'desk', 'factory', 'atelier', 'gym'] as const;
+export const EXTRA_PARTS = ['romance', 'storage', 'clinic', 'lab', 'desk', 'factory', 'atelier', 'gym', 'range'] as const;
 export type ExtraPart = (typeof EXTRA_PARTS)[number];
 const COMMON_CLIPS = (Object.keys(LENGTHS) as Clip[]).filter((clip) => !MOOD_CLIPS.includes(clip) && !ROMANCE_CLIPS.includes(clip)
   && !STORAGE_CLIPS.includes(clip) && !CLINIC_CLIPS.includes(clip) && !LAB_CLIPS.includes(clip) && !DESK_CLIPS.includes(clip)
-  && !FACTORY_CLIPS.includes(clip) && !ATELIER_CLIPS.includes(clip) && !GYM_CLIPS.includes(clip));
+  && !FACTORY_CLIPS.includes(clip) && !ATELIER_CLIPS.includes(clip) && !GYM_CLIPS.includes(clip) && !RANGE_CLIPS.includes(clip));
 const CLIPS_IN: Record<SheetPart, readonly Clip[]> = {
   common: COMMON_CLIPS, healthy: MOOD_CLIPS, tired: MOOD_CLIPS, exhausted: MOOD_CLIPS, dissatisfied: DISSATISFIED_CLIPS,
-  romance: ROMANCE_CLIPS, storage: STORAGE_CLIPS, clinic: CLINIC_CLIPS, lab: LAB_CLIPS, desk: DESK_CLIPS, factory: FACTORY_CLIPS, atelier: ATELIER_CLIPS, gym: GYM_CLIPS,
+  romance: ROMANCE_CLIPS, storage: STORAGE_CLIPS, clinic: CLINIC_CLIPS, lab: LAB_CLIPS, desk: DESK_CLIPS, factory: FACTORY_CLIPS, atelier: ATELIER_CLIPS, gym: GYM_CLIPS, range: RANGE_CLIPS,
 };
 /** Os quadros que vão em cada folha. */
 export const PART_FRAMES: Record<SheetPart, readonly number[]> = {
   common: framesOf(COMMON_CLIPS), healthy: framesOf(MOOD_CLIPS), tired: framesOf(MOOD_CLIPS), exhausted: framesOf(MOOD_CLIPS),
   dissatisfied: framesOf(DISSATISFIED_CLIPS), romance: framesOf(ROMANCE_CLIPS),
-  storage: framesOf(STORAGE_CLIPS), clinic: framesOf(CLINIC_CLIPS), lab: framesOf(LAB_CLIPS), desk: framesOf(DESK_CLIPS), factory: framesOf(FACTORY_CLIPS), atelier: framesOf(ATELIER_CLIPS), gym: framesOf(GYM_CLIPS),
+  storage: framesOf(STORAGE_CLIPS), clinic: framesOf(CLINIC_CLIPS), lab: framesOf(LAB_CLIPS), desk: framesOf(DESK_CLIPS), factory: framesOf(FACTORY_CLIPS), atelier: framesOf(ATELIER_CLIPS), gym: framesOf(GYM_CLIPS), range: framesOf(RANGE_CLIPS),
 };
 /** Esta folha tem esta animação? */
 export const partHas = (part: SheetPart, clip: Clip): boolean => CLIPS_IN[part].includes(clip);
@@ -235,10 +239,13 @@ const RIDE_TIMES = [0, 0.13, 0.19, 0.32, 0.45, 0.51, 0.6, 0.66, 0.84, 0.95];
 const DRINK_TIMES = [0, 0.05, 0.1, 0.16, 0.34, 0.5, 0.66, 0.79, 0.85, 0.91];
 /** Os de `spar`: mais fotos no soco. */
 const SPAR_TIMES = [0, 0.1, 0.19, 0.36, 0.44, 0.48, 0.52, 0.61, 0.68, 0.88];
+/** Os de `pistol` e `laser`: uma foto logo depois de cada tiro (SHOTS, em rangeMachines.ts); no arco, também a flecha na mão, encaixada e a corda puxada. */
+const RIFLE_TIMES = [0, 0.08, 0.13, 0.19, 0.289, 0.33, 0.429, 0.47, 0.569, 0.61, 0.72, 0.78, 0.86, 0.93];
+const BOW_TIMES = [0, 0.097, 0.156, 0.222, 0.249, 0.317, 0.376, 0.442, 0.469, 0.537, 0.596, 0.662, 0.689, 0.76, 0.84, 0.94];
 /** Trecho de `drink` em que o botão está apertado e há água no bebedouro. */
 export const DRINK_JET = { from: 0.12, to: 0.78 };
 /** Animações de fotos em instantes desiguais. */
-const TIMES: Partial<Record<Clip, number[]>> = { ride: RIDE_TIMES, drink: DRINK_TIMES, spar: SPAR_TIMES };
+const TIMES: Partial<Record<Clip, number[]>> = { ride: RIDE_TIMES, drink: DRINK_TIMES, spar: SPAR_TIMES, rifle: RIFLE_TIMES, bow: BOW_TIMES };
 
 /** Têm começo e fim, em vez de se repetir. */
 const ENDING: ReadonlySet<Clip> = new Set<Clip>(['fetch', 'pan', 'serve', 'take', 'sit', 'sitAway', 'drink', 'slide', 'squat', 'kiss', 'climb', 'drawer', 'tin', 'pills', 'settle', 'browse', 'ponder', 'examine', 'goggles', 'recover']);

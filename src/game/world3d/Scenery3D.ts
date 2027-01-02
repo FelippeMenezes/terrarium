@@ -1,5 +1,5 @@
 import type { Layout, Room } from '../../sim/aquarium/layout.ts';
-import { KITCHEN, KITCHEN_POSTS } from '../../sim/furniture/index.ts';
+import { KITCHEN, KITCHEN_POSTS, RANGE_TASKS } from '../../sim/furniture/index.ts';
 import { moodOf } from '../../sim/residents/mood.ts';
 import type { AtelierUnit } from '../mechanisms/atelierMachines.ts';
 import { AtelierShapes } from '../mechanisms/atelierShapes.ts';
@@ -7,6 +7,8 @@ import { type Stove, stovesOf } from '../mechanisms/cooking.ts';
 import type { Doors } from '../mechanisms/Doors.ts';
 import type { GymUnit } from '../mechanisms/gymMachines.ts';
 import { GymShapes } from '../mechanisms/gymShapes.ts';
+import { type RangeUnit, viewOf } from '../mechanisms/rangeMachines.ts';
+import { RangeShapes } from '../mechanisms/rangeShapes.ts';
 import type { Machinery } from '../mechanisms/Machinery.ts';
 import type { Actor } from '../residents/Actor.ts';
 import { CHARACTER_SCALE } from '../residents/characters.ts';
@@ -67,6 +69,7 @@ export class Scenery3D {
   private factories!: FactoryMachines3D;
   private ateliers!: Solids3D<AtelierUnit>;
   private gyms!: Solids3D<GymUnit>;
+  private ranges!: Solids3D<RangeUnit>;
   private hatch!: Hatch3D;
   private readonly stoves: Stove[];
   private readonly panPose = restingPan();
@@ -145,6 +148,7 @@ export class Scenery3D {
     this.factories.draw(view, visible);
     this.ateliers.draw(view, visible);
     this.gyms.draw(view, visible);
+    this.ranges.draw(view, visible);
     this.hatch.draw(view);
     this.tank.drawFrame(view);
     this.walls.draw(view);
@@ -303,7 +307,7 @@ export class Scenery3D {
     this.storage = new Storage3D(gl, this.machinery.storage, refresh);
     this.growthRay = new GrowthRay3D(gl, this.machinery.rays);
     this.factories = new FactoryMachines3D(gl, this.machinery.factories);
-    const [atelier, gym] = [new AtelierShapes(), new GymShapes()];
+    const [atelier, gym, range] = [new AtelierShapes(), new GymShapes(), new RangeShapes()];
     this.ateliers = new Solids3D(gl, this.machinery.ateliers, atelier, (unit) => {
       const { scissors, machine, lights } = atelier.placed(unit);
       return [...scissors, ...machine, ...lights];
@@ -312,6 +316,10 @@ export class Scenery3D {
       const { bar, puller } = gym.placed(unit);
       return [...bar, ...puller];
     });
+    this.ranges = new Solids3D(gl, this.machinery.ranges, range, ({ lanes }) => RANGE_TASKS.flatMap((task) => {
+      const { target, thread, flash } = range.placed(task, viewOf(task, lanes[task]));
+      return [...target, ...thread, ...flash];
+    }));
     this.hatch = new Hatch3D(gl, this.machinery.lid);
     this.elevators = new Elevators3D(gl, this.layout, this.doors);
     this.shadows = new Shadows(gl);

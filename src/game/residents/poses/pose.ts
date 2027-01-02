@@ -42,6 +42,12 @@ export interface Pose {
   /** O alfinete que serve de martelo, e a agulha de costura: onde a mão os segura e para onde apontam. */
   hammer?: Tool;
   needle?: Tool;
+  /** A arma: onde a mão a segura e como está virada, com o cano para a frente. Qual delas, diz WEAPON_IN (rangeWork.ts). */
+  weapon?: { at: Vec3; turn: Mat3 };
+  /** A corda do arco: as duas pontas e onde os dedos a puxam. */
+  cord?: { high: Vec3; low: Vec3; at: Vec3 };
+  /** A flecha: o encaixe da corda, e para onde aponta. */
+  arrow?: { at: Vec3; turn: Mat3 };
   /** A ponta do lápis, quando se escreve sem a prancheta. */
   pencil?: Vec3;
   /** A comida, quando não está entre as duas mãos. */
@@ -63,6 +69,9 @@ export interface Solved {
   remote?: Pose['remote'];
   hammer?: Tool;
   needle?: Tool;
+  weapon?: Pose['weapon'];
+  cord?: Pose['cord'];
+  arrow?: Pose['arrow'];
   foodAt?: Vec3;
   /** quadril, peito, pescoço, 2x (ombro, cotovelo, punho), 2x (coxa, joelho, tornozelo) */
   joints: Vec3[];

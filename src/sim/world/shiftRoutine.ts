@@ -11,7 +11,7 @@
 import type { Room } from '../aquarium/layout.ts';
 import { ATELIER_POSTS, ATELIER_TASKS, type AtelierTask, FACTORY_POSTS, FACTORY_TASKS, type FactoryTask, GYM_POSTS, GYM_TASKS, type GymTask } from '../furniture/index.ts';
 import type { AttributeId } from '../residents/attributes.ts';
-import { skillAfterSet } from '../residents/training.ts';
+import { improve, skillAfterSet } from '../residents/training.ts';
 import type { Activity, Resident } from '../types.ts';
 import { isIn, travel } from './journey.ts';
 import { between, middleOf, type WorldState } from './WorldState.ts';
@@ -74,10 +74,7 @@ export function finishShift(world: WorldState, resident: Resident, room: Room): 
 function completeSet(resident: Resident, { trains }: Shift): void {
   if (!trains) return;
   resident.sets++;
-  const points = resident.attributes[trains];
-  const after = skillAfterSet(points, resident.sets);
-  // Um objeto novo, e não uma mudança no que existe: dois Reds podem ter nascido com o mesmo
-  if (after !== points) resident.attributes = { ...resident.attributes, [trains]: after };
+  improve(resident, trains, skillAfterSet(resident.attributes[trains], resident.sets));
 }
 
 /** Todos os que trocam de posto junto com ele. Vazio: alguém à frente ainda não acabou. */

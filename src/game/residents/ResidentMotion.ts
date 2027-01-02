@@ -8,7 +8,7 @@ import { VISIT } from '../../sim/residents/toiletVisit.ts';
 import type { Resident } from '../../sim/types.ts';
 import { isOutside } from '../../sim/world/arrivals.ts';
 import { isRunning } from '../../sim/world/pace.ts';
-import { BROWSE_SECONDS, DRINK_SECONDS, FRIDGE_SECONDS, PAN_SECONDS, PONDER_SECONDS, QUANTUM_SECONDS, SEARCH_SECONDS, SERVE_SECONDS, SHIFT_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
+import { BROWSE_SECONDS, DRINK_SECONDS, FRIDGE_SECONDS, PAN_SECONDS, PONDER_SECONDS, QUANTUM_SECONDS, ROUND_SECONDS, SEARCH_SECONDS, SERVE_SECONDS, SHIFT_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
 import { SNIPS } from '../mechanisms/atelierMachines.ts';
 import { isDrinking } from '../mechanisms/fountains.ts';
 import { fridgeVisit } from '../mechanisms/fridgeDoor.ts';
@@ -196,6 +196,8 @@ export class ResidentMotion {
     const job = spot && SHIFT_CLIPS[spot];
     // Um número inteiro de ciclos em cada turno. Com a sala cheia, ele continua até a hora da troca
     if (job) return this.play(job.clip, (this.elapsed(progress) / SHIFT_SECONDS) * job.cycles);
+    // O mesmo relógio que move o alvo (moveRange)
+    if (spot === 'rifle' || spot === 'bow') return this.play(spot, this.elapsed(progress) / ROUND_SECONDS);
     if (spot === 'desk') return this.play('write', this.elapsed(progress) / 9);
     if (resident.stool) return this.play(resident.stool === 'stoolBack' ? 'eat' : 'eatAway', this.elapsed(progress) / 2.6);
     // Onde se trabalha em dupla, à espera da vez

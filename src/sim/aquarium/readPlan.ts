@@ -6,7 +6,7 @@ import { MODULE_CELLS } from './map.ts';
 
 /** O que cada letra constrói. `x` é uma sala vazia trancada, e um ponto (.) é uma casa vazia. */
 const LETTERS: Record<string, Placement['kind']> = {
-  s: 'bedroom', e: 'eat', i: 'idle', g: 'generate', x: 'idle', v: 'glass', n: 'entrance', w: 'water', c: 'cook', d: 'storage', h: 'clinic', l: 'lab', r: 'radar', f: 'factory', a: 'atelier', m: 'gym', '|': 'elevator',
+  s: 'bedroom', e: 'eat', i: 'idle', g: 'generate', x: 'idle', v: 'glass', n: 'entrance', w: 'water', c: 'cook', d: 'storage', h: 'clinic', l: 'lab', r: 'radar', f: 'factory', a: 'atelier', m: 'gym', t: 'range', '|': 'elevator',
 };
 
 /** Lê uma planta, da esquerda para a direita, com um texto por andar. */
