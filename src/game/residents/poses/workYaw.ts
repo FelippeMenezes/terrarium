@@ -40,8 +40,8 @@ export const WORK_YAW = {
   assemble: 2.68,
   tune: -2.5,
   pack: 2.72,
-  // De lado: para o robô, à esquerda, e para o drone, à direita, com o rosto à mostra
-  spar: -1.42,
+  // Para o robô, no fundo e à esquerda, na diagonal; e de lado, para o drone, à direita, com o rosto à mostra
+  spar: -2.2,
   fly: 1.4,
   // No ateliê, de costas e um pouco de lado. A tesoura, a máquina e o manequim ficam à esquerda
   cut: -2.48,

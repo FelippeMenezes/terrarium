@@ -10,7 +10,7 @@ describe('Fábrica de armas', () => {
   /** O que fica no chão: meia largura e meia fundura. */
   const things = [
     { name: 'impressora', ...printer, wide: printer.halfWidth, deep: printer.halfDepth },
-    { name: 'robô', ...robot, x: robot.x + (robot.front - robot.back) / 2, wide: (robot.front + robot.back) / 2, deep: robot.halfWidth },
+    { name: 'robô', ...robot, depth: robot.depth - (robot.front - robot.back) / 2, wide: robot.halfWidth, deep: (robot.front + robot.back) / 2 },
     { name: 'drone', ...drone, wide: drone.half, deep: drone.half },
     { name: 'bancada', ...bench, wide: bench.halfWidth, deep: bench.halfDepth },
     { name: 'multímetro', ...meter, wide: meter.halfWidth, deep: meter.thick / 2 },
@@ -47,9 +47,10 @@ describe('Fábrica de armas', () => {
     }
   });
 
-  it('o robô da impressora está pela metade, e inteiro ainda caberia embaixo do trilho lá no alto', () => {
+  it('o robô da impressora tem o tamanho do REDBOT, está pela metade, e inteiro ainda caberia embaixo do trilho lá no alto', () => {
     // 86: a altura do REDBOT pronto
     const whole = 86 * print.scale;
+    expect(print.scale).toBe(1);
     const made = (printer.nozzle - printer.bed) / whole;
     expect(made).toBeGreaterThan(0.45);
     expect(made).toBeLessThan(0.75);
