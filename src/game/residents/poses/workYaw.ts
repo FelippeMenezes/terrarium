@@ -1,4 +1,4 @@
-import { DINER, RANGE, STORAGE } from '../../../sim/furniture/index.ts';
+import { CIRCUIT, CIRCUIT_POSTS, DINER, RANGE, STORAGE } from '../../../sim/furniture/index.ts';
 
 /** À mesa, cada um se vira para o meio dela. */
 const TABLE_YAW = (({ stoolFront, stoolBack }) => (
@@ -58,6 +58,9 @@ export const WORK_YAW = {
   bow: Math.atan2(RANGE.shot.x, -RANGE.shot.depth),
   // Na bicicleta, bem de lado: os pés precisam cair nos pedais
   pedal: Math.PI / 2,
+  // Na sala de circuito: para o pitão da corda; e bem de lado, para o pneu. Quem está à direita dele fica espelhado (workYaw)
+  ropes: Math.atan2(CIRCUIT.anchor.x - CIRCUIT_POSTS.ropes.x, CIRCUIT_POSTS.ropes.depth - CIRCUIT.anchor.depth),
+  flip: Math.PI / 2,
   // Um pouco virado, como a cadeira
   settle: Math.PI - STORAGE.chair.turn,
   write: Math.PI - STORAGE.chair.turn,

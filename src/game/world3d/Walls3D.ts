@@ -45,6 +45,7 @@ const TINT: Record<Activity, Color> = {
   gym: [0.92, 0.92, 0.94],
   range: [0.94, 0.92, 0.9],
   cardio: [0.94, 0.94, 0.9],
+  circuit: [0.96, 0.88, 0.82],
   water: [0.86, 0.92, 0.95],
   drink: [0.86, 0.92, 0.95],
   toilet: [0.86, 0.92, 0.95],

@@ -18,6 +18,7 @@ import { STEP_SECONDS, WORK_SECONDS } from './settings.ts';
 import { goToBuffet, goToTable } from './tableRoutine.ts';
 import { firstFreePost, isPost, whoLeaves } from './workPosts.ts';
 import { finishShift, firstOpenTeam, hasShift, startShift } from './shiftRoutine.ts';
+import { throwTire } from './tires.ts';
 import { finishTask, hasRound, startRound, stretchTask } from './workRounds.ts';
 import { lasting, type WorldState } from './WorldState.ts';
 
@@ -89,6 +90,7 @@ export function perform(world: WorldState, resident: Resident): void {
   if (resident.spot === 'toilet') visitToilet(resident);
   if (resident.activity === 'range') practise(resident);
   if (resident.activity === 'cardio') exercise(resident);
+  if (resident.spot === 'flip') throwTire(world, resident);
   if (resident.remaining <= 0) finish(world, resident);
   else if (resident.activity === 'bedroom') seekPartner(world, resident);
 }

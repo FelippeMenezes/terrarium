@@ -46,6 +46,7 @@ export interface Sheets {
   gym: string | null;
   range: string | null;
   cardio: string | null;
+  circuit: string | null;
 }
 
 /** Uma foto já mostrada. */

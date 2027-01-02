@@ -17,6 +17,7 @@ import { GAP, gapNear, gapWidth } from './flatView.ts';
 import { AtelierDrawings } from './AtelierDrawings.ts';
 import { GymDrawings } from './GymDrawings.ts';
 import { CardioDrawings } from './CardioDrawings.ts';
+import { CircuitDrawings } from './CircuitDrawings.ts';
 import { RangeDrawings } from './RangeDrawings.ts';
 import { FactoryDrawings } from './FactoryDrawings.ts';
 import { addGlass } from './glassPhotos.ts';
@@ -63,7 +64,7 @@ export class SceneryImages {
   private readonly gaps: Gap[] = [];
   private readonly pipeDoors: PipeDoor[] = [];
   /** Quem desenha cada coisa que se mexe. Vazia até as fotos chegarem. */
-  private drawings: (MachineryDrawings | ToiletDrawings | CurtainDrawings | HatchDrawings | StorageDrawings | GrowthRayDrawings | FactoryDrawings | AtelierDrawings | GymDrawings | RangeDrawings | CardioDrawings)[] = [];
+  private drawings: (MachineryDrawings | ToiletDrawings | CurtainDrawings | HatchDrawings | StorageDrawings | GrowthRayDrawings | FactoryDrawings | AtelierDrawings | GymDrawings | RangeDrawings | CardioDrawings | CircuitDrawings)[] = [];
 
   constructor(
     private readonly scene: Phaser.Scene,
@@ -117,6 +118,7 @@ export class SceneryImages {
       new GymDrawings(scene, machinery.gyms, project),
       new RangeDrawings(scene, machinery.ranges, project),
       new CardioDrawings(scene, machinery.cardios, project),
+      new CircuitDrawings(scene, machinery.circuits, project),
     ];
   }
 

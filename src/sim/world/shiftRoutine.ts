@@ -1,5 +1,5 @@
-// A rotina da fábrica de armas, do ateliê e da academia (regra do dono): um Red em cada posto, 5 segundos em cada um, sempre em ciclo. São seis
-// postos nas duas primeiras, e a sala toda é uma equipe só. Na academia são dois em cada módulo, e cada módulo tem a sua dupla, como na cozinha.
+// A rotina da fábrica de armas, do ateliê, da academia e da sala de circuito (regra do dono): um Red em cada posto, 5 segundos em cada um, sempre em ciclo. São seis
+// postos nas duas primeiras, e a sala toda é uma equipe só. Nas de treino são dois em cada módulo, e cada módulo tem a sua dupla, como na cozinha.
 //
 // Com a equipe completa, todo posto está ocupado: se cada um esperasse o seguinte ficar livre, ninguém sairia do lugar. Por isso a troca é em
 // grupo, como a troca de turno de uma linha de montagem: quem acabou olha o posto seguinte; se o dono dele também acabou, olha o próximo, e
@@ -9,24 +9,28 @@
 // Quem anda mais depressa chega antes ao posto seguinte. Os seus 5 segundos acabam antes, e ele continua trabalhando até a vez de trocar.
 
 import type { Room } from '../aquarium/layout.ts';
-import { ATELIER_POSTS, ATELIER_TASKS, type AtelierTask, FACTORY_POSTS, FACTORY_TASKS, type FactoryTask, GYM_POSTS, GYM_TASKS, type GymTask } from '../furniture/index.ts';
+import { ATELIER_POSTS, ATELIER_TASKS, type AtelierTask, CIRCUIT_POSTS, CIRCUIT_TASKS, type CircuitTask, FACTORY_POSTS, FACTORY_TASKS, type FactoryTask, GYM_POSTS, GYM_TASKS, type GymTask } from '../furniture/index.ts';
 import type { AttributeId } from '../residents/attributes.ts';
-import { improve, skillAfterSet } from '../residents/training.ts';
+import { agilityAfterSet, improve, skillAfterSet } from '../residents/training.ts';
 import type { Activity, Resident } from '../types.ts';
 import { isIn, travel } from './journey.ts';
+import { throwFrom } from './tires.ts';
 import { between, middleOf, type WorldState } from './WorldState.ts';
 
-type Task = FactoryTask | AtelierTask | GymTask;
+type Task = FactoryTask | AtelierTask | GymTask | CircuitTask;
+/** O que uma sala de treino desenvolve: a habilidade, onde se contam as séries e quantos pontos ela tem depois de mais uma. */
+interface Training { skill: AttributeId; count: 'sets' | 'circuitSets'; after: (points: number, sets: number) => number }
 /**
  * O rodízio de uma sala: os postos, na ordem do ciclo, e onde cada um fica, a partir do meio dela. Cabe um Red por posto. `perModule`:
- * os postos se repetem em cada módulo, e ninguém troca de módulo. `trains`: a habilidade que ela desenvolve, se for uma sala de treino.
+ * os postos se repetem em cada módulo, e ninguém troca de módulo. `trains`: só nas salas de treino.
  */
-interface Shift { tasks: readonly Task[]; posts: Partial<Record<Task, { x: number; depth: number }>>; perModule?: true; trains?: AttributeId }
+interface Shift { tasks: readonly Task[]; posts: Partial<Record<Task, { x: number; depth: number }>>; perModule?: true; trains?: Training }
 /** As salas em que se trabalha em rodízio. Outra entra com uma linha. */
 const SHIFTS: Partial<Record<Activity, Shift>> = {
   factory: { tasks: FACTORY_TASKS, posts: FACTORY_POSTS },
   atelier: { tasks: ATELIER_TASKS, posts: ATELIER_POSTS },
-  gym: { tasks: GYM_TASKS, posts: GYM_POSTS, perModule: true, trains: 'vigor' },
+  gym: { tasks: GYM_TASKS, posts: GYM_POSTS, perModule: true, trains: { skill: 'vigor', count: 'sets', after: skillAfterSet } },
+  circuit: { tasks: CIRCUIT_TASKS, posts: CIRCUIT_POSTS, perModule: true, trains: { skill: 'agility', count: 'circuitSets', after: agilityAfterSet } },
 };
 /** Nesta sala se trabalha em rodízio? */
 export const hasShift = (activity: Activity): boolean => SHIFTS[activity] !== undefined;
@@ -73,8 +77,9 @@ export function finishShift(world: WorldState, resident: Resident, room: Room): 
 /** Em uma sala de treino, mais uma série completa. Quem sai no meio dela não a conta. */
 function completeSet(resident: Resident, { trains }: Shift): void {
   if (!trains) return;
-  resident.sets++;
-  improve(resident, trains, skillAfterSet(resident.attributes[trains], resident.sets));
+  const { skill, count, after } = trains;
+  resident[count]++;
+  improve(resident, skill, after(resident.attributes[skill], resident[count]));
 }
 
 /** Todos os que trocam de posto junto com ele. Vazio: alguém à frente ainda não acabou. */
@@ -115,6 +120,7 @@ function takePost(world: WorldState, resident: Resident, room: Room): void {
 function goTo(world: WorldState, resident: Resident, room: Room): void {
   const task = taskOf(resident);
   const post = shiftOf(room).posts[task]!;
-  const x = resident.moduleAt + post.x;
+  // No pneu, do lado em que ele caiu da última vez
+  const x = resident.moduleAt + post.x + (task === 'flip' ? throwFrom(world, room.floor, resident.moduleAt) : 0);
   travel(world, resident, room, { x, depth: post.depth, spot: task, lane: x > resident.x ? LANES.right : LANES.left });
 }

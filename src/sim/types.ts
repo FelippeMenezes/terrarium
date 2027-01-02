@@ -1,6 +1,6 @@
 // Tipos da simulação. Nada aqui (nem em src/sim) conhece Phaser ou React.
 
-import type { AtelierTask, ClinicTask, FactoryTask, GymTask, LabTask, SeatKind, SpotKind, StorageTask } from './furniture/index.ts';
+import type { AtelierTask, CircuitTask, ClinicTask, FactoryTask, GymTask, LabTask, SeatKind, SpotKind, StorageTask } from './furniture/index.ts';
 import type { Attributes } from './residents/attributes.ts';
 import type { Food } from './residents/food.ts';
 import type { Build, Gender, Outfit } from './residents/wardrobe.ts';
@@ -31,6 +31,8 @@ export type Activity =
   | 'range'
   /** Correr na esteira ou pedalar na bicicleta ergométrica, para desenvolver a Estamina. Idem. */
   | 'cardio'
+  /** Revezar-se na corda e no pneu, na sala de circuito, para desenvolver a Agilidade. Idem. */
+  | 'circuit'
   /** Ficar à toa no quarto, sem sair dele, por ordem do jogador. Quem só passa pelo quarto continua `idle`. */
   | 'bedroom'
   /** Correr nas rodas de hamster, para gerar energia elétrica. Não confundir com `Resident.energy`, a disposição dele. */
@@ -103,12 +105,14 @@ export interface Resident {
    * ou treina. Na fábrica e no ateliê, em que todos formam um grupo só, é o meio da sala.
    */
   moduleAt: number;
-  /** O que faz, ou vai fazer, no depósito, no ambiente clínico, no laboratório, na fábrica, no ateliê ou na academia. Só vale lá. */
-  task: StorageTask | ClinicTask | LabTask | FactoryTask | AtelierTask | GymTask;
+  /** O que faz, ou vai fazer, no depósito, no ambiente clínico, no laboratório, na fábrica, no ateliê, na academia ou na sala de circuito. Só vale lá. */
+  task: StorageTask | ClinicTask | LabTask | FactoryTask | AtelierTask | GymTask | CircuitTask;
   /** Quantas séries já completou na academia, na vida toda. */
   sets: number;
   /** E na sala de cardio. */
   cardioSets: number;
+  /** E na de circuito. */
+  circuitSets: number;
   /** Quantas rodadas de tiro já completou no estande, na vida toda. */
   rounds: number;
   /** O encontro no quarto: o `id` do par, o meio do beliche deles no mapa e o lado em que fica (-1 = esquerda). null: sem par. */

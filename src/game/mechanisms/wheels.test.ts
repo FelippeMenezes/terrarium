@@ -9,7 +9,7 @@ import { gearOutline, pinionAngle, type Wheel, wheelSide, wheelStep } from './wh
 
 const machinery = () => new Machinery(new Layout(readPlan(['i|g'])), { open: 0, previousOpen: 0 });
 const runnerIn = ({ x, floor }: Wheel, id: number): Operator =>
-  ({ id, spot: 'wheel', romance: null, look: someone.look, state: 'doing', targetX: x, targetFloor: floor, remaining: 30, elapsed: 0, energy: 100 });
+  ({ id, spot: 'wheel', romance: null, look: someone.look, state: 'doing', targetX: x, moduleAt: 0, targetFloor: floor, remaining: 30, elapsed: 0, energy: 100 });
 const spin = (machines: Machinery, seconds: number, runners: Operator[]) => {
   for (let i = 0; i < seconds * 60; i++) machines.update(1000 / 60, runners, (i * 1000) / 60, 0);
 };

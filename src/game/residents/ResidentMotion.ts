@@ -11,6 +11,7 @@ import { isRunning } from '../../sim/world/pace.ts';
 import { BROWSE_SECONDS, DRINK_SECONDS, FRIDGE_SECONDS, PAN_SECONDS, PONDER_SECONDS, QUANTUM_SECONDS, ROUND_SECONDS, SEARCH_SECONDS, SERVE_SECONDS, SHIFT_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
 import { SNIPS } from '../mechanisms/atelierMachines.ts';
 import { crankAt, driftAt, isOnTreadmill, machineOf, MOUNT, PERCH } from '../mechanisms/cardioMachines.ts';
+import { strideAt, throwWay, WAVES } from '../mechanisms/circuitMachines.ts';
 import { isDrinking } from '../mechanisms/fountains.ts';
 import { fridgeVisit } from '../mechanisms/fridgeDoor.ts';
 import { ZAP } from '../mechanisms/growthRay.ts';
@@ -23,7 +24,7 @@ import { IDLE_SECONDS, moodShown, RUN_CYCLE, WALK_CYCLE, type Clip } from './cha
 /** Segundos de um ciclo de tremor do choque. */
 const SHOCK_SECONDS = 0.45;
 
-/** O que se vê em cada posto da fábrica, do ateliê e da academia, e quantas vezes o gesto se repete em um turno. */
+/** O que se vê em cada posto da fábrica, do ateliê, da academia e da sala de circuito, e quantas vezes o gesto se repete em um turno. */
 const SHIFT_CLIPS: Partial<Record<SpotKind, { clip: Clip; cycles: number }>> = {
   bench: { clip: 'assemble', cycles: 2 },
   panel: { clip: 'tune', cycles: 1 },
@@ -41,6 +42,9 @@ const SHIFT_CLIPS: Partial<Record<SpotKind, { clip: Clip; cycles: number }>> = {
   // O mesmo relógio que move a barra e os pesos (moveGym)
   lift: { clip: 'lift', cycles: 1 },
   pull: { clip: 'pull', cycles: 1 },
+  // O mesmo que move a corda e o pneu (moveCircuit). O pneu não se repete: quem acaba antes espera a troca
+  ropes: { clip: 'ropes', cycles: WAVES },
+  flip: { clip: 'flip', cycles: 1 },
 };
 
 /** Arredonda as curvas do caminho. Quanto maior, mais macio e mais atrasado. */
@@ -96,6 +100,8 @@ export class ResidentMotion {
     this.height = this.layout.roomAt(this.x, Math.round(this.floor))?.activity === 'generate' ? wheelStep(this.depth) : 0;
     if (resident.romance && resident.state === 'doing') this.height = bunkHeight(climbed(this.elapsed(progress)));
     this.mount(progress, delta, fresh);
+    // Empurrando o pneu, avança com ele e volta. Para a simulação, não sai do posto
+    if (resident.spot === 'flip' && resident.state === 'doing') this.x += throwWay(resident) * strideAt(Math.min(1, this.elapsed(progress) / SHIFT_SECONDS));
     this.screen = project(this.x, this.floor, this.depth, this.height);
     if (isInToilet(resident, this.depth)) {
       // Os braços abertos não atravessam a garrafa

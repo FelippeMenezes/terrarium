@@ -54,15 +54,15 @@ type Sizes = Record<Modules, readonly [width: number, height: number]>;
 const FURNISHED: Sizes = { 1: [1024, 512], 2: [1024, 1024], 3: [2048, 1024] };
 /** Sem móveis, metade da memória dá a mesma nitidez. */
 const BARE: Sizes = { 1: [512, 512], 2: [1024, 512], 3: [1024, 1024] };
-/** O laboratório, a sala de localização, a fábrica, o ateliê, a academia, o estande de tiro e a sala de cardio têm telas, teclas e letras miúdas: a mesma nitidez nas duas menores e, na grande, o que cabe sem passar da memória das outras. */
+/** O laboratório, a sala de localização, a fábrica, o ateliê, a academia, o estande de tiro, a sala de cardio e a de circuito têm telas, teclas e letras miúdas: a mesma nitidez nas duas menores e, na grande, o que cabe sem passar da memória das outras. */
 const DETAILED: Sizes = { 1: [1024, 1024], 2: [2048, 1024], 3: [2048, 1024] };
 /** Tamanho da textura de uma sala. Potência de 2: placas antigas exigem. */
 export const atlasSize = (activity: Activity, modules: Modules) =>
-  (activity === 'idle' || isAllGlass(activity) ? BARE : activity === 'lab' || activity === 'radar' || activity === 'factory' || activity === 'atelier' || activity === 'gym' || activity === 'range' || activity === 'cardio' ? DETAILED : FURNISHED)[modules];
+  (activity === 'idle' || isAllGlass(activity) ? BARE : activity === 'lab' || activity === 'radar' || activity === 'factory' || activity === 'atelier' || activity === 'gym' || activity === 'range' || activity === 'cardio' || activity === 'circuit' ? DETAILED : FURNISHED)[modules];
 /** Lado máximo de uma textura, em pontos: placas antigas não aceitam mais. */
 export const MAX_TEXTURE = 2048;
 /** Triângulos por módulo, fora a casca da sala. Na vazia, são só os canudos, os fios, a LED, o encanamento e o exaustor. */
-const TRIANGLES: Partial<Record<Activity, number>> = { bedroom: 7300, idle: 1250, generate: 3600, water: 5700, cook: 11400, storage: 8000, clinic: 16000, lab: 9500, radar: 11000, factory: 12000, atelier: 13000, gym: 9000, range: 9000, cardio: 11000 };
+const TRIANGLES: Partial<Record<Activity, number>> = { bedroom: 7300, idle: 1250, generate: 3600, water: 5700, cook: 11400, storage: 8000, clinic: 16000, lab: 9500, radar: 11000, factory: 12000, atelier: 13000, gym: 9000, range: 9000, cardio: 11000, circuit: 10000 };
 /** Quantos triângulos a malha desta sala pode ter. */
 export const furnitureTriangles = (activity: Activity, modules: Modules) => (TRIANGLES[activity] ?? 3900) * modules;
 /** Pixels por unidade nas imagens gravadas. */

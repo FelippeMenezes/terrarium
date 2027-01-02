@@ -5,6 +5,8 @@ import type { AtelierUnit } from '../mechanisms/atelierMachines.ts';
 import { AtelierShapes } from '../mechanisms/atelierShapes.ts';
 import type { CardioUnit } from '../mechanisms/cardioMachines.ts';
 import { CardioShapes } from '../mechanisms/cardioShapes.ts';
+import type { CircuitUnit } from '../mechanisms/circuitMachines.ts';
+import { CircuitShapes } from '../mechanisms/circuitShapes.ts';
 import { type Stove, stovesOf } from '../mechanisms/cooking.ts';
 import type { Doors } from '../mechanisms/Doors.ts';
 import type { GymUnit } from '../mechanisms/gymMachines.ts';
@@ -73,6 +75,7 @@ export class Scenery3D {
   private gyms!: Solids3D<GymUnit>;
   private ranges!: Solids3D<RangeUnit>;
   private cardios!: Solids3D<CardioUnit>;
+  private circuits!: Solids3D<CircuitUnit>;
   private hatch!: Hatch3D;
   private readonly stoves: Stove[];
   private readonly panPose = restingPan();
@@ -153,6 +156,7 @@ export class Scenery3D {
     this.gyms.draw(view, visible);
     this.ranges.draw(view, visible);
     this.cardios.draw(view, visible);
+    this.circuits.draw(view, visible);
     this.hatch.draw(view);
     this.tank.drawFrame(view);
     this.walls.draw(view);
@@ -311,7 +315,7 @@ export class Scenery3D {
     this.storage = new Storage3D(gl, this.machinery.storage, refresh);
     this.growthRay = new GrowthRay3D(gl, this.machinery.rays);
     this.factories = new FactoryMachines3D(gl, this.machinery.factories);
-    const [atelier, gym, range, cardio] = [new AtelierShapes(), new GymShapes(), new RangeShapes(), new CardioShapes()];
+    const [atelier, gym, range, cardio, circuit] = [new AtelierShapes(), new GymShapes(), new RangeShapes(), new CardioShapes(), new CircuitShapes()];
     this.ateliers = new Solids3D(gl, this.machinery.ateliers, atelier, (unit) => {
       const { scissors, machine, lights } = atelier.placed(unit);
       return [...scissors, ...machine, ...lights];
@@ -327,6 +331,10 @@ export class Scenery3D {
     this.cardios = new Solids3D(gl, this.machinery.cardios, cardio, (unit) => {
       const { belt, bike } = cardio.placed(unit);
       return [...belt, ...bike];
+    });
+    this.circuits = new Solids3D(gl, this.machinery.circuits, circuit, (unit) => {
+      const { ropes, tire } = circuit.placed(unit);
+      return [...ropes, ...tire];
     });
     this.hatch = new Hatch3D(gl, this.machinery.lid);
     this.elevators = new Elevators3D(gl, this.layout, this.doors);

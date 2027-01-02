@@ -5,7 +5,7 @@ import { COLOR_FRAGMENT } from '../webgl/ColorMesh.ts';
 import { createProgram, PROJECT, useProgram, type Program, type View } from '../webgl/gl.ts';
 import { Mesh } from '../webgl/Mesh.ts';
 
-// O que se mexe no ateliê, na academia, no estande de tiro e na sala de cardio, em 3D. As contas estão em atelierMachines.ts, gymMachines.ts, rangeMachines.ts e cardioMachines.ts, e a forma, em atelierShapes.ts, gymShapes.ts, rangeShapes.ts e cardioShapes.ts.
+// O que se mexe no ateliê, na academia, no estande de tiro, na sala de cardio e na de circuito, em 3D. As contas estão em atelierMachines.ts, gymMachines.ts, rangeMachines.ts, cardioMachines.ts e circuitMachines.ts, e a forma, em atelierShapes.ts, gymShapes.ts, rangeShapes.ts, cardioShapes.ts e circuitShapes.ts.
 
 const VERTEX = `
   attribute vec3 aPoint;   // x, altura e profundidade, a partir do eixo da peça
