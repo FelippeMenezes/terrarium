@@ -91,6 +91,11 @@ const ROOM_LIGHTS: Partial<Record<Activity, (modules: Modules) => Lighting>> = {
     ambient: [0.27, 0.29, 0.32],
     lamps: withFill(modules, leds(modules, [0.94, 0.97, 1], 0.95), (x) => lamp([x, 150, 110], [1, 0.95, 0.88], 0.55, 185)),
   }),
+  // Um pouco quente, como a de uma sala de costura
+  atelier: (modules) => ({
+    ambient: [0.31, 0.3, 0.31],
+    lamps: withFill(modules, leds(modules, [1, 0.96, 0.88], 1), (x) => lamp([x, 150, 110], [1, 0.9, 0.76], 0.55, 185)),
+  }),
   // Penumbra, como em toda sala de radar: LEDs fracas e, no meio, o brilho verde da tela
   radar: (modules) => ({
     ambient: [0.23, 0.27, 0.28],

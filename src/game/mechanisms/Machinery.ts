@@ -3,6 +3,7 @@ import type { SpotKind } from '../../sim/furniture/index.ts';
 import type { Resident } from '../../sim/types.ts';
 import type { Hatch } from '../../sim/world/WorldState.ts';
 import { FRIDGE_SECONDS, SEARCH_SECONDS, SHIFT_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
+import { type AtelierUnit, atelierUnitsOf, moveAtelier } from './atelierMachines.ts';
 import { type Curtain, curtainsOf, drawCurtains } from './curtains.ts';
 import { type FactoryUnit, factoryUnitsOf, moveFactory } from './factoryMachines.ts';
 import { HatchLid } from './hatch.ts';
@@ -18,13 +19,13 @@ import { spinWheels, type Wheel, wheelsIn } from './wheels.ts';
 export type Operator = Pick<Resident, 'id' | 'spot' | 'state' | 'targetX' | 'targetFloor' | 'remaining' | 'elapsed' | 'energy' | 'romance' | 'look'>;
 
 /** Lugares em que há uma peça que se mexe. */
-const MOVED_BY: ReadonlySet<SpotKind> = new Set<SpotKind>(['wheel', 'valve', 'fridge', 'fountain', 'toilet', 'bedside', 'drawer', 'tin', 'pills', 'ray', 'spar', 'fly']);
+const MOVED_BY: ReadonlySet<SpotKind> = new Set<SpotKind>(['wheel', 'valve', 'fridge', 'fountain', 'toilet', 'bedside', 'drawer', 'tin', 'pills', 'ray', 'spar', 'fly', 'cut', 'sew', 'wire']);
 /** Depois de uma travada longa, em milissegundos, não tenta recuperar tudo. */
 const LONGEST_FRAME = 250;
 
 /**
  * Tudo o que se mexe nas salas de trabalho: rodas, volantes, geladeiras, bebedouros e banheiros, os
- * móveis do depósito, as cortinas do quarto, o raio do laboratório, o robô e o drone da fábrica e a tampa da entrada. É só visual, como as portas: a simulação decide quem usa o quê, e aqui se calcula o que o jogador vê. Os dois modos de desenho leem daqui.
+ * móveis do depósito, as cortinas do quarto, o raio do laboratório, o robô e o drone da fábrica, a tesoura, a máquina de costura e as luzes do ateliê e a tampa da entrada. É só visual, como as portas: a simulação decide quem usa o quê, e aqui se calcula o que o jogador vê. Os dois modos de desenho leem daqui.
  */
 export class Machinery {
   readonly wheels: Wheel[];
@@ -36,6 +37,7 @@ export class Machinery {
   readonly storage: StorageUnit[];
   readonly rays: GrowthRay[];
   readonly factories: FactoryUnit[];
+  readonly ateliers: AtelierUnit[];
   readonly lid: HatchLid;
   /** Algo se mexeu neste quadro. Se nada se mexe em lugar nenhum, o desenho nem é refeito. */
   moving = false;
@@ -52,6 +54,7 @@ export class Machinery {
     this.storage = storageUnitsOf(layout);
     this.rays = growthRaysOf(layout);
     this.factories = factoryUnitsOf(layout);
+    this.ateliers = atelierUnitsOf(layout);
     this.lid = new HatchLid(layout, hatch);
   }
 
@@ -78,6 +81,7 @@ export class Machinery {
       moveStorage(this.storage, operators, time, SEARCH_SECONDS),
       fireRays(this.rays, operators, time, now),
       moveFactory(this.factories, operators, time, SHIFT_SECONDS, (1 - progress) * STEP_SECONDS),
+      moveAtelier(this.ateliers, operators, time, SHIFT_SECONDS, (1 - progress) * STEP_SECONDS),
     ];
     this.lid.update(progress);
     this.moving = this.lid.moving || changes.includes(true);

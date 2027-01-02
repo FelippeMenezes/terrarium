@@ -119,7 +119,7 @@ export class PhotoStudio {
    * Sem `frames`, todos.
    */
   async photograph(look: Look, mood: Mood, shot: Shot, frames: readonly number[] = ALL_FRAMES): Promise<HTMLCanvasElement> {
-    await this.models.wardrobe.ready(look.outfit);
+    await this.models.wardrobe.ready(look);
     const { gl, models, canvas } = this;
     const frame = { width: canvas.width / SHEET_COLUMNS, height: canvas.height };
     const cell = { width: Math.round(VIEW.width), height: Math.round(VIEW.height) };

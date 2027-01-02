@@ -54,6 +54,12 @@ export const GARMENTS: Record<ClothesId, Garment> = {
   'flip-flops': { kind: 'shoes', model: 'flipFlop' },
 };
 
+/** A skin do Uniforme de todo Red: a camada de baixo, sob qualquer roupa. Cobre do pescoço aos punhos e aos tornozelos. */
+export const UNIFORM_SKIN = 'uniform';
+/** O vermelho dele. Mais fechado que o da seleção: senão, o contorno de quem foi escolhido sumiria na roupa. */
+export const UNIFORM_COLOR = '#c8161e';
+/** Onde a manga dele acaba: um dos valores de HEMS. */
+export const UNIFORM_SLEEVE = 0.93;
 /** Roupa de baixo de quem ainda espera a roupa chegar, por gênero. Não faz parte do guarda-roupa. */
 export const underwear = (gender: 'female' | 'male') => `underwear-${gender}` as const;
 /** Altura do cós, acima do quadril. */

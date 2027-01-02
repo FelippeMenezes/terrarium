@@ -37,16 +37,16 @@ Os dois mostram a mesma coisa, porque o que decide movimento e pose fica fora de
 ### `src/sim`: as regras
 
 - `aquarium/`: o prédio. `map.ts` tem as medidas; `layout.ts` lê a planta e calcula salas, portas e caminhos; `randomPlan.ts` sorteia uma planta; `glassFloor.ts` faz o andar de vidro; `entrance.ts` põe a sala por onde os Reds chegam; `readPlan.ts` lê plantas escritas como texto, para os testes
-- `furniture/`: o tamanho e o lugar de cada móvel, um arquivo por ambiente, em centímetros de verdade. O do depósito é `storage.ts`, e o do ambiente clínico, `clinic.ts`, e o do laboratório, `lab.ts`: quem trabalha nos três segue `world/workRounds.ts`. O da sala de localização é `radarRoom.ts`: nela ninguém trabalha. O da fábrica de armas é `factory.ts`: quem trabalha nela segue `world/shiftRoutine.ts`, a troca de postos em grupo. `modules.ts` diz em que tamanhos cada ambiente existe (`sizesOf`) e qual só pode aparecer uma vez (`isUnique`), e o `Layout` recusa a planta que não obedecer. `ownPaths.ts` junta os lugares a que só se chega contornando um móvel
+- `furniture/`: o tamanho e o lugar de cada móvel, um arquivo por ambiente, em centímetros de verdade. O do depósito é `storage.ts`, e o do ambiente clínico, `clinic.ts`, e o do laboratório, `lab.ts`: quem trabalha nos três segue `world/workRounds.ts`. O da sala de localização é `radarRoom.ts`: nela ninguém trabalha. O da fábrica de armas é `factory.ts`: quem trabalha nela segue `world/shiftRoutine.ts`, a troca de postos em grupo. O do ateliê, com a mesma rotina, é `atelier.ts`. `modules.ts` diz em que tamanhos cada ambiente existe (`sizesOf`) e qual só pode aparecer uma vez (`isUnique`), e o `Layout` recusa a planta que não obedecer. `ownPaths.ts` junta os lugares a que só se chega contornando um móvel
 - `residents/`: o que um Red pode ser, vestir e comer, as habilidades dele (`attributes.ts`), o jeito dele (`mood.ts`), as armas (`weapons.ts`: as medidas e o lugar de cada mão) e os relógios do banheiro e do casal no quarto (`romance.ts`)
-- `world/`: a vida deles. `World.ts` é a porta de entrada; `settings.ts` tem os números que ditam o ritmo; os outros arquivos cuidam de um assunto cada (caminhada, chegada pela tampa da entrada, passatempos de quem está à toa, cozinha, postos de trabalho, troca de postos da fábrica, casal no quarto...)
+- `world/`: a vida deles. `World.ts` é a porta de entrada; `settings.ts` tem os números que ditam o ritmo; os outros arquivos cuidam de um assunto cada (caminhada, chegada pela tampa da entrada, passatempos de quem está à toa, cozinha, postos de trabalho, troca de postos da fábrica e do ateliê, casal no quarto...)
 - `random.ts`: o sorteio com semente
 
 ### `src/game`: o desenho
 
 - `scene/`: o laço do jogo, a câmera e a mão do jogador
 - `residents/`: o corpo, as animações (`poses/`, um arquivo por assunto), o esqueleto, as roupas e a forma das armas (`weaponShapes.ts`, uma lista de peças que a ferramenta de arte também lê)
-- `mechanisms/`: o que se mexe no cenário, só na aparência: portas, rodas, volantes, geladeiras, a tampa da entrada, o raio do laboratório, o robô e o drone da fábrica (`factoryMachines.ts`)
+- `mechanisms/`: o que se mexe no cenário, só na aparência: portas, rodas, volantes, geladeiras, a tampa da entrada, o raio do laboratório, o robô e o drone da fábrica (`factoryMachines.ts`), a tesoura, a máquina de costura e as luzes do ateliê (`atelierMachines.ts`)
 - `scenery/`: medidas e cores do cenário que os dois modos dividem
 - `world3d/`: cada parte do mundo em 3D
 - `images/`: cada parte do mundo em fotos
@@ -70,6 +70,7 @@ Os dois mostram a mesma coisa, porque o que decide movimento e pose fica fora de
 - **mudar de que distância se ouve, ou quanto o som foca no centro:** `ZOOM` e `FOCUS`, em `src/game/sound/hearing.ts`
 - **trocar o som de um calçado:** `tools/bake/recordings/`, e depois `npm run bake:sounds`
 - **criar uma roupa:** veja o README
+- **mudar o Uniforme de todo Red:** o desenho, em `uniform` (`tools/bake/paint-skins.js`); a cor, em `UNIFORM_COLOR` (`src/game/residents/garments.ts`); o que se veste ao chegar, em `UNIFORM` (`src/sim/residents/wardrobe.ts`)
 - **mudar que habilidade combina com que trabalho, e decide quem sai:** `WORK_ATTRIBUTE`, em `src/sim/residents/mood.ts`
 - **mudar um texto do painel:** `src/labels.ts` ou `src/ui/`
 - **mudar o tamanho de um móvel:** `src/sim/furniture/`, e depois `npm run bake:rooms`
@@ -101,6 +102,7 @@ O jogo é pensado para computadores antigos. Estas são as regras que o mantêm 
 - **Textura:** uma imagem guardada na placa de vídeo, colada em cima de uma malha.
 - **Shader:** um programa pequeno que roda na placa de vídeo e decide o lugar e a cor de cada ponto.
 - **WebGL:** o jeito de o navegador falar com a placa de vídeo.
+- **Uniforme (`UNIFORM`):** o macacão vermelho que todo Red veste por baixo da roupa. Na roupa de um Red, `null` em cima ou embaixo quer dizer "só o Uniforme".
 - **Skin:** a imagem de uma roupa, vestida no corpo pelo shader.
 - **Folha (*sheet*):** uma imagem com muitas fotos lado a lado, uma para cada momento de uma animação.
 - **Voz (de som):** um dos sons que tocam ao mesmo tempo. São no máximo 8.

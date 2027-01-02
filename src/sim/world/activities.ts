@@ -52,7 +52,7 @@ function joinPair(world: WorldState, resident: Resident, room: Room): void {
   else startRound(world, resident, room);
 }
 
-/** Na fábrica, em que todos se revezam: entra no rodízio. Com a sala cheia, alguém sai para ele entrar. */
+/** Na fábrica e no ateliê, em que todos se revezam: entra no rodízio. Com a sala cheia, alguém sai para ele entrar. */
 function joinTeam(world: WorldState, resident: Resident, room: Room): void {
   const leaving = isTeamFull(world, room, resident) ? whoLeaves(world, room, resident) : undefined;
   if (leaving) startNextActivity(world, leaving);

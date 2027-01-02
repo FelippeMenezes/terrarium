@@ -32,6 +32,7 @@ export const ACTIVITY_LABELS: Record<Activity, string> = {
   clinic: 'pesquisar a saúde dos Reds',
   lab: 'pesquisar tecnologia',
   factory: 'fabricar armas',
+  atelier: 'fazer roupas e armaduras',
   water: 'tratar a água',
   cook: 'cozinhar',
   drink: 'beber água',
@@ -54,6 +55,9 @@ export const SLOT_LABELS: Record<Slot, string> = {
   bottom: 'Parte de baixo',
   shoes: 'Calçado',
 };
+
+/** Sem nada por cima do Uniforme, que todo Red veste. */
+export const ONLY_UNIFORM = 'Só o uniforme';
 
 export const CLOTHES_LABELS: Record<ClothesId, string> = {
   'tee-basic': 'Camiseta básica',

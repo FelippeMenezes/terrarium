@@ -23,6 +23,8 @@ const ANINHA: NewResident = {
     eyes: '#5fa04e',
     grin: true,
     outfit: { top: wear('puffer-jacket'), bottom: wear('pants', 1), shoes: wear('sneakers', 1) },
+    // A única que não usa o Uniforme (pedido do dono)
+    noUniform: true,
   },
 };
 

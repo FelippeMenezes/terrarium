@@ -52,6 +52,8 @@ export const BONES = [
   'remote',
   // As pontas do cabelo muito comprido, que descansam no corpo e acompanham o peito, e não a cabeça.
   'tresses',
+  // O alfinete de cabeça redonda que serve de martelo, e a agulha de bordar.
+  'hammer', 'needle',
 ] as const;
 type Bone = (typeof BONES)[number];
 /** Posição de um osso nessa lista. */
@@ -188,6 +190,12 @@ export function toBones(pose: Solved, rest: Vec3[], size: number): Float32Array<
   } else hide('goggles', hands);
   if (pose.remote) set('remote', mul(pose.body, pose.remote.turn), [0, 0, 0], apply(pose.body, pose.remote.at));
   else hide('remote', hands);
+  // Os dois sobem a partir da mão
+  for (const bone of ['hammer', 'needle'] as const) {
+    const held = pose[bone];
+    if (held) set(bone, mul(pose.body, arc([0, 1, 0], held.way)), [0, 0, 0], apply(pose.body, held.at));
+    else hide(bone, hands);
+  }
   out.set([pose.eyeOpen, pose.smile, pose.mouthOpen, ...pose.gaze], FACE);
   return out;
 }
@@ -259,6 +267,12 @@ const FORWARD: ModelClip[] = [
   'pack',
   'spar',
   'fly',
+  'cut',
+  'sew',
+  'forge',
+  'wire',
+  'design',
+  'fit',
 ];
 const tables = new Map<string, Float32Array[]>();
 

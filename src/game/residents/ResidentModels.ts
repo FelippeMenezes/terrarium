@@ -5,8 +5,8 @@ import { PIPE_RADIUS } from '../scenery/rooms.ts';
 import { type Color, hex } from '../webgl/color.ts';
 import { createProgram, useAttributes, useProgram, type Program, type View } from '../webgl/gl.ts';
 import type { Actor } from './Actor.ts';
-import { CARRIED_ALPHA, CHARACTER_SCALE, SELECTION_COLOR } from './characters.ts';
-import { GARMENTS, underwear } from './garments.ts';
+import { CARRIED_ALPHA, CHARACTER_SCALE, RED_COLOR, SELECTION_COLOR } from './characters.ts';
+import { GARMENTS, underwear, UNIFORM_COLOR, UNIFORM_SKIN } from './garments.ts';
 import { VERTEX_BYTES } from './modelFormat.ts';
 import { figureOf } from './poses/index.ts';
 import { RESIDENT_FRAGMENT, RESIDENT_VERTEX } from './residentShaders.ts';
@@ -58,7 +58,7 @@ export class ResidentModels {
   private readonly blank: WebGLTexture;
   /** O que está ligado agora: religar à toa custa CPU. */
   private bound: Pack | null = null;
-  private readonly worn: (WebGLTexture | null)[] = [null, null];
+  private readonly worn: (WebGLTexture | null)[] = [null, null, null];
 
   constructor(private readonly gl: WebGLRenderingContext, onLoad: () => void) {
     this.program = createProgram(gl, RESIDENT_VERTEX, RESIDENT_FRAGMENT, [
@@ -82,6 +82,7 @@ export class ResidentModels {
     this.worn.fill(null);
     gl.uniform1i(uniforms.uTopSkin!, 0);
     gl.uniform1i(uniforms.uBottomSkin!, 1);
+    gl.uniform1i(uniforms.uBaseSkin!, 2);
     gl.uniform4f(uniforms.uPlain!, ...PLAIN[pass]);
     gl.uniform1f(uniforms.uInflate!, pass === 'outline' || pass === 'glow' ? OUTLINE_WIDTH : 0);
     gl.uniform2f(uniforms.uStrip!, 0, 1e6);
@@ -113,6 +114,12 @@ export class ResidentModels {
       this.drawPart(residents, `goggles${level}`);
     }
     if (isShown(pose, 'remote')) this.drawPart(residents, `remote${level}`);
+    for (const tool of ['hammer', 'needle'] as const) {
+      if (!isShown(pose, tool)) continue;
+      // A cabeça do alfinete e a linha
+      gl.uniform3f(uniforms.uCloth!, ...rgb(RED_COLOR));
+      this.drawPart(residents, `${tool}${level}`);
+    }
     const { meal, cooked = false } = actor.resident;
     if (meal && isShown(pose, 'food')) {
       gl.uniform3f(uniforms.uCloth!, ...rgb(foodColor(meal, cooked)));
@@ -159,7 +166,7 @@ export class ResidentModels {
   private dress({ pose, light }: Posed, look: Look): void {
     const { gl, program: { uniforms } } = this;
     const { top, bottom } = look.outfit;
-    const [shirt, trousers] = [GARMENTS[top.item], GARMENTS[bottom.item]];
+    const [shirt, trousers] = [top && GARMENTS[top.item], bottom && GARMENTS[bottom.item]];
     gl.uniform3f(uniforms.uSkin!, ...rgb(look.skin));
     gl.uniform3f(uniforms.uHair!, ...rgb(look.hair));
     gl.uniform3f(uniforms.uHairTips!, ...rgb(look.hairTips ?? look.hair));
@@ -169,26 +176,27 @@ export class ResidentModels {
     gl.uniform1fv(uniforms.uFace!, faceOf(pose));
     gl.uniform3fv(uniforms.uLight!, light);
 
-    const [upper, lower] = [this.wardrobe.skinOf(top.item), this.wardrobe.skinOf(bottom.item)];
-    if (upper && lower && shirt.kind === 'top' && trousers.kind === 'bottom') {
-      this.wear(0, upper);
-      this.wear(1, lower);
-      gl.uniform3f(uniforms.uTopColor!, ...rgb(top.color));
-      gl.uniform3f(uniforms.uBottomColor!, ...rgb(bottom.color));
-      gl.uniform4f(uniforms.uTop!, shirt.fit, shirt.sleeve || -1, shirt.hem, 1);
-      gl.uniform2f(uniforms.uBottom!, trousers.fit, trousers.leg);
-    } else {
-      // Até a roupa chegar, aparece a de baixo.
-      this.wear(0, this.blank);
-      this.wear(1, this.wardrobe.skinOf(underwear(look.gender)) ?? this.blank);
-      gl.uniform3f(uniforms.uBottomColor!, ...rgb('#b9bcc6'));
-      gl.uniform4f(uniforms.uTop!, 0, -1, 0, 0);
-      gl.uniform2f(uniforms.uBottom!, 0, -1);
-    }
+    // O que ainda não chegou não aparece: por baixo, há o Uniforme
+    const [upper, lower] = [top && this.wardrobe.skinOf(top.item), bottom && this.wardrobe.skinOf(bottom.item)];
+    this.wear(0, upper ?? this.blank);
+    this.wear(1, lower ?? this.blank);
+    if (top) gl.uniform3f(uniforms.uTopColor!, ...rgb(top.color));
+    if (bottom) gl.uniform3f(uniforms.uBottomColor!, ...rgb(bottom.color));
+    if (upper && shirt?.kind === 'top') gl.uniform4f(uniforms.uTop!, shirt.fit, shirt.sleeve || -1, shirt.hem, 1);
+    else gl.uniform4f(uniforms.uTop!, 0, -1, 0, 0);
+    if (lower && trousers?.kind === 'bottom') gl.uniform2f(uniforms.uBottom!, trousers.fit, trousers.leg);
+    else gl.uniform2f(uniforms.uBottom!, 0, -1);
+
+    const uniform = look.noUniform ? null : this.wardrobe.skinOf(UNIFORM_SKIN);
+    // Até a roupa chegar, aparece a de baixo
+    const waiting = look.noUniform ? !upper || !lower : !uniform;
+    this.wear(2, uniform ?? (waiting ? this.wardrobe.skinOf(underwear(look.gender)) : null) ?? this.blank);
+    gl.uniform3f(uniforms.uBaseColor!, ...rgb(uniform ? UNIFORM_COLOR : '#b9bcc6'));
+    gl.uniform1f(uniforms.uUniform!, uniform ? 1 : 0);
   }
 
-  /** Liga a imagem da roupa: 0 = camisa; 1 = calça. */
-  private wear(unit: 0 | 1, skin: WebGLTexture): void {
+  /** Liga a imagem da roupa: 0 = camisa; 1 = calça; 2 = Uniforme. */
+  private wear(unit: 0 | 1 | 2, skin: WebGLTexture): void {
     if (this.worn[unit] === skin) return;
     const { gl } = this;
     this.worn[unit] = skin;

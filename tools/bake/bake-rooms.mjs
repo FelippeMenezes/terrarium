@@ -7,7 +7,7 @@ import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/scenery/closetBrand.
 import * as layout from '../../src/game/scenery/rooms.ts';
 import { lightingOf } from '../../src/game/scenery/roomLights.ts';
 import {
-  AIR, AIR_OUTLET, airHolesOf, BATTERY, BLISTER_LEAN, blisterReach, BLISTERS, BUNK, bunksOf, CHARGER, CLINIC, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, GROWTH_RAY, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FACTORY, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, KITCHEN, LAB, ledsOf, middlesOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PILLS_ON_FLOOR, PINION_HEIGHT, POWER, RADAR, ROOMS,
+  AIR, AIR_OUTLET, ATELIER, COSTUMES, airHolesOf, BATTERY, BLISTER_LEAN, blisterReach, BLISTERS, BUNK, bunksOf, CHARGER, CLINIC, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, GROWTH_RAY, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FACTORY, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, KITCHEN, LAB, ledsOf, middlesOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PILLS_ON_FLOOR, PINION_HEIGHT, POWER, RADAR, ROOMS,
   SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_TUBE, SPARE_PARTS, TOILET, SPRINKLERS, STATION, STORAGE, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH, VISE_HEIGHT,
 } from '../../src/sim/furniture/index.ts';
 import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/aquarium/map.ts';
@@ -26,6 +26,8 @@ import { paintCharger } from './paint-charger.js';
 import { paintClinic } from './paint-clinic.js';
 import { paintExhaust } from './paint-exhaust.js';
 import { paintFactory } from './paint-factory.js';
+import { atelierGlsl } from './atelier-glsl.mjs';
+import { paintAtelier } from './paint-atelier.js';
 import { weaponGlsl } from './weapon-glsl.mjs';
 import { paintLab } from './paint-lab.js';
 import { paintMatchboxes } from './paint-matchbox.js';
@@ -36,7 +38,7 @@ import { paintWatch } from './paint-watch.js';
 import { paintWater } from './paint-water.js';
 
 const output = new URL('../../public/rooms/', import.meta.url);
-const shader = (await readFile(new URL('./rooms.glsl', import.meta.url), 'utf8')).replace('//@WEAPONS', weaponGlsl());
+const shader = (await readFile(new URL('./rooms.glsl', import.meta.url), 'utf8')).replace('//@WEAPONS', weaponGlsl()).replace('//@ATELIER', atelierGlsl());
 const only = process.argv[2];
 const AWAY = 5000;
 /** Meio das marcas de cada caixa: altura, na ponta; e z, embaixo da tampa. Ver boxColor, em rooms.glsl. */
@@ -79,6 +81,15 @@ const FACTORY_PRINTS = [
   { name: 'blueprint', x: 880, y: 1610, width: 592, height: 420 },
   { name: 'caliper', x: 1490, y: 1610, width: 550, height: 64 },
 ];
+/** E os do ateliê, nos espaços que sobraram. De radarPrint(13) em diante. */
+const ATELIER_PRINTS = [
+  { name: 'tin', x: 1490, y: 1690, width: 540, height: 110 },
+  { name: 'machine', x: 1490, y: 1810, width: 452, height: 152 },
+  { name: 'draft', x: 1010, y: 0, width: 428, height: 275 },
+  { name: 'pad', x: 536, y: 1690, width: 160, height: 160 },
+  { name: 'sketch', x: 1010, y: 410, width: 430, height: 499 },
+];
+const ATELIER_DETAIL = { costume: 2.8, tin: 2, brand: 3, machine: 1.5, draft: 3.2, scrap: 2, thread: 2, drafting: 2.2, circuit: 3.2, sketch: 3, notions: 2.4, armor: 2.6 };
 const FACTORY_DETAIL = { meter: 3.4, label: 4, project: 2.6, caliper: 3, print: 2.2, scrap: 2.4, battery: 3, weapon: 2.8, tools: 2 };
 /** Quantos pontos a mais na textura: o que tem letra miúda precisa de mais. */
 const RADAR_DETAIL = { 'radar-screen': 2.6, 'radar-phone': 2.6, 'radar-compass': 3.5, 'radar-remote': 3, 'radar-dice': 3, 'radar-chart': 2.6, 'radar-tracker0': 4, 'radar-tracker1': 4, 'radar-globe': 2.5 };
@@ -504,7 +515,7 @@ try {
     lab: labNumbers(),
     radar: radarNumbers(),
     factory: factoryNumbers(),
-    radarPrints: printPlaces([...RADAR_PRINTS, ...FACTORY_PRINTS], RADAR_SHEET),
+    radarPrints: printPlaces([...RADAR_PRINTS, ...FACTORY_PRINTS, ...ATELIER_PRINTS], RADAR_SHEET),
     blisters: BLISTERS.flatMap((one) => [one.x, blisterReach(one).tall, one.halfWidth, one.halfTall, one.turn, BLISTER_LEAN]),
     // De cada comprimido: o lugar na cartela, o raio (0: já usado) e a cartela
     tablets: BLISTERS.flatMap((one, i) => one.tablets.flatMap(({ x, y, used }) => [x, y, used ? 0 : one.tablet, i])),
@@ -543,7 +554,8 @@ try {
   const labPrints = await page.evaluate(paintLab, { ...LAB_SHEET, phone: LAB.phone, panel: LAB.console });
   await page.evaluate((image) => window.usePainting(13, image), labPrints);
   const radarOnly = await page.evaluate(paintRadar, { sheet: RADAR_SHEET, prints: RADAR_PRINTS });
-  const radarPrints = await page.evaluate(paintFactory, { base: radarOnly, sheet: RADAR_SHEET, prints: FACTORY_PRINTS });
+  const withFactory = await page.evaluate(paintFactory, { base: radarOnly, sheet: RADAR_SHEET, prints: FACTORY_PRINTS });
+  const radarPrints = await page.evaluate(paintAtelier, { base: withFactory, sheet: RADAR_SHEET, prints: ATELIER_PRINTS, drafting: { ...ATELIER.drafting, drawing: ATELIER.drawing } });
   await page.evaluate((image) => window.usePainting(14, image), radarPrints);
   const streetMap = await page.evaluate(paintStreetMap, STREET_MAP);
   await page.evaluate((image) => window.usePainting(15, image), streetMap);
@@ -697,7 +709,7 @@ function furnitureOf(activity, modules) {
   const list = (items, size) => Array.from({ length: size }, (_, i) => items[i] ?? AWAY);
   const places = () => {
     // Os beliches do quarto; nas outras, só os furos do canudo de ar, nos mesmos lugares. O resto fica em volta de cada LED.
-    if (['bedroom', 'idle', 'generate', 'water', 'cook', 'storage', 'clinic', 'lab', 'radar', 'factory'].includes(activity)) return airHolesOf(modules);
+    if (['bedroom', 'idle', 'generate', 'water', 'cook', 'storage', 'clinic', 'lab', 'radar', 'factory', 'atelier'].includes(activity)) return airHolesOf(modules);
     // Só o vidro
     if (isAllGlass(activity)) return [];
     throw new Error(`Faltam os móveis do ambiente ${activity}`);
@@ -899,6 +911,51 @@ function factoryPiece(x, y, depth) {
   if (Math.abs(x - belt.x) < belt.halfWidth + 4 && y < 70) return y > belt.height + 0.3 ? `factory-weapon-belt${Math.sign(x - belt.x)}` : 'factory-tools-belt';
   return null;
 }
+/** O mesmo, no ateliê (ATELIER_DETAIL). */
+function atelierPiece(x, y, depth) {
+  const { tin, machine, drafting, anvil, pad, costumes, costume, spools, sketch, buttons, zipper } = ATELIER;
+  const onWall = (thing, wide, tall) => depth > BACK_WALL - 24 && Math.abs(x - thing.x) < wide + 2 && Math.abs(y - thing.y) < tall + 2;
+  if (y < 6) {
+    const lying = (list, reach) => list.findIndex((one) => Math.hypot(x - one.x, depth - one.depth) < reach(one));
+    const scrap = lying(ATELIER.scraps, ({ halfWidth, halfDepth }) => Math.hypot(halfWidth, halfDepth) + 1);
+    if (scrap >= 0) return `atelier-scrap-${scrap}`;
+    const thread = lying(ATELIER.threads, ({ half }) => half + 2);
+    if (thread >= 0) return `atelier-thread-${thread}`;
+  }
+  if (onWall(sketch, sketch.halfWidth, sketch.halfTall)) return 'atelier-sketch';
+  if (onWall(buttons, buttons.gap * 2, buttons.radius)) return 'atelier-notions-buttons';
+  if (onWall(zipper, zipper.half, 25)) return 'atelier-notions-zipper';
+  const row = depth > BACK_WALL - 24 && Math.abs(x - spools.x) < 80 ? spools.y.findIndex((at) => Math.abs(y - at) < 16) : -1;
+  if (row >= 0) return `atelier-notions-spools${row}`;
+  const suit = COSTUMES.findIndex((name) => Math.abs(x - costumes[name].x) < costume.halfWidth + 3 && Math.abs(depth - costumes[name].depth) < costume.halfDepth + 4);
+  if (suit >= 0 && y < costume.height + 4) return `atelier-costume-${suit}`;
+  if (Math.hypot(x - tin.x, depth - tin.depth) < tin.radius + 2) return y < tin.height + 1 ? 'atelier-tin' : 'atelier-notions-tin';
+  if (Math.abs(x - machine.x) < machine.halfWidth + 2 && Math.abs(depth - machine.depth) < machine.halfDepth + 6 && y < machine.height + 30) {
+    return x > -28 && y > 104 && y < 148 && depth < machine.depth - 18 ? 'atelier-brand' : 'atelier-machine';
+  }
+  if (Math.hypot(x - anvil.x, depth - anvil.depth) < anvil.radius + 5 && y < 64) return 'atelier-armor';
+  if (Math.abs(x - drafting.x) < drafting.halfWidth + 6 && Math.abs(depth - drafting.feet.depth) < drafting.feet.half + 6 && y < 110) {
+    // A folha precisa de mais pontos que os lápis
+    const above = (y - drafting.y) * Math.cos(drafting.lean) - (depth - drafting.depth) * Math.sin(drafting.lean);
+    return Math.abs(above) < 1.2 && Math.abs(y - drafting.y) < drafting.halfLong ? 'atelier-draft' : 'atelier-drafting';
+  }
+  if (Math.abs(x - pad.x) < pad.radius + 2 && Math.abs(depth - pad.depth) < 16 && y < 70) return 'atelier-circuit';
+  return null;
+}
+/**
+ * Assenta no plano da folha da mesa de desenho os pontos que saíram um pouco fora dele. A malha é feita em uma grade reta: em uma folha inclinada,
+ * sobram degraus mínimos, com triângulos dobrados, e cada um virava um risco escuro.
+ */
+function flattenSheet(positions, edge) {
+  const { x, y, depth, lean, halfWidth, halfLong } = ATELIER.drafting;
+  const [c, s] = [Math.cos(lean), Math.sin(lean)];
+  positions.forEach((p, i) => {
+    const [up, toGlass] = [p[1] - y, p[2] - (edge - depth)];
+    const off = up * c + toGlass * s;
+    if (Math.abs(off) > 1.2 || Math.abs(up * s - toGlass * c) > halfLong - 2 || Math.abs(p[0] - x) > halfWidth - 2) return;
+    positions[i] = [p[0], p[1] - off * c, p[2] - off * s];
+  });
+}
 /** Casca (paredes, piso, teto e batentes) mais os móveis simplificados. */
 async function buildMesh(page, scene) {
   const { height: H, depth } = layout.ROOM_INNER;
@@ -921,7 +978,7 @@ async function buildMesh(page, scene) {
   const ringed = (quads) => flatten(quads.flat(), quads.flatMap((_, i) => [[0, 2, 1], [0, 3, 2]].map((t) => t.map((v) => v + i * 4))), [1, 0, 0]);
   // O papel de eletrocardiograma e os anéis do radar têm traço fino: com os mesmos pontos das outras paredes, virariam um borrão
   const wall = (from, to, bottom) =>
-    quad([[from, bottom, back], [to, bottom, back], [to, H, back], [from, H, back]], [0, 0, 1], { clinic: 1.9, radar: 1.5, factory: 1.4 }[scene.activity] ?? 1);
+    quad([[from, bottom, back], [to, bottom, back], [to, H, back], [from, H, back]], [0, 0, 1], { clinic: 1.9, radar: 1.5, factory: 1.4, atelier: 1.4 }[scene.activity] ?? 1);
   const shell = [
     wall(-W, W, 0),
     quad([[-P, 0, edge], [P, 0, edge], [P, 0, back], [-P, 0, back]], [0, 1, 0]),
@@ -972,6 +1029,7 @@ async function buildMesh(page, scene) {
   // metades: inteiro, o da sala de 3 módulos não caberia na largura da textura. O carregador ganha o triplo, por causa
   // das letras.
   const pieces = new Map();
+  if (scene.activity === 'atelier') flattenSheet(light.positions, edge);
   for (const t of light.triangles) {
     const [x, y, z] = [0, 1, 2].map((i) => t.reduce((sum, v) => sum + light.positions[v][i], 0) / 3);
     // Só os canudos, os fios, a LED e o encanamento passam dessa altura
@@ -1007,6 +1065,7 @@ async function buildMesh(page, scene) {
     if (scene.activity === 'lab' && y < H - 14) piece = labPiece(x, y, edge - z, scene.modules) ?? piece;
     if (scene.activity === 'radar' && y < H - 14) piece = radarPiece(x, y, edge - z) ?? piece;
     if (scene.activity === 'factory' && y < H - 14) piece = factoryPiece(x, y, edge - z) ?? piece;
+    if (scene.activity === 'atelier' && y < H - 14) piece = atelierPiece(x, y, edge - z) ?? piece;
     // O exaustor tem letras e avisos
     if (Math.abs(y - EXHAUST.y) < EXHAUST.half + 1) {
       const module = ledsOf(scene.modules).findIndex((led) => Math.abs(x - led - EXHAUST.x) < EXHAUST.half + 1);
@@ -1022,8 +1081,9 @@ async function buildMesh(page, scene) {
     pieces.get(piece).push(t);
   }
   const furniture = [...pieces].flatMap(([piece, triangles]) =>
-    cutCharts({ positions: light.positions, triangles })
-      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: piece.startsWith('factory-') ? FACTORY_DETAIL[piece.split('-')[1]] ?? 1.2 : piece.startsWith('radar-') ? RADAR_DETAIL[piece] ?? 2 : /^(exhaust|watch|badge|collar)/.test(piece) ? (piece.startsWith('watch-face') ? 4 : 8) : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('tins') ? 2.6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear|jar|torch|blister|phone|panel|ray|disc)/.test(piece) ? 3 : piece.startsWith('closet') ? 1.2 : /^(pump|part|gurney)/.test(piece) ? 1.5 : 2 })));
+    // A folha inclinada sai da malha com triângulos finíssimos, que virariam recortes à parte e riscos escuros: ela vai inteira, vista de frente
+    (piece === 'atelier-draft' ? [flatten(light.positions, triangles, [0, 0, 1])] : cutCharts({ positions: light.positions, triangles }))
+      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: piece.startsWith('atelier-') ? ATELIER_DETAIL[piece.split('-')[1]] ?? 2 : piece.startsWith('factory-') ? FACTORY_DETAIL[piece.split('-')[1]] ?? 1.2 : piece.startsWith('radar-') ? RADAR_DETAIL[piece] ?? 2 : /^(exhaust|watch|badge|collar)/.test(piece) ? (piece.startsWith('watch-face') ? 4 : 8) : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('tins') ? 2.6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear|jar|torch|blister|phone|panel|ray|disc)/.test(piece) ? 3 : piece.startsWith('closet') ? 1.2 : /^(pump|part|gurney)/.test(piece) ? 1.5 : 2 })));
   const mesh = unwrap([...shell, ...furniture], ...layout.atlasSize(scene.activity, scene.modules), layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];

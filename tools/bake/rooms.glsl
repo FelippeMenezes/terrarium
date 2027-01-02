@@ -75,7 +75,7 @@ uniform sampler2D uClinicPrints; // o que vai impresso nos objetos dele (paint-c
 uniform float uLab[36]; // laboratório: ver os #define de PHONE_AT em diante, e LAB (sim/furniture/)
 uniform sampler2D uLabPrints; // o que vai impresso nos objetos dele (paint-lab.js)
 uniform float uRadar[52]; // sala de localização: ver os #define de RADAR_AT em diante, e RADAR (sim/furniture/)
-uniform vec4 uRadarPrints[13]; // lugar de cada pintura na folha, de 0 a 1: canto de baixo e tamanho. A partir da 8, são as da fábrica de armas
+uniform vec4 uRadarPrints[18]; // lugar de cada pintura na folha, de 0 a 1: canto de baixo e tamanho. A partir da 8, são as da fábrica de armas, e da 13, as do ateliê
 uniform sampler2D uRadarSheet; // o que vai impresso nos objetos dela (paint-radar.js)
 uniform float uFactory[56]; // fábrica de armas: ver os #define de MACHINE_Z em diante, e FACTORY (sim/furniture/)
 uniform sampler2D uStreetMap; // o mapa de ruas da tela do smartphone dela (paint-radar.js)
@@ -2303,6 +2303,309 @@ void factory(inout vec2 m, vec3 p) {
   add(m, cable(p, vec3(up.x, 30., up.z), vec3(up.x, 5., up.z + 4.), vec3(MACHINE_HALF.x - 2., 7., MACHINE_Z - 20.), cord), WIRE);
 }
 
+// ---------- Ateliê ----------
+// Os materiais dele têm números próprios, acima dos da fábrica. Os trajes vão de SUIT_AT em diante, três para cada um: pano, cabeça e acessório.
+const float ATELIER_AT = 500., TINBOX = 501., SPOOL_WOOD = 502., YARN = 503., FELT = 504., TOMATO_PAD = 505., LEAF = 506., PIN_HEAD = 507., PIN_STEEL = 508., SEWER = 509., NEEDLE_PLATE = 510.,
+  KNOB = 511., UNIFORM_CLOTH = 512., DRAFT_PAPER = 513., DRAFT_PENCIL = 514., THIMBLE = 515., DRAFT_PAD = 516., ARMOR = 517., CIRCUIT = 518., RED_BUTTON = 519., COIN_CELL = 520., SKETCH = 521., BUTTON = 522., ZIP_TAPE = 523.,
+  ZIP_TEETH = 524., BRASS_BIT = 525., CLOTHESPIN = 526., TAPED = 527., SCRAP = 528., STRAND = 529., SUIT_AT = 540.;
+// Os lugares e as medidas saem de ATELIER (sim/furniture/), em bake-rooms.mjs: x a partir do meio da sala, z para a frente
+//@ATELIER
+
+/** Um carretel em pé. `q`: a partir do meio; `h`: metade da altura; `r`: raio. Madeira nas pontas e linha no meio. */
+void threadSpool(inout vec2 m, vec3 q, float h, float r) {
+  add(m, cyl(vec3(q.x, abs(q.y) - h + 1.6, q.z), 1.6, r, .6), SPOOL_WOOD);
+  add(m, cyl(q, h - 2.6, r * .82, 1.), YARN);
+}
+/** Um alfinete de cabeça redonda, de `a` (a ponta) até `b`. */
+void pin(inout vec2 m, vec3 p, vec3 a, vec3 b) {
+  add(m, cap(p, a, b, uMode == 1 ? 1. : .6), PIN_STEEL);
+  add(m, length(p - b) - 2.6, PIN_HEAD);
+}
+
+/** Um traje no manequim: um suporte de madeira torneada, com uma rolha na cabeça. `i`: a ordem de COSTUMES. `q`: a partir do chão, embaixo do meio dele. */
+void costume(inout vec2 m, vec3 q, int i) {
+  float cloth_ = SUIT_AT + float(i) * 3., head_ = cloth_ + 1., extra = cloth_ + 2.;
+  vec3 s = vec3(abs(q.x), q.yz);
+  // O suporte torneado: a base, com um friso, e a haste, com um anel
+  add(m, smin(cyl(q - vec3(0, 1.8, 0), 1.8, 15., 1.2), cyl(q - vec3(0, 4.2, 0), 1.2, 9., 1.), 1.5), SPOOL_WOOD);
+  add(m, cap(q, vec3(0, 3., i == 3 ? 0. : -2.), vec3(0, 46., i == 3 ? 0. : -2.), i == 3 ? 3. : 1.8), SPOOL_WOOD);
+  if (i == 3) {
+    // Armadura de couro e escamas, sem ninguém dentro: o casaco, o calção, as mangas curtas e as ombreiras
+    add(m, ell(q - vec3(0, 10., 0), vec3(5.4, 3., 5.4)), SPOOL_WOOD);
+    add(m, smin(cap(q, vec3(0, 70., 0), vec3(0, 83., 0), 3.6), ell(q - vec3(0, 87., 0), vec3(5.4, 4.6, 5.4)), 2.), SPOOL_WOOD);
+    float shorts_ = max(taper(s, vec3(5., 47., 0), vec3(7.4, 27., 0), 5.6, 6.8), 27. - q.y);
+    float sleeve = max(taper(s, vec3(11., 70., 0), vec3(16.4, 51., .5), 4.2, 4.6), 52. - q.y);
+    add(m, smin(shorts_, sleeve, .5), head_);
+    float coat = smin(box(q - vec3(0, 63., 0), vec3(10.4, 12., 6.4), 4.6), box(q - vec3(0, 49., 0), vec3(9.6, 5., 6.2), 4.), 3.);
+    add(m, coat, cloth_);
+    // Duas camadas em cada ombro
+    add(m, max(ell(s - vec3(12.6, 70., 0), vec3(7.2, 5.6, 7.6)), 68.5 - q.y), cloth_);
+    add(m, max(ell(s - vec3(14., 65.5, 0), vec3(6.8, 6., 7.2)), 63. - q.y), cloth_);
+    add(m, cyl(vec3(q.x, q.y - 48.6, q.z * 1.45), 1.7, 10.6, .6) * .75, extra);
+    add(m, cyl(vec3(q.x, q.y - 75., q.z), 1.3, 5.2, .6), extra);
+    return;
+  }
+  // Folga do pano: o de astronauta é gordo, e o de ninja, justo
+  float fat = i == 0 ? 1.1 : i == 1 ? -.3 : i == 2 ? .3 : 0.;
+  float leg = cap(s, vec3(5.2, 42., 0), vec3(6.6, 13., 0), 4.7 + fat);
+  float trunk = smin(box(q - vec3(0, 54., 0), vec3(9.2, 10.5, 5.4), 4.2), box(q - vec3(0, 43., 0), vec3(8.8, 4.5, 5.2), 4.), 3.);
+  float arm = taper(s, vec3(10.4, 61.5, 0), vec3(16.4, 43., 1.), 4.1 + fat, 3.3 + fat);
+  float suit = smin(smin(leg, trunk - fat * .6, 2.5), arm, 2.2);
+  float boot = ell(s - vec3(6.8, 8.2, 3.), vec3(4.7 + fat * .5, 4.4, 7.6));
+  add(m, suit, cloth_);
+  add(m, min(boot, ell(s - vec3(16.9, 39.6, 1.6), vec3(3.2, 3.9, 3.4))), extra);
+  add(m, cap(q, vec3(0, 62., 0), vec3(0, 72., 0), 3.2), head_);
+  vec3 h = q - vec3(0, 78.5, 0);
+  if (i == 0) {
+    add(m, length(h) - 12., head_);
+    add(m, ell(h - vec3(0, .6, 3.6), vec3(9.4, 7.6, 9.4)), extra);
+    add(m, cyl(q - vec3(0, 67.3, 0), 1.6, 8.8, .8), extra);
+    // A mochila de oxigênio
+    add(m, box(q - vec3(0, 56., -9.), vec3(10.5, 13., 4.), 2.), cloth_);
+    add(m, box(q - vec3(0, 55., 6.6), vec3(5.4, 3.8, 1.8), .8), extra);
+  } else if (i == 1) {
+    add(m, ell(h, vec3(9.6, 10.4, 9.8)), head_);
+    add(m, cyl(q - vec3(0, 46.5, 0), 1.7, 9.7, .6), extra);
+    add(m, box(q - vec3(6.5, 41., 6.4), vec3(1.5, 5.5, 1.3), .5), extra);
+    // A espada: uma agulha, nas costas
+    add(m, cap(q, vec3(-15., 44., -7.), vec3(13., 84., -7.), 1.3), PIN_STEEL);
+    add(m, cap(q, vec3(13., 84., -7.), vec3(18., 91., -7.), 2.), extra);
+  } else if (i == 2) {
+    add(m, ell(h - vec3(0, -.6, 0), vec3(9.2, 9.6, 9.2)), head_);
+    // O chapéu alto, com pregas
+    float a = atan(q.x, q.z);
+    add(m, cyl(q - vec3(0, 86.5, 0), 3.4, 9.3, .8), cloth_);
+    add(m, smin(ell(q - vec3(0, 92., 0), vec3(12.2, 5.6, 12.2)), cyl(q - vec3(0, 89., 0), 2., 10., 1.), 2.) + .5 * cos(a * 10.), cloth_);
+    add(m, torus(q - vec3(0, 66.6, .6), 4.6, 2.2), extra);
+  } else if (i == 4) {
+    // O Uniforme: só a gola tem volume. O resto é pintura
+    add(m, ell(h - vec3(0, -.4, 0), vec3(9.2, 10., 9.2)), head_);
+    add(m, cyl(vec3(q.x, q.y - 66.8, q.z), 2.2, 5.6, 1.), cloth_);
+  } else {
+    add(m, ell(h, vec3(9.9, 10.8, 10.6)), head_);
+    add(m, ell(h - vec3(0, 1., 3.4), vec3(8.2, 5., 8.2)), extra);
+    add(m, ell(s - vec3(11.4, 62.5, 0), vec3(5., 4., 5.4)), extra);
+  }
+}
+
+/** Um ponto do chão visto de cima do retalho ou da linha: `at` traz o lugar e o giro. */
+vec3 fromScrap(vec3 p, vec3 at) { return vec3(rot(at.z) * (p.xz - at.xy), p.y).xzy; }
+/** Um retalho: um retângulo de pano com um canto cortado, um pouco ondulado. */
+float scrap(vec3 p, int i) {
+  vec3 q = fromScrap(p, SCRAP_AT[i]), size = SCRAP_SIZE[i];
+  float y = 1.3 + 1.1 * (.5 + .5 * sin(q.x * .25 + float(i) * 2.) * cos(q.z * .22));
+  float corner = dot(q.xz, normalize(vec2(1., i % 2 == 0 ? 1.2 : -1.))) - (size.x + size.y) * .42;
+  return max(box(vec3(q.x, q.y - y, q.z), vec3(size.x, 1.3, size.y), .3), corner) * .85;
+}
+/** Um pedaço de linha, que serpenteia. */
+float looseThread(vec3 p, int i) {
+  vec3 q = fromScrap(p, THREAD_AT[i]), size = THREAD_SIZE[i];
+  float away = q.z - size.y * sin(q.x * .19 + float(i)) * cos(q.x * .05);
+  return max(length(vec2(away * .78, q.y - 1.)) - 1.45, abs(q.x) - size.x) * .85;
+}
+/** O que caiu no chão enquanto se cortava e costurava. */
+void floorScraps(inout vec2 m, vec3 p) {
+  if (p.y > 14.) { add(m, p.y - 5., SCRAP); return; }
+  for (int i = 0; i < SCRAPS; i++) add(m, scrap(p, i), SCRAP);
+  for (int i = 0; i < THREADS; i++) add(m, looseThread(p, i), STRAND);
+}
+
+/** A lata de biscoito, o pano que se corta, e o carretel que segura a tesoura, que é do jogo. */
+void cuttingTable(inout vec2 m, vec3 p) {
+  vec3 q = p - vec3(TIN_PLACE.x, 0, TIN_PLACE.y);
+  float around = cyl(q - vec3(0, 42., 0), 44., TIN_ROUND.x + 4., 0.);
+  if (around > 8.) { add(m, around, TINBOX); return; }
+  add(m, cyl(q - vec3(0, TIN_ROUND.y * .5, 0), TIN_ROUND.y * .5, TIN_ROUND.x - 1.8, 1.6), TINBOX);
+  add(m, cyl(q - vec3(0, TIN_ROUND.y - 6., 0), 6., TIN_ROUND.x, 1.4), TINBOX);
+  // Atrás do parafuso da tesoura
+  vec3 s = p - SCISSORS_PLACE;
+  float top = TIN_ROUND.y, low = SCISSORS_PLACE.y - top;
+  threadSpool(m, s - vec3(0, (8. - low) * .5, -13.), (low + 8.) * .5, 10.);
+  // O pano vermelho, esticado entre as lâminas em cima de uma caixinha de costura: cai para trás e para a esquerda
+  vec3 k = s - vec3(-32., -low * .5, -15.);
+  add(m, abs(box(k, vec3(18., low * .5, 24.), 2.5)) - 1.3, FELT);
+  threadSpool(m, q - vec3(47., top + 11.5, 15.), 11.5, 9.);
+}
+
+void pincushion(inout vec2 m, vec3 p) {
+  vec3 q = p - TOMATO_PLACE;
+  float R = TOMATO_RADIUS;
+  float around = length(q - vec3(0, 18., 0)) - R - 18.;
+  if (around > 8.) { add(m, around, TOMATO_PAD); return; }
+  float a = atan(q.x, q.z), r = length(q.xz);
+  // Seis gomos, puxados pela linha
+  float gore = abs(cos(a * 3.));
+  add(m, (ell(q - vec3(0, 18.5, 0), vec3(R, 18.5, R)) + 1.7 * (1. - smoothstep(0., .45, gore)) * smoothstep(3., 14., r)) * .8, TOMATO_PAD);
+  add(m, max(abs(q.y - 36. + r * .22) - 1.4, r - 5. - 7. * pow(abs(cos(a * 2.5)), 2.)) * .7, LEAF);
+  pin(m, q, vec3(-9., 30., 8.), vec3(-17., 51., 13.));
+  pin(m, q, vec3(7., 30., 10.), vec3(10., 53., 18.));
+  pin(m, q, vec3(14., 28., -2.), vec3(26., 46., 1.));
+  pin(m, q, vec3(-4., 30., -6.), vec3(-5., 56., -8.));
+}
+
+/** A máquina de costura. A agulha, a alavanca e o volante são do jogo. */
+void sewingMachine(inout vec2 m, vec3 p) {
+  vec3 q = p - vec3(SEWER_PLACE.x, 0, SEWER_PLACE.y);
+  vec4 size = SEWER_SIZE; // metades da largura e da fundura, altura e altura da chapa
+  float around = box(q - vec3(0, size.z * .5 + 10., 0), vec3(size.x + 3., size.z * .5 + 14., size.y + 5.), 0.);
+  if (around > 8.) { add(m, around, SEWER); return; }
+  float bed_ = box(q - vec3(0, size.w * .5, 0), vec3(size.x, size.w * .5, size.y), 5.);
+  float column = box(q - vec3(size.x - 21., (size.z + size.w) * .5 - 4., -5.), vec3(21., (size.z - size.w) * .5 + 4., 29.), 7.);
+  float arm = box(q - vec3(0, size.z - 22., -5.), vec3(size.x, 22., 29.), 9.);
+  float head_ = box(q - vec3(NEEDLE_PLACE.x - SEWER_PLACE.x - 4., (size.z + SEWER_HEAD) * .5, 1.), vec3(26., (size.z - SEWER_HEAD) * .5, 36.), 7.);
+  add(m, smin(bed_, smin(smin(arm, column, 12.), head_, 5.), 5.), SEWER);
+  vec3 n = p - vec3(NEEDLE_PLACE.x, size.w, NEEDLE_PLACE.y);
+  add(m, box(n - vec3(0, .4, 0), vec3(17., .9, 11.), .4), NEEDLE_PLATE);
+  // O calcador: a haste, atrás da agulha, e os dois dentes em cima do pano
+  add(m, cap(n, vec3(0, 8., -7.), vec3(0, 54., -7.), 1.9), NEEDLE_PLATE);
+  add(m, box(vec3(abs(n.x) - 3.8, n.y - 4.2, n.z + 1.), vec3(1.9, 1.5, 8.), .7), NEEDLE_PLATE);
+  add(m, box(n - vec3(0, 7., -7.), vec3(5.6, 2.4, 2.4), .8), NEEDLE_PLATE);
+  // O pano que se costura: passa embaixo do calcador e cai pela frente da máquina
+  float front = size.y;
+  vec3 k = vec3(q.x - (NEEDLE_PLACE.x - SEWER_PLACE.x) - 9., q.y, q.z);
+  float fold = 1.1 * cos(k.x * .32 + k.y * .05);
+  float lying = box(k - vec3(0, size.w + 1.9, 10.), vec3(25., 1.3, front - 8.), .8);
+  float hanging = box(k - vec3(0, size.w * .5 + 9., front + 2.6 + fold * .7), vec3(25., size.w * .5 - 6., 1.4), .8) * .8;
+  add(m, max(smin(lying, hanging, 3.), -box(n - vec3(0, 2., 0), vec3(1., 9., 1.), 0.)), UNIFORM_CLOTH);
+  // Os botões dos pontos, na coluna, e o da tensão da linha, na cabeça
+  add(m, cylz(q - vec3(size.x - 21., 76., 25.), 3.4, 11., 1.2), KNOB);
+  add(m, box(vec3(rot(.6) * (q.xy - vec2(size.x - 21., 76.)), q.z - 29.5), vec3(8.5, 2., 2.2), .8), KNOB);
+  add(m, cylz(q - vec3(NEEDLE_PLACE.x - SEWER_PLACE.x + 9., 108., 38.), 3., 6., 1.), KNOB);
+  // O carretel, em cima, e a linha que vem dele até a alavanca
+  vec3 reel = vec3(34., size.z + 12., -4.);
+  threadSpool(m, q - reel, 12., 10.);
+  add(m, cap(q, reel, reel + vec3(0, 16., 0), 1.5), NEEDLE_PLATE);
+  add(m, cap(q, vec3(-34., size.z - 1., -4.), vec3(-34., size.z + 7., -4.), 1.6), NEEDLE_PLATE);
+  add(m, cap(q, reel + vec3(0, 2., 8.), vec3(-34., size.z + 6., -4.), uMode == 1 ? 1. : .5), WIRE);
+  add(m, cap(q, vec3(-34., size.z + 6., -4.), vec3(NEEDLE_PLACE.x - SEWER_PLACE.x - 12., size.z - 2., 32.), uMode == 1 ? 1. : .5), WIRE);
+  // O fio de luz dela, que vem dos fios do teto
+  float cord = uMode == 1 ? max(uPower[0], 1.45) : uPower[0];
+  vec3 up = vec3(SEWER_PLACE.x + size.x + 20., H - 6., BACK + 3.);
+  add(m, cap(p, up, vec3(up.x, 40., up.z), cord), WIRE);
+  add(m, cable(p, vec3(up.x, 40., up.z), vec3(up.x, 8., up.z + 4.), vec3(SEWER_PLACE.x + size.x - 3., 14., SEWER_PLACE.y - 20.), cord), WIRE);
+}
+
+/** Um lápis, de `a` (a ponta) até `b`. */
+void colorPencil(inout vec2 m, vec3 p, vec3 a, vec3 b) {
+  vec3 way = normalize(b - a);
+  add(m, taper(p, a + way * 1.2, a + way * 11., .9, 3.2), DRAFT_PENCIL);
+  add(m, cap(p, a + way * 11., b, 3.3), DRAFT_PENCIL);
+}
+/** A mesa de desenho: um bloco de espiral, inclinado, com lápis de cor nos pés e um palito na beirada, que segura os toquinhos e a borracha. */
+void draftingTable(inout vec2 m, vec3 p) {
+  vec3 q = p - DRAFT_PLACE;
+  float around = box(p - vec3(DRAFT_PLACE.x, 52., DRAFT_FEET.x), vec3(DRAFT_SIZE.x + 5., 54., DRAFT_FEET.y + 5.), 0.);
+  if (around > 8.) { add(m, around, DRAFT_PENCIL); return; }
+  // `s`: subindo pela folha; `h`: para longe dela, na direção de quem desenha
+  float c = cos(DRAFT_SIZE.z), d = sin(DRAFT_SIZE.z);
+  vec3 k = vec3(q.x, q.y * d - q.z * c, q.y * c + q.z * d);
+  add(m, box(k - vec3(0, 0, -.6), vec3(DRAFT_SIZE.xy - 1.5, .6), .2), DRAFT_PAPER);
+  add(m, box(k - vec3(0, 0, -3.6), vec3(DRAFT_SIZE.xy, 2.3), .5), DRAFT_PAD);
+  // A espiral, em cima
+  float i = clamp(floor(k.x / 9. + .5), -6., 6.);
+  add(m, torus(vec3(k.y - DRAFT_SIZE.y + 1.5, k.x - i * 9., k.z + 2.2), 4.2, 1.45), PIN_STEEL);
+  // A beirada: um palito de picolé, com dois toquinhos de lápis e a borracha
+  add(m, box(k - vec3(0, -DRAFT_SIZE.y - 1.2, 2.), vec3(DRAFT_SIZE.x - 2., 1.5, 6.), .8), CLOTHESPIN);
+  vec3 ledge = vec3(0, -DRAFT_SIZE.y + 3.3, 4.2);
+  add(m, cap(k, ledge + vec3(8., 0, 0), ledge + vec3(26., 0, 0), 2.7), DRAFT_PENCIL);
+  add(m, box(k - ledge - vec3(43., 1.5, 0), vec3(8., 4., 2.8), 1.2), DRAFT_PENCIL);
+  // Os pés: a ponta de cada lápis no chão
+  vec3 s = vec3(abs(p.x - DRAFT_PLACE.x), p.y, p.z - DRAFT_FEET.x);
+  float wide = DRAFT_SIZE.x - 9., low = DRAFT_PLACE.y - DRAFT_SIZE.y * d, high = DRAFT_PLACE.y + DRAFT_SIZE.y * d;
+  float front = DRAFT_PLACE.z + DRAFT_SIZE.y * c - DRAFT_FEET.x, rear = DRAFT_PLACE.z - DRAFT_SIZE.y * c - DRAFT_FEET.x;
+  colorPencil(m, s, vec3(wide, 0, DRAFT_FEET.y - 4.), vec3(wide, low + 5., front - 8.));
+  colorPencil(m, s, vec3(wide, 0, -DRAFT_FEET.y + 4.), vec3(wide, high - 10., rear - 7.));
+  // O que liga os de trás
+  add(m, cap(s, vec3(0, 22., -DRAFT_FEET.y + 6.), vec3(wide, 22., -DRAFT_FEET.y + 6.), 2.4), DRAFT_PENCIL);
+}
+
+/** A bigorna: o carretel com o dedal em cima, e a peça de armadura. */
+void armory(inout vec2 m, vec3 p) {
+  vec3 q = p - vec3(ANVIL_PLACE.x, 0, ANVIL_PLACE.y);
+  float R = ANVIL_SIZE.x, tall = ANVIL_SIZE.y, top = ANVIL_SIZE.z;
+  float around = cyl(q - vec3(0, 32., 0), 34., R + 6., 0.);
+  if (around > 8.) { add(m, around, SPOOL_WOOD); return; }
+  add(m, cyl(vec3(q.x, abs(q.y - tall * .5) - tall * .5 + 2.8, q.z), 2.8, R, .8), SPOOL_WOOD);
+  // A fita métrica, enrolada, com a ponta solta
+  add(m, cyl(q - vec3(0, tall * .5, 0), tall * .5 - 4.6, R * .86, .6), TAPED);
+  add(m, box(q - vec3(R * .45, tall * .5 - 4., R * .86), vec3(6., 5.4, 1.5), .5), TAPED);
+  float k = (q.y - tall) / (top - tall);
+  add(m, cyl(q - vec3(0, (tall + top) * .5 - 2., 0), (top - tall) * .5 - 2., 11. - 2.6 * k, 1.2) * .9, THIMBLE);
+  add(m, cyl(q - vec3(0, tall + 1.6, 0), 1.6, 11.8, .8), THIMBLE);
+  // O peitoral, curvo, com os recortes dos braços
+  vec3 a = q - vec3(0, top - 2.2, 0);
+  a.y += dot(a.xz, a.xz) * .014;
+  float plate_ = box(a, vec3(14., 1.5, 12.), .8);
+  plate_ = max(plate_, 5.5 - length(vec2(abs(a.x) - 14., a.z + 8.)));
+  add(m, plate_ * .75, ARMOR);
+}
+
+/** A placa de circuito, o pregador que a segura e as pilhas de relógio que a alimentam. */
+void circuit(inout vec2 m, vec3 p) {
+  vec3 q = p - PAD_PLACE;
+  float around = length(p - vec3(PAD_PLACE.x + 10., 30., PAD_PLACE.z)) - 62.;
+  if (around > 8.) { add(m, around, CIRCUIT); return; }
+  // O pregador, em pé atrás dela
+  vec3 k = p - vec3(PAD_PLACE.x, 0, PAD_PLACE.z - 5.);
+  add(m, box(vec3(abs(k.x) - 4.2, k.y - 17., k.z), vec3(3.6, 17., 4.2), 1.2), CLOTHESPIN);
+  add(m, cap(k, vec3(-9., 20., 0), vec3(9., 20., 0), 2.2), PIN_STEEL);
+  add(m, box(k - vec3(0, 2.5, 0), vec3(17., 2.5, 9.), 1.), CLOTHESPIN);
+  q.yz = rot(-PAD_SIZE.y) * q.yz;
+  add(m, cylz(q, 1.5, PAD_SIZE.x, .6), CIRCUIT);
+  add(m, cylz(q - vec3(0, 0, 2.4), 2., 4.4, 1.), RED_BUTTON);
+  // Três pilhas de botão, no chão, e o fio até a base do traje
+  vec3 c = p - vec3(PAD_PLACE.x + 31., 0, PAD_PLACE.z + 3.);
+  add(m, min(cyl(c - vec3(0, 1.6, 0), 1.6, 8.6, .6), cyl(c - vec3(1.4, 4.9, -1.), 1.6, 8.6, .6)), COIN_CELL);
+  float cord = uMode == 1 ? 1.45 : 1.1;
+  vec3 from = PAD_PLACE + vec3(14., -12., 4.);
+  add(m, cable(p, from, vec3(from.x + 10., 0., from.z + 4.), vec3(PAD_PLACE.x + 24., 3., PAD_PLACE.z + 2.), cord), WIRE);
+  add(m, cable(p, vec3(PAD_PLACE.x + 39., 3., PAD_PLACE.z + 2.), vec3(PAD_PLACE.x + 46., 0., PAD_PLACE.z), vec3(COSTUME_PLACE(5).x - 10., 4., COSTUME_PLACE(5).y + 8.), cord), WIRE);
+}
+
+/** O que fica na parede do fundo: as linhas, o desenho, os botões e o zíper. */
+void haberdashery(inout vec2 m, vec3 p) {
+  if (p.z - BACK > 30.) { add(m, p.z - BACK - 20., YARN); return; }
+  float off = max(abs(p.x - SPOOLS_PLACE.x) - 80., abs(p.y - (SPOOLS_PLACE.y + SPOOLS_PLACE.z) * .5) - 40.);
+  if (off < 8.) for (int row = 0; row < 2; row++) {
+    float y = row == 0 ? SPOOLS_PLACE.y : SPOOLS_PLACE.z, gap = SPOOLS_SIZE.x;
+    vec3 q = p - vec3(SPOOLS_PLACE.x, y, BACK + 11.);
+    q.x -= clamp(floor(q.x / gap + .5), -2., 2.) * gap;
+    threadSpool(m, q, SPOOLS_SIZE.z * .5, SPOOLS_SIZE.y);
+    // A prateleira: um palito de picolé
+    add(m, box(p - vec3(SPOOLS_PLACE.x, y - SPOOLS_SIZE.z * .5 - 1.5, BACK + 10.), vec3(gap * 2.5 + 2., 1.5, 10.), 1.), CLOTHESPIN);
+  } else add(m, off, YARN);
+  vec3 q = p - vec3(SKETCH_PLACE.xy, BACK);
+  add(m, box(q - vec3(0, 0, 1.), vec3(SKETCH_PLACE.zw, .8), .2), SKETCH);
+  add(m, length(vec3(abs(q.x) - SKETCH_PLACE.z + 5., q.y - SKETCH_PLACE.w + 5., q.z - 3.)) - 2.6, PIN_HEAD);
+  q = p - vec3(BUTTONS_PLACE.xy, BACK + 2.2);
+  q.x -= (clamp(floor(q.x / BUTTONS_PLACE.z + 2.), 0., 3.) - 1.5) * BUTTONS_PLACE.z;
+  add(m, max(cylz(q, 2.2, BUTTONS_PLACE.w, 1.), -cylz(q - vec3(0, 0, 3.2), 1.9, BUTTONS_PLACE.w - 3.2, .6)), BUTTON);
+  // O zíper, aberto até a metade
+  q = p - vec3(ZIPPER_PLACE.xy, BACK);
+  float half_ = ZIPPER_PLACE.z, apart = 12. * smoothstep(0., half_, q.x);
+  float side = abs(q.y) - apart;
+  add(m, max(box(vec3(q.x, side - 5., q.z - 1.), vec3(half_, 5., 1.), .4), -side) * .85, ZIP_TAPE);
+  add(m, box(vec3(q.x, side - 1., q.z - 2.4), vec3(half_ - 2., 1.5, 1.5), .5) * .85, ZIP_TEETH);
+  add(m, min(box(q - vec3(0, 0, 4.2), vec3(5., 4.6, 2.4), 1.4), box(q - vec3(-9., -1., 5.), vec3(6.5, 2.4, 1.4), .8)), BRASS_BIT);
+}
+
+void atelier(inout vec2 m, vec3 p) {
+  floorScraps(m, p);
+  cuttingTable(m, p);
+  pincushion(m, p);
+  sewingMachine(m, p);
+  draftingTable(m, p);
+  armory(m, p);
+  circuit(m, p);
+  haberdashery(m, p);
+  for (int i = 0; i < 6; i++) {
+    vec3 q = p - vec3(COSTUME_PLACE(i).x, 0, COSTUME_PLACE(i).y);
+    float around = box(q - vec3(0, 49., 0), vec3(22., 50., 16.), 0.);
+    if (around > 8.) add(m, around, BUTTON);
+    else costume(m, q, i);
+  }
+}
+
 vec2 map(vec3 p) {
   vec2 m = vec2(1e4, 0.);
   if (uPiece == SHAFT) { shaft(m, p); return m; }
@@ -2335,6 +2638,7 @@ vec2 map(vec3 p) {
   if (room == 9) lab(m, p);
   if (room == 10) radar(m, p);
   if (room == 11) factory(m, p);
+  if (room == 12) atelier(m, p);
   return m;
 }
 
@@ -2855,15 +3159,59 @@ vec3 treadPlate(vec2 u, float worn, out float gloss) {
   }
   return c_;
 }
+/**
+ * Paredes do ateliê: brim de calça jeans. A trama corre na diagonal; de tempos em tempos, uma costura dupla de linha laranja, com um rebite de cobre
+ * no encontro. Junto do piso, a parede do fundo tem uma fita métrica, no tamanho real: um traço por meio centímetro. Tudo só pintado.
+ */
+vec3 denim(vec2 u, bool taped, out float gloss) {
+  gloss = .06;
+  float twill = .5 + .5 * sin((u.x + u.y) * 2.1 + 1.4 * noise(u * .5));
+  vec3 c = mix(vec3(.028, .06, .15), vec3(.07, .125, .25), twill * .55 + .45 * fbm(u * vec2(.7, .16)));
+  c *= .84 + .34 * fbm(u * .018 + 9.);
+  // As costuras em pé, a cada 23 cm, e uma deitada
+  float upright = abs(mod(u.x + 99., 198.) - 99.), lying = abs(u.y - 76.);
+  float fold = min(upright, lying);
+  c *= 1. - .38 * smoothstep(7.4, 5.6, abs(fold - .5)) * smoothstep(4., 6., fold);
+  c *= 1. + .35 * smoothstep(5., 1., fold) * noise(u * .35);
+  float along = upright < lying ? u.y : u.x;
+  float stitch = smoothstep(.95, .5, abs(fold - 3.)) * step(.3, fract(along / 4.6));
+  c = mix(c, vec3(.72, .29, .04), stitch);
+  float rivet = length(vec2(upright, lying));
+  c = mix(c, vec3(.56, .27, .1) * (1.25 - .16 * rivet), smoothstep(4.6, 3.9, rivet));
+  c = mix(c, vec3(.16, .07, .03), smoothstep(.7, .2, abs(rivet - 2.1)));
+  if (taped && u.y < 13.) {
+    gloss = .4;
+    vec3 tape = vec3(.8, .56, .05);
+    float cm = u.x / uCm, half_ = abs(fract(cm * 2. + .5) - .5) * uCm * .5, whole = abs(fract(cm + .5) - .5) * uCm, ten = abs(fract(cm / 10. + .5) - .5) * uCm * 10.;
+    float ink = max(smoothstep(.55, .25, half_) * step(10., u.y), max(smoothstep(.6, .3, whole) * step(7.6, u.y), smoothstep(1.1, .6, ten) * step(1.6, u.y)));
+    c = mix(tape, ten < 2. ? vec3(.5, .014, .02) : vec3(.03), ink) * mix(.55, 1., smoothstep(0., 1.2, min(u.y, 13. - u.y)));
+  }
+  return c;
+}
+/** Piso e teto do ateliê: um feltro cinza-claro, de mesa de costura, com marcas de giz e, no caminho das portas, gasto. `worn`: como em rubber. */
+vec3 sewingFelt(vec2 u, float worn, out float gloss) {
+  vec3 c = vec3(.4, .375, .34) * (.82 + .2 * noise(u * 1.1) + .16 * fbm(u * vec2(.35, .5)));
+  // Fiapos
+  c *= 1. - .22 * smoothstep(.1, .02, abs(noise(u * vec2(.3, .9) + 30.) - .5));
+  // O contorno de um molde, a giz, em traços
+  float curve = abs(u.y + 92. + 26. * sin(u.x * .021) + 8. * sin(u.x * .067));
+  c = mix(c, vec3(.72, .74, .78), .42 * worn * smoothstep(1.3, .5, curve) * step(.42, fract(u.x / 17.)) * noise(u * .8));
+  float off = abs(u.y - 44.) + (fbm(u * vec2(.018, .05) + 21.) - .5) * 34.;
+  float path = smoothstep(40., 16., off) * worn;
+  c = mix(c, vec3(.27, .25, .225) * (.75 + .4 * noise(u * vec2(.06, .7) + 50.)), path * .55);
+  gloss = .04;
+  return c;
+}
+vec3 denimWall(vec2 u) { float gloss; return denim(u, true, gloss); }
 vec3 plateWall(vec2 u) { float gloss; return treadPlate(u, 0., gloss); }
 vec3 radarWall(vec3 p, vec2 u) { float gloss; return mousePad(p, vec3(0, 0, 1.), u, 0., gloss); }
 /** O que cobre a parede do fundo de cada ambiente. */
-vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : room == 7 ? pegboard(u) : room == 8 ? cardiogram(u) : room == 9 ? solar(u) : room == 10 ? radarWall(vec3(u, BACK), u) : room == 11 ? plateWall(u) : cardboard(u); }
+vec3 backWall(vec2 u) { return room == 0 ? notebook(u) : room == 2 ? motherboard(u) : room == 4 ? tiles(u) : room == 5 ? metro(u) : room == 7 ? pegboard(u) : room == 8 ? cardiogram(u) : room == 9 ? solar(u) : room == 10 ? radarWall(vec3(u, BACK), u) : room == 11 ? plateWall(u) : room == 12 ? denimWall(u) : cardboard(u); }
 /**
- * Teto, só pintado (pedido do dono): nas salas de energia e de água, no ambiente clínico, no laboratório, na sala de localização e na fábrica de armas, igual ao piso, sem o caminho gasto; na cozinha,
+ * Teto, só pintado (pedido do dono): nas salas de energia e de água, no ambiente clínico, no laboratório, na sala de localização, na fábrica de armas e no ateliê, igual ao piso, sem o caminho gasto; na cozinha,
  * igual às paredes, com as fileiras a partir da quina do fundo. `u`: x e z.
  */
-bool paintedCeiling() { return room == 2 || room == 4 || room == 5 || room == 8 || room == 9 || room == 10 || room == 11; }
+bool paintedCeiling() { return room == 2 || room == 4 || room == 5 || room == 8 || room == 9 || room == 10 || room == 11 || room == 12; }
 vec3 ceilingColor(vec2 u, out float gloss) {
   if (room == 2) return rubber(u, 0., gloss);
   if (room == 4) return blueTiles(u, 0., gloss);
@@ -2871,6 +3219,7 @@ vec3 ceilingColor(vec2 u, out float gloss) {
   if (room == 9) return cuttingMat(u, 0., gloss);
   if (room == 10) return mousePad(vec3(u.x, H, u.y), vec3(0, 1., 0), u, 0., gloss);
   if (room == 11) return treadPlate(u, 0., gloss);
+  if (room == 12) return sewingFelt(u, 0., gloss);
   gloss = .75;
   return metro(vec2(u.x, u.y - BACK));
 }
@@ -3522,9 +3871,259 @@ vec3 factoryColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirro
   if (id == LENS) { gloss = .95; mirror = .3; return vec3(.5, .6, .64); }
   return vec3(.5);
 }
+/** Tecido de traje: a trama miúda, com um pouco de sombra nas dobras. */
+vec3 weave(vec3 c, vec3 q) { return c * (.86 + .2 * noise(q.xy * vec2(1.3, .5) + q.z) + .06 * cos(q.y * 3.) * cos(q.x * 3.)); }
+/** Os trajes. `part`: 0 = pano, 1 = cabeça, 2 = acessório. `q`: como em costume. */
+vec3 suitColor(int i, int part, vec3 q, vec3 n, inout float gloss, inout float mirror) {
+  const vec3 RED = vec3(.56, .014, .02);
+  float seam = smoothstep(1., .5, abs(q.x)) * step(0., n.z);
+  bool boot = q.y < 15. && abs(q.x) < 14.;
+  bool hand_ = abs(q.x) > 13. && q.y < 45.;
+  gloss = .2;
+  if (i == 0) {
+    if (part == 1) { gloss = .8; return vec3(.78, .79, .8); }
+    if (part == 2) {
+      if (q.y > 69.) { gloss = 1.; mirror = .3; return vec3(.72, .4, .07); }
+      if (boot || hand_) return vec3(.3, .32, .35);
+      if (q.y > 64.) { gloss = .8; return vec3(.5, .52, .55); }
+      // O painel do peito, com três luzes
+      vec2 k = vec2(q.x, q.y - 55.);
+      float i_ = floor(k.x / 3. + .5);
+      return n.z > .5 && abs(k.y) < 1.2 && abs(k.x - i_ * 3.) < 1. && abs(i_) < 1.5 ? (i_ < 0. ? RED : i_ < .5 ? vec3(.8, .5, .04) : vec3(.04, .5, .12)) : vec3(.12, .13, .15);
+    }
+    // Faixas vermelhas nos braços e nas coxas, e o pano em gomos
+    float limb = abs(q.x) > 10. ? abs(q.y - 54.) : q.y < 40. ? abs(q.y - 32.) : 9.;
+    vec3 c = limb < 1.5 ? RED : vec3(.76, .76, .74);
+    return weave(c, q) * (.86 + .14 * smoothstep(0., .25, abs(fract(q.y / 5.2) - .5)));
+  }
+  if (i == 1) {
+    if (part == 1) {
+      // A fresta dos olhos e a faixa na testa
+      vec2 k = vec2(q.x, q.y - 79.);
+      if (n.z > .1 && abs(k.y) < 1.9 && abs(k.x) < 7.4) return vec3(.62, .4, .24) * (length(vec2(abs(k.x) - 3.1, k.y)) < 1.5 ? .08 : 1.);
+      return weave(abs(k.y - 4.4) < 1.5 ? RED : vec3(.02, .021, .027), q);
+    }
+    if (part == 2) return boot || hand_ ? vec3(.035, .036, .043) : weave(RED, q);
+    // O pano cruzado no peito
+    float crossed = abs(q.y - 57. + q.x * 1.1);
+    return weave(vec3(.02, .021, .027), q) + (n.z > .3 && crossed < .8 && q.y > 48. && abs(q.x) < 8. ? .06 : 0.);
+  }
+  if (i == 2) {
+    if (part == 1) { gloss = .05; return vec3(.6, .4, .22) * (.75 + .5 * fbm(q.xy * .9 + q.z)); }
+    if (part == 2) return q.y > 50. ? weave(RED, q) : hand_ ? vec3(.8, .8, .78) : vec3(.03);
+    if (q.y > 75.) return weave(vec3(.86, .86, .85), q);
+    // A calça xadrez e o dólmã, com duas fileiras de botões
+    if (q.y < 42.) return weave(mod(floor(q.x / 1.7) + floor(q.y / 1.7), 2.) > .5 ? vec3(.74) : vec3(.06, .065, .08), q);
+    vec2 k = vec2(abs(q.x) - 3.4, abs(fract((q.y - 48.) / 5. + .5) - .5) * 5.);
+    if (n.z > .4 && length(k) < 1. && q.y < 62.) return vec3(.03);
+    float lapel = smoothstep(.8, .3, abs(q.x - 5.6 + (q.y - 55.) * .1)) * step(.4, n.z);
+    return weave(vec3(.84, .84, .82), q) * (1. - .25 * lapel);
+  }
+  if (i == 3) {
+    vec3 leather = vec3(.2, .1, .042) * (.7 + .5 * fbm(q.xy * .5 + q.z * .3));
+    // O couro, com a costura no meio e a da barra
+    if (part == 1) return leather * (1. - .5 * smoothstep(.7, .2, abs(abs(q.x) - 7.) * step(q.y, 46.) + 9. * step(46., q.y))) + .1 * step(.45, fract(q.x * .7)) * smoothstep(.5, .2, abs(q.y - (q.y < 48. ? 29.5 : 54.)));
+    if (part == 2) return n.z > .3 && abs(q.x) < 2.4 && q.y < 60. ? vec3(.62, .42, .13) : leather * .55;
+    // As escamas: uma fileira por cima da outra, desencontradas, como as de um peixe
+    float tall = 3.9, wide = 4.4, row = floor(q.y / tall);
+    float across = (abs(n.x) > .75 ? q.z : q.x) + mod(row, 2.) * wide * .5;
+    vec2 k = vec2((fract(across / wide) - .5) * wide, fract(q.y / tall) * tall);
+    // Cada uma é redonda embaixo: o que passa da curva é a de baixo, na sombra
+    float rim = length(vec2(k.x, max(2.2 - k.y, 0.))) - 2.15;
+    gloss = .9; mirror = .1;
+    vec3 metal = mix(vec3(.5, .51, .47), vec3(.56, .46, .28), step(.72, hash(vec2(floor(across / wide), row)))) * (.75 + .35 * k.y / tall);
+    return rim > 0. ? leather * .35 : metal * (length(vec2(k.x, k.y - 2.9)) < .5 ? .3 : 1.);
+  }
+  if (i == 4) {
+    const vec3 WHITE = vec3(.8, .79, .76);
+    if (part == 1 || (part == 2 && hand_)) { gloss = .05; return vec3(.6, .4, .22) * (.75 + .5 * fbm(q.xy * .9 + q.z)); }
+    if (part == 2) {
+      // O tênis branco: a sola e o cadarço
+      if (q.y < 6.) return vec3(.62, .61, .58);
+      return WHITE * (q.z > 2. && q.z < 8. && abs(abs(q.x) - 6.8) < 2. && fract(q.z * .55) < .3 ? .55 : 1.);
+    }
+    // Uma listra branca do lado de fora de cada manga e de cada perna, um pouco para a frente, senão só se veria de lado
+    float sleeve = mix(16.4, 10.4, clamp((q.y - 43.) / 18.5, 0., 1.)), out_ = abs(q.x);
+    bool arm = out_ > sleeve - 3.2 && q.y > 42. && out_ > 9.;
+    float middle = arm ? sleeve : mix(6.6, 5.2, clamp((q.y - 13.) / 29., 0., 1.));
+    float turn_ = atan(q.z, out_ - middle);
+    // Pelo lado do corpo até a axila, e por cima do ombro até a gola
+    if (!arm && q.y >= 44. && q.y < 61. && out_ > 6.9 && q.z > -1. && q.z < 6.) return weave(WHITE, q);
+    if (q.y > 61. && out_ > 5.4 && abs(q.z - 2.) < 1.9 && n.y > .2) return weave(WHITE, q);
+    if ((arm || q.y < 45.) && out_ > middle && abs(turn_ - .5) < (arm ? .42 : .34)) return weave(WHITE, q);
+    return weave(RED, q) * (1. - .45 * smoothstep(.45, .2, abs(q.x)) * step(.2, n.z) * step(42., q.y)) * (1. - .35 * smoothstep(.6, .2, abs(q.y - 64.8)));
+  }
+  gloss = .6;
+  if (part == 1) { gloss = .85; return vec3(.03, .032, .038); }
+  if (part == 2) {
+    gloss = .95;
+    if (q.y > 69.) { mirror = .2; return vec3(.01, .02, .028); }
+    return vec3(.11, .12, .14);
+  }
+  // Fibra de carbono, com os encaixes das placas
+  vec3 c = vec3(.045, .048, .056) * (mod(floor(q.x / 1.3) + floor(q.y / 1.3), 2.) > .5 ? 1.5 : .8);
+  float joint = min(min(abs(q.y - 27.), abs(q.y - 50.)), min(abs(q.y - 42.), 9.));
+  return mix(c, vec3(.01), smoothstep(.9, .4, joint)) * (1. - .4 * seam);
+}
+/** Que linha tem este carretel. */
+vec3 yarnTint(float i) {
+  i = mod(i, 10.);
+  return i < 1. ? vec3(.6, .015, .02) : i < 2. ? vec3(.8, .3, .02) : i < 3. ? vec3(.8, .6, .05) : i < 4. ? vec3(.08, .36, .1) : i < 5. ? vec3(.02, .38, .42)
+    : i < 6. ? vec3(.03, .12, .5) : i < 7. ? vec3(.28, .05, .4) : i < 8. ? vec3(.76, .2, .36) : i < 9. ? vec3(.8, .78, .72) : vec3(.04);
+}
+vec3 atelierColor(float id, vec3 p, vec3 n, inout float gloss, inout float mirror) {
+  gloss = .3;
+  if (id >= SUIT_AT) {
+    int at = int(id - SUIT_AT + .5), i = at / 3;
+    return suitColor(i, at - i * 3, p - vec3(COSTUME_PLACE(i).x, 0, COSTUME_PLACE(i).y), n, gloss, mirror);
+  }
+  if (id == TINBOX) {
+    vec3 q = p - vec3(TIN_PLACE.x, 0, TIN_PLACE.y);
+    gloss = .75; mirror = .03;
+    // Virado um pouco para o meio da sala, de onde se olha
+    vec2 u = vec2((atan(q.x, q.z) - .35) / 2.3 + .5, q.y / 30.);
+    if (abs(n.y) < .5 && u.x > 0. && u.x < 1. && u.y > .02 && u.y < .98) return radarPrint(13, u);
+    vec3 blue = vec3(.012, .045, .24);
+    // A tampa: um friso dourado, e por cima um aro
+    if (abs(n.y) < .5) return q.y > TIN_ROUND.y - 12. && abs(q.y - TIN_ROUND.y + 6.) < 1.3 ? vec3(.68, .46, .12) : blue;
+    return abs(length(q.xz) - TIN_ROUND.x + 9.) < 1.4 ? vec3(.68, .46, .12) : blue;
+  }
+  if (id == SPOOL_WOOD) { gloss = .25; return wood(p.xy * vec2(1.4, 1.) + 60., vec3(.72, .52, .3)); }
+  if (id == YARN) {
+    float i = 0., at = p.x * p.z;
+    if (p.z < BACK + 26. && abs(p.x - SPOOLS_PLACE.x) < 90.) {
+      i = clamp(floor((p.x - SPOOLS_PLACE.x) / SPOOLS_SIZE.x + .5), -2., 2.) + 2.;
+      if (abs(p.y - SPOOLS_PLACE.z) < 14.) i += 5.;
+    } else if (p.x < TIN_PLACE.x + 70. && p.x > TIN_PLACE.x + 24.) i = 4.;
+    else if (p.x < TIN_PLACE.x + 24.) i = 8.;
+    gloss = .35;
+    return yarnTint(i) * (.72 + .4 * abs(sin(p.y * 2.2 + p.x * .12)));
+  }
+  if (id == FELT) { gloss = .05; return vec3(.5, .014, .022) * (.85 + .3 * fbm(p.xz * .5 + p.y * .4)); }
+  if (id == TOMATO_PAD) {
+    vec3 q = p - TOMATO_PLACE;
+    gloss = .35;
+    return vec3(.6, .03, .02) * (.8 + .25 * noise(q.xy * 1.4)) * mix(.45, 1., smoothstep(0., .16, abs(cos(atan(q.x, q.z) * 3.))));
+  }
+  if (id == LEAF) return vec3(.05, .24, .05) * (.8 + .3 * noise(p.xz));
+  if (id == PIN_HEAD) {
+    gloss = .9;
+    return yarnTint(floor(p.x / 9. + .5) + 20.);
+  }
+  if (id == PIN_STEEL) { gloss = .9; mirror = .15; return vec3(.56, .58, .6); }
+  if (id == SEWER) {
+    vec3 q = p - vec3(SEWER_PLACE.x, 0, SEWER_PLACE.y);
+    gloss = .7; mirror = .02;
+    // O nome, no braço, e as faixas vermelhas
+    vec2 u = vec2((q.x + 24.) / 112., (q.y - 108.) / 37.66);
+    if (n.z > .8 && u.x > 0. && u.x < 1. && u.y > 0. && u.y < 1.) return radarPrint(14, u);
+    if (abs(q.y - SEWER_SIZE.w + 8.) < 2.4 && abs(n.y) < .5) return vec3(.56, .014, .02);
+    // A fenda em que a alavanca sobe e desce
+    if (n.z > .8 && abs(q.x - NEEDLE_PLACE.x + SEWER_PLACE.x + 12.) < 2.2 && q.y > 104. && q.y < 136.) return vec3(.03);
+    return vec3(.77, .72, .6);
+  }
+  if (id == NEEDLE_PLATE) { gloss = .9; mirror = .2; return vec3(.55, .57, .59); }
+  if (id == KNOB) { gloss = .7; return vec3(.5, .014, .02); }
+  if (id == UNIFORM_CLOTH) {
+    // O pano do próximo Uniforme: vermelho, com a bainha pespontada de branco
+    gloss = .08;
+    vec3 q = p - vec3(NEEDLE_PLACE.x + 9., 0, NEEDLE_PLACE.y);
+    float hem = smoothstep(.9, .4, abs(abs(q.x) - 21.5)) * step(.35, fract((p.y + p.z) * .18));
+    float done = smoothstep(.9, .4, abs(q.x + 9.)) * step(.35, fract((p.y - p.z) * .18)) * step(0., q.z);
+    return mix(weave(vec3(.5, .012, .018), p), vec3(.85, .83, .8), max(hem, done));
+  }
+  if (id == SCRAP || id == STRAND) {
+    gloss = .06;
+    bool cloth_ = id == SCRAP;
+    int near = 0;
+    float best = 1e4;
+    for (int i = 0; i < (cloth_ ? SCRAPS : THREADS); i++) {
+      float d = cloth_ ? scrap(p, i) : looseThread(p, i);
+      if (d < best) { best = d; near = i; }
+    }
+    vec3 q = cloth_ ? fromScrap(p, SCRAP_AT[near]) : fromScrap(p, THREAD_AT[near]);
+    float tint = cloth_ ? SCRAP_SIZE[near].z : THREAD_SIZE[near].z;
+    // Vermelho do Uniforme, amarelo, azul, branco e verde
+    vec3 c = tint < .5 ? vec3(.5, .012, .018) : tint < 1.5 ? vec3(.78, .52, .05) : tint < 2.5 ? vec3(.04, .15, .46) : tint < 3.5 ? vec3(.8, .79, .74) : vec3(.05, .32, .14);
+    if (!cloth_) return c * (.75 + .35 * step(.5, fract(q.x * .35)));
+    // Alguns são estampados: de bolinhas o amarelo, e listrado o branco
+    if (tint > .5 && tint < 1.5 && length(fract(q.xz / 6.) - .5) < .24) c = vec3(.8, .79, .74);
+    if (tint > 2.5 && tint < 3.5 && fract(q.x / 5.) < .35) c = vec3(.5, .012, .018);
+    return weave(c, q.xzy);
+  }
+  if (id == CLOTHESPIN) return wood(p.xy * vec2(1., 2.), vec3(.74, .56, .34));
+  if (id == DRAFT_PAPER || id == DRAFT_PAD || id == DRAFT_PENCIL) {
+    vec3 q = p - DRAFT_PLACE;
+    float c = cos(DRAFT_SIZE.z), d = sin(DRAFT_SIZE.z);
+    vec3 k = vec3(q.x, q.y * d - q.z * c, q.y * c + q.z * d);
+    if (id == DRAFT_PAPER) { gloss = .05; return radarPrint(15, k.xy / (DRAFT_SIZE.xy - 1.5) * .5 + .5); }
+    // As folhas, na beirada, e a capa de papelão, atrás
+    if (id == DRAFT_PAD) return k.z < -5. ? vec3(.3, .2, .11) : vec3(.72, .7, .64) * (.8 + .2 * cos(k.z * 9.));
+    if (p.y > 22. && k.z > 0. && k.y < -DRAFT_SIZE.y + 12.) {
+      // A borracha de duas cores e os toquinhos
+      if (q.x > 32.) { gloss = .1; return q.x > 43. ? vec3(.06, .16, .4) : vec3(.62, .1, .07); }
+      gloss = .7;
+      return q.x < 11. ? vec3(.7, .5, .28) : vec3(.05, .36, .12);
+    }
+    gloss = .7;
+    // Junto do chão: a ponta colorida, a madeira apontada e a tinta, com uma cor em cada lápis
+    bool rear = p.z < DRAFT_FEET.x;
+    bool across = abs(q.x) < DRAFT_SIZE.x - 13.;
+    vec3 paint = across ? vec3(.82, .5, .03) : q.x < 0. ? (rear ? vec3(.04, .3, .1) : vec3(.56, .014, .02)) : rear ? vec3(.36, .06, .42) : vec3(.02, .14, .5);
+    return !across && p.y > 3.6 && p.y < 11. ? vec3(.7, .5, .28) : paint;
+  }
+  if (id == THIMBLE) {
+    vec3 q = p - vec3(ANVIL_PLACE.x, 0, ANVIL_PLACE.y);
+    gloss = .9; mirror = .2;
+    vec2 u = vec2(atan(q.x, q.z) * 4.2 + floor(q.y / 2.2) * .5, q.y / 2.2);
+    float dent = q.y > ANVIL_SIZE.y + 4. ? smoothstep(.36, .2, length(fract(u) - .5)) : 0.;
+    return vec3(.6, .6, .58) * (1. - .55 * dent);
+  }
+  if (id == ARMOR) {
+    vec3 q = p - vec3(ANVIL_PLACE.x, 0, ANVIL_PLACE.y);
+    gloss = .9; mirror = .2;
+    // O metal, com as marcas do martelo
+    return vec3(.6, .62, .64) * (.72 + .5 * noise(q.xz * .55));
+  }
+  if (id == CIRCUIT) {
+    vec3 q = p - PAD_PLACE;
+    q.yz = rot(-PAD_SIZE.y) * q.yz;
+    gloss = .6;
+    return n.z > .4 ? radarPrint(16, q.xy / PAD_SIZE.x * .5 + .5) : vec3(.02, .022, .03);
+  }
+  if (id == RED_BUTTON) { gloss = .9; return vec3(.7, .012, .018); }
+  if (id == COIN_CELL) { gloss = .9; mirror = .2; return vec3(.56, .57, .58); }
+  if (id == SKETCH) { gloss = .05; return radarPrint(17, (p.xy - SKETCH_PLACE.xy) / SKETCH_PLACE.zw * .5 + .5); }
+  if (id == BUTTON) {
+    gloss = .8;
+    vec2 q = p.xy - BUTTONS_PLACE.xy;
+    float i = clamp(floor(q.x / BUTTONS_PLACE.z + 2.), 0., 3.);
+    q.x -= (i - 1.5) * BUTTONS_PLACE.z;
+    vec3 c = yarnTint(i * 2.);
+    // Os quatro furos, com a linha cruzada que o prende
+    if (length(abs(q) - 2.1) < 1.15) return vec3(.02);
+    if (min(abs(q.x - q.y), abs(q.x + q.y)) < .7 && length(q) < 2.9) return vec3(.8, .78, .72);
+    return c;
+  }
+  if (id == TAPED) {
+    vec3 q = p - vec3(ANVIL_PLACE.x, 0, ANVIL_PLACE.y);
+    gloss = .4;
+    // Duas voltas, uma em cima da outra, com os traços de meio em meio centímetro
+    float half_ = ANVIL_SIZE.y * .5 - 4.6, y = mod(q.y - ANVIL_SIZE.y * .5, half_), x = atan(q.x, q.z) * ANVIL_SIZE.x * .86;
+    if (abs(q.y - ANVIL_SIZE.y * .5) > half_ - .3) return vec3(.5, .34, .03);
+    float tick = abs(fract(x / uCm * 2. + .5) - .5) * uCm * .5, whole = abs(fract(x / uCm + .5) - .5) * uCm;
+    float ink = max(smoothstep(.7, .35, tick) * step(y, 3.), smoothstep(.8, .4, whole) * step(y, 6.));
+    return mix(vec3(.8, .56, .05), vec3(.03), ink) * mix(.45, 1., smoothstep(0., .9, min(y, half_ - y)));
+  }
+  if (id == ZIP_TAPE) return weave(vec3(.5, .014, .02), p);
+  if (id == ZIP_TEETH) { gloss = .85; return vec3(.68, .46, .14) * (fract(p.x / 3.) < .5 ? 1. : .3); }
+  if (id == BRASS_BIT) { gloss = .85; mirror = .12; return vec3(.68, .46, .14); }
+  return vec3(.5);
+}
 vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out vec3 glow) {
   gloss = .08; mirror = 0.; glow = vec3(0);
   if (id == STRIPE + 200.) { gloss = .55; return pipeColor(p) * .8; }
+  if (id > ATELIER_AT) return atelierColor(id, p, n, gloss, mirror);
   if (id > FACTORY_AT) return factoryColor(id, p, n, gloss, mirror, glow);
   if (id > RADAR_AT) return radarColor(id, p, n, gloss, mirror, glow);
   id = mod(id, 100.);
@@ -3564,6 +4163,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
       return pegboard(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y));
     }
     if (room == 9) { gloss = .7; return solar(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y)); }
+    if (room == 12) return denim(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y), abs(n.z) > .5, gloss);
     if (room == 11) return treadPlate(abs(n.z) > .5 ? u : vec2(p.z - BACK, p.y), 0., gloss);
     if (room == 10) return mousePad(p, abs(n.z) > .5 ? vec3(0, 0, 1.) : vec3(1., 0, 0), u, 0., gloss);
     if (room == 8) return cardiogram(abs(n.z) > .5 ? u : u + 700. * sign(p.x));
@@ -3585,6 +4185,7 @@ vec3 material(float id, vec3 p, vec3 n, out float gloss, out float mirror, out v
     if (room == 9) { c = cuttingMat(p.xz, 1., gloss); mirror = 0.; }
     if (room == 10) { c = mousePad(vec3(p.x, 0, p.z), vec3(0, 1., 0), p.xz, 1., gloss); mirror = 0.; }
     if (room == 11) { c = treadPlate(p.xz, 1., gloss); mirror = 0.; }
+    if (room == 12) { c = sewingFelt(p.xz, 1., gloss); mirror = 0.; }
     if (room == 2) {
       c = rubber(p.xz, 1., gloss);
       mirror = 0.;

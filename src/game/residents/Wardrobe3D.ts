@@ -1,7 +1,9 @@
-import type { ClothesId, Outfit } from '../../sim/residents/wardrobe.ts';
+import type { ClothesId } from '../../sim/residents/wardrobe.ts';
+import type { Look } from '../../sim/types.ts';
 import { loadBinary, loadImage } from '../files.ts';
 import { createBuffer } from '../webgl/gl.ts';
 import { createTexture } from '../webgl/textures.ts';
+import { UNIFORM_SKIN } from './garments.ts';
 import { VERTEX_BYTES } from './modelFormat.ts';
 
 /** Um trecho do arquivo de modelos: onde começa e quantos índices tem. */
@@ -42,10 +44,11 @@ export class Wardrobe3D {
     return skin ?? null;
   }
 
-  /** Espera tudo o que é preciso para desenhar alguém com esta roupa. */
-  async ready({ top, bottom, shoes }: Outfit): Promise<void> {
-    const names = [RESIDENTS, `skins/${top.item}`, `skins/${bottom.item}`];
-    if (shoes) names.push(`shoes/${shoes.item}`);
+  /** Espera tudo o que é preciso para desenhar alguém com este visual. */
+  async ready({ outfit: { top, bottom, shoes }, noUniform }: Look): Promise<void> {
+    const names = [RESIDENTS, `shoes/${shoes.item}`];
+    if (!noUniform) names.push(`skins/${UNIFORM_SKIN}`);
+    for (const worn of [top, bottom]) if (worn) names.push(`skins/${worn.item}`);
     await Promise.all(names.map((name) => this.load(name)));
   }
 

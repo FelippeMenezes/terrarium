@@ -40,6 +40,8 @@ export interface Sheets {
   desk: string | null;
   /** A da fábrica de armas. */
   factory: string | null;
+  /** E a do ateliê. */
+  atelier: string | null;
 }
 
 /** Uma foto já mostrada. */

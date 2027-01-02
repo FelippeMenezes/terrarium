@@ -1,7 +1,7 @@
 // Pinta as roupas, ponto a ponto, no molde de src/game/residents/skinLayout.ts.
 // O cinza médio (0,5) vira a cor escolhida pelo jogador; mais escuro é sombra ou costura, e mais
 // claro vai em direção ao branco. A transparência diz onde não há pano.
-import { WAISTBAND } from '../../src/game/residents/garments.ts';
+import { UNIFORM_SLEEVE, WAISTBAND } from '../../src/game/residents/garments.ts';
 import { CHARTS, CUFF, LIMB, SKIN_HEIGHT, SKIN_WIDTH } from '../../src/game/residents/skinLayout.ts';
 
 /** Amostras por lado de cada ponto: alisa as bordas. */
@@ -151,6 +151,58 @@ function bottom(garment, { region, back, side, y }) {
   return { tone, inside };
 }
 
+/** O alto do ombro visto de frente, do braço à gola: do peito para cima, o molde é plano (ver trunkProfile, em bake-models.mjs). */
+const SHOULDER = [[5.6, 14.6], [5.04, 15.3], [3.72, 16.4], [2.9, 17.1]];
+/** Distância até essa linha. */
+const fromShoulder = (x, y) => Math.min(...SHOULDER.slice(1).map(([bx, by], i) => {
+  const [ax, ay] = SHOULDER[i];
+  const k = clamp(((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2));
+  return Math.hypot(x - ax - (bx - ax) * k, y - ay - (by - ay) * k);
+}));
+
+/**
+ * O Uniforme de todo Red: um macacão justo, de uma peça só, da cor dos Reds, com uma listra branca de cada lado: a da manga segue pelo ombro
+ * até a gola, e a da perna sobe pelo lado do corpo até a axila (pedido do dono, a partir de fotos de um agasalho).
+ */
+function uniform({ region, back, side, y }) {
+  const out = Math.abs(side);
+  /** A listra: `half` é o quanto ela avança a partir da costura do lado, em radianos. Vai mais para a frente: senão, só se veria de lado. */
+  const striped = (tone, half, across) => {
+    const inside = half - Math.acos(clamp(across, -1, 1));
+    return inside > 0 ? 0.95 - 0.1 * smooth(0.06, 0, inside) + (tone - 0.5) * 0.6 : tone - 0.07 * smooth(-0.12, 0, inside);
+  };
+  let tone = 0.5;
+  if (region === 'arm') {
+    const inside = (UNIFORM_SLEEVE - y) * LIMB.arm;
+    tone += fold((y - 0.12 - side * 0.05) * LIMB.arm, 1) + fold((y - 0.47 + side * 0.03) * LIMB.arm, 0.9) * 0.8 + fold((y - 0.56 - side * 0.04) * LIMB.arm, 0.8) * 0.6;
+    // A listra para na costura do punho, e se alarga no alto do ombro, para encontrar a que segue até a gola
+    const top_ = (1 - smooth(-0.02, 0.14, y));
+    if (inside > 1.5) tone = striped(tone, back ? 0.25 + top_ * 0.35 : 0.72 + top_ * 0.5, side);
+    return { tone: tone - line(inside - 1.5, 0.24) * 0.11 - 0.08 * smooth(0.4, 0, inside), inside };
+  }
+  if (region === 'leg') {
+    tone += fold((y - 0.46) * LIMB.leg - side * (back ? -1.2 : 1.2), 1) * (back ? 0.8 : 0.4) + fold((y - 0.55) * LIMB.leg + side * 1.4, 0.9) * 0.45;
+    tone += fold((y - 0.84) * LIMB.leg + side * 0.6, 0.8) * 0.7;
+    return { tone: striped(tone, back ? 0.2 : 0.6, side), inside: 1 };
+  }
+  const x = out * CHEST;
+  // O decote: um V curto, na frente
+  const inside = 18.3 - y - (back ? 0 : 1.9 * clamp(1 - x / 1.9));
+  tone += fold(y - 4.6 - x * 0.28, 1.1) * smooth(0.15, 0.6, out) + fold(y - 11.6 + (x - 5) * 0.8, 0.9) * smooth(0.45, 0.9, out);
+  tone -= 0.03 * bump(y, 8.2, 1.6) * (back ? 0 : 1) + line((out - 1) * 5, 0.25) * 0.05;
+  if (!back) tone += fold(y + 2.4 - out * 2.2, 0.7) * smooth(0.1, 0.35, out);
+  // O fecho, da gola ao quadril, e a costura da gola: da cor do pano, só na sombra
+  if (!back) tone -= line(x, 0.2) * 0.13 * smooth(-1, 0, y);
+  // A gola acompanha o pescoço: sobe dos lados
+  tone -= line(y - 16.3 - 0.8 * smooth(1.2, 3, x), 0.24) * 0.1;
+  // A da perna sobe do quadril à axila
+  if (y < 11.8) tone = striped(tone, back ? 0.18 : 0.42, out);
+  // A da manga segue por cima do ombro, até a gola
+  const edge = (back ? 0.6 : 0.95) - fromShoulder(x, y);
+  if (x > 2.9 && edge > 0) tone = 0.95 - 0.12 * smooth(0.25, 0, edge);
+  return { tone, inside };
+}
+
 /** Cueca, e top para elas. */
 function underwear(gender, { region, back, side, y }) {
   let inside = -1;
@@ -171,7 +223,9 @@ export async function paintSkin(garment, { number }) {
   const canvas = new OffscreenCanvas(SKIN_WIDTH, SKIN_HEIGHT);
   const context = canvas.getContext('2d');
   const image = context.createImageData(SKIN_WIDTH, SKIN_HEIGHT);
-  const paint = garment.gender ? (at) => underwear(garment.gender, at) : (at) => (garment.kind === 'top' ? top : bottom)(garment, at);
+  const paint = {
+    underwear: (at) => underwear(garment.gender, at), uniform, top: (at) => top(garment, at), bottom: (at) => bottom(garment, at),
+  }[garment.kind];
   for (const [region, { x: left, width, top: high, bottom: low }] of Object.entries(CHARTS)) {
     for (const back of [false, true]) {
       for (let column = 0; column < width; column++) {

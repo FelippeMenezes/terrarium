@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CLOTHES_IDS, WARDROBE } from '../../sim/residents/wardrobe.ts';
-import { GARMENTS, underwear } from './garments.ts';
+import { GARMENTS, underwear, UNIFORM_SKIN, UNIFORM_SLEEVE } from './garments.ts';
 import { HEMS } from './skinLayout.ts';
 
 // Só os nomes dos arquivos: nada é carregado.
@@ -26,6 +26,11 @@ describe('corte das roupas', () => {
       }
       if (cut.kind === 'bottom') expect(HEMS.leg, id).toContain(cut.leg);
     }
+  });
+
+  it('o Uniforme existe, e a manga dele acaba onde a malha tem anéis', () => {
+    expect(files).toContain(`/public/skins/${UNIFORM_SKIN}.webp`);
+    expect(HEMS.arm).toContain(UNIFORM_SLEEVE);
   });
 
   it('a roupa de baixo, que cobre a espera, existe para os dois gêneros', () => {

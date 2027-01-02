@@ -28,6 +28,10 @@ describe('dados de um Red novo', () => {
     }
   });
 
+  it('recusa quem ficaria sem roupa, por não usar o Uniforme', () => {
+    expect(problemWith(withLook({ noUniform: true }))).not.toBeNull();
+  });
+
   it('recusa quem já chega com barriga de grávida', () => {
     expect(problemWith(withLook({ pregnant: true }))).not.toBeNull();
   });

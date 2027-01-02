@@ -37,10 +37,10 @@ describe('Layout: salas', () => {
     expect(() => layoutOf('rr', 'rr')).toThrow('Só pode haver uma');
   });
 
-  it('a fábrica de armas só existe com três módulos', () => {
-    expect(sizes(layoutOf('fff'))).toEqual(['factory 3']);
-    expect(() => layoutOf('f|i')).toThrow('não existe com 1');
-    expect(() => layoutOf('ff')).toThrow('não existe com 2');
+  it.each([['f', 'factory'], ['a', 'atelier']])('a fábrica de armas e o ateliê só existem com três módulos (%s)', (letter, activity) => {
+    expect(sizes(layoutOf(letter.repeat(3)))).toEqual([`${activity} 3`]);
+    expect(() => layoutOf(`${letter}|i`)).toThrow('não existe com 1');
+    expect(() => layoutOf(letter.repeat(2))).toThrow('não existe com 2');
   });
 
   it('recusa peças sobrepostas ou fora do aquário', () => {

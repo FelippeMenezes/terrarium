@@ -12,4 +12,5 @@ export { CARD_TURNS, SKELETON_TURN, WATCH_TURN } from './clinicWork.ts';
 export { LENSES } from './growthWork.ts';
 export { SCREEN_TURN } from './labWork.ts';
 export { gripAt, holdAt } from './storageWork.ts';
+export { HAMMER, HAMMER_HEAD } from './atelierWork.ts';
 export { WORK_YAW } from './workYaw.ts';
