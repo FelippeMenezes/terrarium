@@ -7,7 +7,7 @@ import { CLOSET_BRANDS, CLOSET_SHEET } from '../../src/game/scenery/closetBrand.
 import * as layout from '../../src/game/scenery/rooms.ts';
 import { lightingOf } from '../../src/game/scenery/roomLights.ts';
 import {
-  AIR, AIR_OUTLET, ATELIER, COSTUMES, airHolesOf, BATTERY, BLISTER_LEAN, blisterReach, BLISTERS, BUNK, bunksOf, CHARGER, CLINIC, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, GROWTH_RAY, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FACTORY, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, GYM, RANGE, RANGE_POSTS, RANGE_TASKS, KITCHEN, LAB, ledsOf, middlesOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PILLS_ON_FLOOR, PINION_HEIGHT, POWER, RADAR, ROOMS,
+  AIR, AIR_OUTLET, ATELIER, COSTUMES, airHolesOf, BATTERY, BLISTER_LEAN, blisterReach, BLISTERS, BUNK, bunksOf, CARDIO, CHARGER, CLINIC, CLOSET, closetsOf, COIL, COIL_TALL, coilBottom, DINER, GEAR_REACH, GROWTH_RAY, SPARE_GEARS, SPARE_MOTOR_ENDS, SPARE_MOTORS, EXHAUST, exhaustWalls, FACTORY, FOUNTAIN, HATCH, isAllGlass, sizesOf, GEARS, GYM, RANGE, RANGE_POSTS, RANGE_TASKS, KITCHEN, LAB, ledsOf, middlesOf, LOOSE_BATTERIES, MOTOR, PHONE_BOX, PILLS_ON_FLOOR, PINION_HEIGHT, POWER, RADAR, ROOMS,
   SHAKER, shakersOf, stoolAt, STOOLS, wallThingsOf, PART_KINDS, SPARE_TUBE, SPARE_PARTS, TOILET, SPRINKLERS, STATION, STORAGE, TOWER_HALF, WATER, WIRE_COILS, WHEEL, WHEEL_AXLE, WHEEL_REACH, VISE_HEIGHT,
 } from '../../src/sim/furniture/index.ts';
 import { BACK_WALL, CM, MODULE_WIDTH } from '../../src/sim/aquarium/map.ts';
@@ -23,6 +23,8 @@ import { paintBoxes } from './paint-boxes.js';
 import { paintBadge } from './paint-badge.js';
 import { paintCalendar } from './paint-calendar.js';
 import { paintCharger } from './paint-charger.js';
+import { cardioGlsl } from './cardio-glsl.mjs';
+import { paintCardio } from './paint-cardio.js';
 import { paintClinic } from './paint-clinic.js';
 import { paintExhaust } from './paint-exhaust.js';
 import { paintFactory } from './paint-factory.js';
@@ -41,7 +43,7 @@ import { paintWatch } from './paint-watch.js';
 import { paintWater } from './paint-water.js';
 
 const output = new URL('../../public/rooms/', import.meta.url);
-const shader = (await readFile(new URL('./rooms.glsl', import.meta.url), 'utf8')).replace('//@WEAPONS', weaponGlsl()).replace('//@ATELIER', atelierGlsl()).replace('//@GYM', gymGlsl()).replace('//@RANGE', rangeGlsl());
+const shader = (await readFile(new URL('./rooms.glsl', import.meta.url), 'utf8')).replace('//@WEAPONS', weaponGlsl()).replace('//@ATELIER', atelierGlsl()).replace('//@GYM', gymGlsl()).replace('//@RANGE', rangeGlsl()).replace('//@CARDIO', cardioGlsl());
 const only = process.argv[2];
 const AWAY = 5000;
 /** Meio das marcas de cada caixa: altura, na ponta; e z, embaixo da tampa. Ver boxColor, em rooms.glsl. */
@@ -98,6 +100,12 @@ const GYM_PRINTS = [
   { name: 'poster', x: 264, y: 1694, width: 264, height: 346 },
   { name: 'tub', x: 1490, y: 1456, width: 540, height: 134 },
 ];
+/** E os da sala de cardio. De radarPrint(21) em diante. */
+const CARDIO_PRINTS = [
+  { name: 'console', x: 1822, y: 722, width: 222, height: 162 },
+  { name: 'poster', x: 1822, y: 422, width: 222, height: 290 },
+];
+const CARDIO_DETAIL = { console: 3.4, poster: 2.6, medal: 3, towel: 1.8, bike: 1.7, treadmill: 1.3, small: 1.6, dial: 3 };
 const RANGE_DETAIL = { counter: 2.6, sponge: 2, coaster: 1.8, gear: 4, small: 2.2 };
 const GYM_DETAIL = { sign: 2.6, poster: 2.6, tub: 2.6, mirror: 1.3, lock: 1.8, machine: 1.5 };
 const ATELIER_DETAIL = { costume: 2.8, tin: 2, brand: 3, machine: 1.5, draft: 3.2, scrap: 2, thread: 2, drafting: 2.2, circuit: 3.2, sketch: 3, notions: 2.4, armor: 2.6 };
@@ -526,7 +534,7 @@ try {
     lab: labNumbers(),
     radar: radarNumbers(),
     factory: factoryNumbers(),
-    radarPrints: printPlaces([...RADAR_PRINTS, ...FACTORY_PRINTS, ...ATELIER_PRINTS, ...GYM_PRINTS], RADAR_SHEET),
+    radarPrints: printPlaces([...RADAR_PRINTS, ...FACTORY_PRINTS, ...ATELIER_PRINTS, ...GYM_PRINTS, ...CARDIO_PRINTS], RADAR_SHEET),
     blisters: BLISTERS.flatMap((one) => [one.x, blisterReach(one).tall, one.halfWidth, one.halfTall, one.turn, BLISTER_LEAN]),
     // De cada comprimido: o lugar na cartela, o raio (0: já usado) e a cartela
     tablets: BLISTERS.flatMap((one, i) => one.tablets.flatMap(({ x, y, used }) => [x, y, used ? 0 : one.tablet, i])),
@@ -567,7 +575,8 @@ try {
   const radarOnly = await page.evaluate(paintRadar, { sheet: RADAR_SHEET, prints: RADAR_PRINTS });
   const withFactory = await page.evaluate(paintFactory, { base: radarOnly, sheet: RADAR_SHEET, prints: FACTORY_PRINTS });
   const withAtelier = await page.evaluate(paintAtelier, { base: withFactory, sheet: RADAR_SHEET, prints: ATELIER_PRINTS, drafting: { ...ATELIER.drafting, drawing: ATELIER.drawing } });
-  const radarPrints = await page.evaluate(paintGym, { base: withAtelier, sheet: RADAR_SHEET, prints: GYM_PRINTS });
+  const withGym = await page.evaluate(paintGym, { base: withAtelier, sheet: RADAR_SHEET, prints: GYM_PRINTS });
+  const radarPrints = await page.evaluate(paintCardio, { base: withGym, sheet: RADAR_SHEET, prints: CARDIO_PRINTS });
   await page.evaluate((image) => window.usePainting(14, image), radarPrints);
   const streetMap = await page.evaluate(paintStreetMap, STREET_MAP);
   await page.evaluate((image) => window.usePainting(15, image), streetMap);
@@ -721,7 +730,7 @@ function furnitureOf(activity, modules) {
   const list = (items, size) => Array.from({ length: size }, (_, i) => items[i] ?? AWAY);
   const places = () => {
     // Os beliches do quarto; nas outras, só os furos do canudo de ar, nos mesmos lugares. O resto fica em volta de cada LED.
-    if (['bedroom', 'idle', 'generate', 'water', 'cook', 'storage', 'clinic', 'lab', 'radar', 'factory', 'atelier', 'gym', 'range'].includes(activity)) return airHolesOf(modules);
+    if (['bedroom', 'idle', 'generate', 'water', 'cook', 'storage', 'clinic', 'lab', 'radar', 'factory', 'atelier', 'gym', 'range', 'cardio'].includes(activity)) return airHolesOf(modules);
     // Só o vidro
     if (isAllGlass(activity)) return [];
     throw new Error(`Faltam os móveis do ambiente ${activity}`);
@@ -960,6 +969,26 @@ function rangePiece(at, y, depth, modules) {
   return null;
 }
 
+/** O mesmo, na sala de cardio (CARDIO_DETAIL). */
+function cardioPiece(at, y, depth, modules) {
+  const module = Math.min(modules - 1, Math.floor(at / MODULE_WIDTH + modules / 2));
+  const x = at - middlesOf(modules)[module];
+  const { treadmill, console: panel, bike, poster, medal, towel, ball, mat } = CARDIO;
+  const onWall = depth > BACK_WALL - 9;
+  const framed = (one, more = 1) => onWall && Math.abs(x - one.x) < one.halfWidth + more && Math.abs(y - one.y) < one.halfTall + more;
+  if (framed(poster)) return `cardio-poster-${module}`;
+  if (framed(towel, 3)) return `cardio-towel-${module}`;
+  if (onWall && Math.hypot(x - medal.x, y - medal.y) < medal.radius + 1) return `cardio-medal-${module}`;
+  if (Math.hypot(x - ball.x, depth - ball.depth) < ball.radius + 1 && y < ball.radius * 2 + 2) return `cardio-small-ball-${module}`;
+  if (Math.hypot(x - mat.x, depth - mat.depth) < mat.radius + 2 && y < mat.half * 2 + 2) return `cardio-small-mat-${module}`;
+  const [ahead, deep] = [x - treadmill.x - panel.x, depth - treadmill.depth];
+  if (Math.hypot(ahead, deep) < panel.halfWidth + 3 && Math.abs(y - panel.y) < panel.halfTall + 1 && Math.abs(-Math.sin(panel.turn) * ahead - Math.cos(panel.turn) * deep) < panel.thick + 1) return `cardio-console-${module}`;
+  if (Math.abs(deep) < 36 && Math.abs(x - treadmill.x) < treadmill.half + treadmill.radius + 2 && y < 75) return `cardio-treadmill-${module}`;
+  if (Math.hypot(x - bike.x - bike.head.x + 4, y - bike.head.y - 24, depth - bike.depth) < 9) return `cardio-dial-${module}`;
+  if (Math.abs(depth - bike.depth) < bike.feet.half + 5 && x > bike.x + bike.feet.back - 5 && x < bike.x + bike.feet.front + 5 && y < 92) return `cardio-bike-${module}`;
+  return null;
+}
+
 /** O mesmo, no ateliê (ATELIER_DETAIL). */
 function atelierPiece(x, y, depth) {
   const { tin, machine, drafting, anvil, pad, costumes, costume, spools, sketch, buttons, zipper } = ATELIER;
@@ -1027,7 +1056,7 @@ async function buildMesh(page, scene) {
   const ringed = (quads) => flatten(quads.flat(), quads.flatMap((_, i) => [[0, 2, 1], [0, 3, 2]].map((t) => t.map((v) => v + i * 4))), [1, 0, 0]);
   // O papel de eletrocardiograma e os anéis do radar têm traço fino: com os mesmos pontos das outras paredes, virariam um borrão
   const wall = (from, to, bottom) =>
-    quad([[from, bottom, back], [to, bottom, back], [to, H, back], [from, H, back]], [0, 0, 1], { clinic: 1.9, radar: 1.5, factory: 1.4, atelier: 1.4, gym: 1.2, range: 1.2 }[scene.activity] ?? 1);
+    quad([[from, bottom, back], [to, bottom, back], [to, H, back], [from, H, back]], [0, 0, 1], { clinic: 1.9, radar: 1.5, factory: 1.4, atelier: 1.4, gym: 1.2, range: 1.2, cardio: 1.3 }[scene.activity] ?? 1);
   const shell = [
     wall(-W, W, 0),
     quad([[-P, 0, edge], [P, 0, edge], [P, 0, back], [-P, 0, back]], [0, 1, 0]),
@@ -1117,6 +1146,7 @@ async function buildMesh(page, scene) {
     if (scene.activity === 'atelier' && y < H - 14) piece = atelierPiece(x, y, edge - z) ?? piece;
     if (scene.activity === 'gym' && y < H - 14) piece = gymPiece(x, y, edge - z, scene.modules) ?? piece;
     if (scene.activity === 'range' && y < H - 14) piece = rangePiece(x, y, edge - z, scene.modules) ?? piece;
+    if (scene.activity === 'cardio' && y < H - 14) piece = cardioPiece(x, y, edge - z, scene.modules) ?? piece;
     // O exaustor tem letras e avisos
     if (Math.abs(y - EXHAUST.y) < EXHAUST.half + 1) {
       const module = ledsOf(scene.modules).findIndex((led) => Math.abs(x - led - EXHAUST.x) < EXHAUST.half + 1);
@@ -1134,7 +1164,7 @@ async function buildMesh(page, scene) {
   const furniture = [...pieces].flatMap(([piece, triangles]) =>
     // A folha inclinada sai da malha com triângulos finíssimos, que virariam recortes à parte e riscos escuros: ela vai inteira, vista de frente
     (piece === 'atelier-draft' ? [flatten(light.positions, triangles, [0, 0, 1])] : cutCharts({ positions: light.positions, triangles }))
-      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: piece.startsWith('range-') ? RANGE_DETAIL[piece.split('-')[1]] : piece.startsWith('gym-') ? GYM_DETAIL[piece.split('-')[1]] ?? 1.2 : piece.startsWith('atelier-') ? ATELIER_DETAIL[piece.split('-')[1]] ?? 2 : piece.startsWith('factory-') ? FACTORY_DETAIL[piece.split('-')[1]] ?? 1.2 : piece.startsWith('radar-') ? RADAR_DETAIL[piece] ?? 2 : /^(exhaust|watch|badge|collar)/.test(piece) ? (piece.startsWith('watch-face') ? 4 : 8) : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('tins') ? 2.6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear|jar|torch|blister|phone|panel|ray|disc)/.test(piece) ? 3 : piece.startsWith('closet') ? 1.2 : /^(pump|part|gurney)/.test(piece) ? 1.5 : 2 })));
+      .map((chart) => (piece === 'furniture' ? chart : { ...chart, scale: piece.startsWith('cardio-') ? CARDIO_DETAIL[piece.split('-')[1]] : piece.startsWith('range-') ? RANGE_DETAIL[piece.split('-')[1]] : piece.startsWith('gym-') ? GYM_DETAIL[piece.split('-')[1]] ?? 1.2 : piece.startsWith('atelier-') ? ATELIER_DETAIL[piece.split('-')[1]] ?? 2 : piece.startsWith('factory-') ? FACTORY_DETAIL[piece.split('-')[1]] ?? 1.2 : piece.startsWith('radar-') ? RADAR_DETAIL[piece] ?? 2 : /^(exhaust|watch|badge|collar)/.test(piece) ? (piece.startsWith('watch-face') ? 4 : 8) : piece.startsWith('motor') ? 5 : piece === 'calendar' ? 6 : piece.startsWith('tins') ? 2.6 : piece.startsWith('buffet') ? 3 : /^(charger|battery|sprinkler|valve|label|coil|gear|jar|torch|blister|phone|panel|ray|disc)/.test(piece) ? 3 : piece.startsWith('closet') ? 1.2 : /^(pump|part|gurney)/.test(piece) ? 1.5 : 2 })));
   const mesh = unwrap([...shell, ...furniture], ...layout.atlasSize(scene.activity, scene.modules), layout.VIEW_RESOLUTION);
   const flat = new Set(shell.flatMap(({ points }) => points));
   mesh.shell = [];

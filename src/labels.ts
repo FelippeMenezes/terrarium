@@ -34,6 +34,7 @@ export const ACTIVITY_LABELS: Record<Activity, string> = {
   factory: 'fabricar armas',
   atelier: 'fazer roupas e armaduras',
   gym: 'treinar na academia',
+  cardio: 'treinar na sala de cardio',
   range: 'treinar tiro ao alvo',
   water: 'tratar a água',
   cook: 'cozinhar',

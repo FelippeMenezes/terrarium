@@ -1,10 +1,11 @@
 // O ciclo de vida de uma atividade: começar (`startNextActivity`), executar passo a passo (`perform`) e, ao terminar,
 // decidir o que vem depois (`finish`). Os detalhes de cada lugar ficam nas rotinas (workPosts.ts, kitchenRoutine.ts,
-// workRounds.ts, shiftRoutine.ts, rangeRoutine.ts, tableRoutine.ts, romanceRoutine.ts e quickStops.ts).
+// workRounds.ts, shiftRoutine.ts, rangeRoutine.ts, cardioRoutine.ts, tableRoutine.ts, romanceRoutine.ts e quickStops.ts).
 
 import type { Room } from '../aquarium/layout.ts';
 import type { Resident } from '../types.ts';
 import { standIn, travel } from './journey.ts';
+import { exercise } from './cardioRoutine.ts';
 import { goToKitchen, tendStove } from './kitchenRoutine.ts';
 import { wheelSpeed } from './pace.ts';
 import { firstFreeModule } from './pairs.ts';
@@ -79,14 +80,15 @@ export function perform(world: WorldState, resident: Resident): void {
     for (const one of couple ?? []) startNextActivity(world, one, one.sentTo ? null : bedroom);
     return;
   }
-  // Na roda, corre sem sair do lugar: a distância move as pernas, como em qualquer corrida.
-  if (resident.spot === 'wheel') resident.walked += wheelSpeed(resident) * STEP_SECONDS;
+  // Na roda e na esteira, corre sem sair do lugar: a distância move as pernas, como em qualquer corrida.
+  if (resident.spot === 'wheel' || resident.spot === 'treadmill') resident.walked += wheelSpeed(resident) * STEP_SECONDS;
   resident.remaining -= STEP_SECONDS;
   resident.elapsed += STEP_SECONDS;
   if (resident.spot === 'stove') tendStove(world, resident);
   if (hasRound(resident.activity)) stretchTask(world, resident);
   if (resident.spot === 'toilet') visitToilet(resident);
   if (resident.activity === 'range') practise(resident);
+  if (resident.activity === 'cardio') exercise(resident);
   if (resident.remaining <= 0) finish(world, resident);
   else if (resident.activity === 'bedroom') seekPartner(world, resident);
 }

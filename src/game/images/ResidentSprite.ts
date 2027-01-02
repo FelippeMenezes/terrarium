@@ -45,6 +45,7 @@ export interface Sheets {
   /** As dos exercícios, na academia. Idem. */
   gym: string | null;
   range: string | null;
+  cardio: string | null;
 }
 
 /** Uma foto já mostrada. */

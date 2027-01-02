@@ -1,7 +1,7 @@
 import type Phaser from 'phaser';
 import type { Layout } from '../../sim/aquarium/layout.ts';
-import { type SpotKind, TOILET } from '../../sim/furniture/index.ts';
-import { lerp } from '../../sim/math.ts';
+import { type CardioTask, type SpotKind, TOILET } from '../../sim/furniture/index.ts';
+import { approach, lerp, smooth } from '../../sim/math.ts';
 import { type Mood, moodOf } from '../../sim/residents/mood.ts';
 import { bunkHeight, climbed, ROMANCE } from '../../sim/residents/romance.ts';
 import { VISIT } from '../../sim/residents/toiletVisit.ts';
@@ -10,6 +10,7 @@ import { isOutside } from '../../sim/world/arrivals.ts';
 import { isRunning } from '../../sim/world/pace.ts';
 import { BROWSE_SECONDS, DRINK_SECONDS, FRIDGE_SECONDS, PAN_SECONDS, PONDER_SECONDS, QUANTUM_SECONDS, ROUND_SECONDS, SEARCH_SECONDS, SERVE_SECONDS, SHIFT_SECONDS, STEP_SECONDS } from '../../sim/world/settings.ts';
 import { SNIPS } from '../mechanisms/atelierMachines.ts';
+import { crankAt, driftAt, isOnTreadmill, machineOf, MOUNT, PERCH } from '../mechanisms/cardioMachines.ts';
 import { isDrinking } from '../mechanisms/fountains.ts';
 import { fridgeVisit } from '../mechanisms/fridgeDoor.ts';
 import { ZAP } from '../mechanisms/growthRay.ts';
@@ -62,8 +63,10 @@ export class ResidentMotion {
   x = 0;
   floor = 0;
   depth = 0;
-  /** Altura acima do piso: a do degrau das rodas de hamster ou a do colchão. */
+  /** Altura acima do piso: a do degrau das rodas de hamster, a do colchão ou a dos aparelhos de cardio. */
   height = 0;
+  /** Quanto dessa altura não tem nada embaixo: a sombra fica no piso. */
+  aloft = 0;
   clip: Clip = 'walk';
   /** Ponto da animação: 1 = um ciclo completo. */
   cycle = 0;
@@ -73,13 +76,18 @@ export class ResidentMotion {
   /** O jeito dele agora: muda a animação e o rosto. */
   mood: Mood = 'healthy';
   /** Lugar suavizado, que segue o da simulação com um leve atraso. null: fora da tela. */
-  private smooth: { x: number; depth: number } | null = null;
+  private place: { x: number; depth: number } | null = null;
+
+  /** O aparelho de cardio em que está, ou de que desce, e quanto já subiu nele, de 0 a 1. */
+  private machine: CardioTask = 'treadmill';
+  private mounted = 0;
 
   constructor(readonly resident: Resident, private readonly layout: Layout) {}
 
   update(progress: number, delta: number, now: number, area: Phaser.Geom.Rectangle, project: Project): void {
     const { resident } = this;
     this.floor = lerp(resident.previousFloor, resident.floor, progress);
+    const fresh = this.place === null;
     this.follow(
       lerp(resident.previousX, resident.x, progress),
       lerp(resident.previousDepth, resident.depth, progress), delta,
@@ -87,6 +95,7 @@ export class ResidentMotion {
     // Na sala das rodas, só se passa da frente delas entrando em uma.
     this.height = this.layout.roomAt(this.x, Math.round(this.floor))?.activity === 'generate' ? wheelStep(this.depth) : 0;
     if (resident.romance && resident.state === 'doing') this.height = bunkHeight(climbed(this.elapsed(progress)));
+    this.mount(progress, delta, fresh);
     this.screen = project(this.x, this.floor, this.depth, this.height);
     if (isInToilet(resident, this.depth)) {
       // Os braços abertos não atravessam a garrafa
@@ -100,7 +109,7 @@ export class ResidentMotion {
       this.mood = moodShown(resident.look, this.clip, moodOf(resident));
     } else {
       // Quando voltar à tela, já aparece no lugar certo.
-      this.smooth = null;
+      this.place = null;
     }
   }
 
@@ -128,12 +137,31 @@ export class ResidentMotion {
 
   /** Segue a simulação com um leve atraso, que arredonda os cantos do caminho. */
   private follow(x: number, depth: number, delta: number): void {
-    const smooth = this.smooth ??= { x, depth };
+    const place = this.place ??= { x, depth };
     const ease = 1 - Math.exp(-delta / SMOOTHING);
-    smooth.x += (x - smooth.x) * ease;
-    smooth.depth += (depth - smooth.depth) * ease;
-    this.x = smooth.x;
-    this.depth = smooth.depth;
+    place.x += (x - place.x) * ease;
+    place.depth += (depth - place.depth) * ease;
+    this.x = place.x;
+    this.depth = place.depth;
+  }
+
+  /**
+   * Sobe na esteira ou na bicicleta, e desce. Para a simulação, ele está parado na frente do aparelho. `fresh`: acabou de voltar à tela, e já
+   * aparece no lugar.
+   */
+  private mount(progress: number, delta: number, fresh: boolean): void {
+    const { resident } = this;
+    const machine = machineOf(resident);
+    if (machine) this.machine = machine;
+    this.mounted = fresh ? Number(!!machine) : approach(this.mounted, Number(!!machine), delta / MOUNT);
+    this.aloft = 0;
+    if (!this.mounted) return;
+    const { depth, height, hop, aloft } = PERCH[this.machine];
+    const way = smooth(this.mounted, 0, 1);
+    this.depth += depth * way;
+    this.height = height * way + hop * Math.sin(way * Math.PI);
+    this.aloft = aloft * way;
+    if (machine === 'treadmill') this.x += driftAt(this.elapsed(progress), resident);
   }
 
   /** Escolhe a animação e o ponto dela. */
@@ -164,7 +192,7 @@ export class ResidentMotion {
     const { resident } = this;
     const { spot, activity } = resident;
     if (activity === 'idle') return this.stand(now);
-    if (isRunningInWheel(resident)) {
+    if (isRunningInWheel(resident) || isOnTreadmill(resident)) {
       const [clip, length] = resident.look.pregnant ? ['walk', WALK_CYCLE] as const : ['run', RUN_CYCLE] as const;
       return this.play(clip, this.offset + this.walked(progress) / length);
     }
@@ -196,6 +224,7 @@ export class ResidentMotion {
     const job = spot && SHIFT_CLIPS[spot];
     // Um número inteiro de ciclos em cada turno. Com a sala cheia, ele continua até a hora da troca
     if (job) return this.play(job.clip, (this.elapsed(progress) / SHIFT_SECONDS) * job.cycles);
+    if (spot === 'bike') return this.play('pedal', crankAt(this.elapsed(progress), resident));
     // O mesmo relógio que move o alvo (moveRange)
     if (spot === 'rifle' || spot === 'bow') return this.play(spot, this.elapsed(progress) / ROUND_SECONDS);
     if (spot === 'desk') return this.play('write', this.elapsed(progress) / 9);

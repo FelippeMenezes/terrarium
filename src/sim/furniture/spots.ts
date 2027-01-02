@@ -24,7 +24,9 @@ export type SpotKind =
   // Academia: a barra de agachar e o puxador
   | 'lift' | 'pull'
   // Estande de tiro: a raia do rifle e a do arco
-  | 'rifle' | 'bow';
+  | 'rifle' | 'bow'
+  // Sala de cardio: a esteira e a bicicleta ergométrica
+  | 'treadmill' | 'bike';
 
 /** Um lugar que se reserva: roda, cadeira, buffet... */
 export interface Spot {

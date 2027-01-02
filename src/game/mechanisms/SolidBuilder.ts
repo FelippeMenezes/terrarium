@@ -2,7 +2,7 @@ import { add, apply, type Mat3, scale, sub, unit, type Vec3 } from '../residents
 import { type Color, lit } from '../webgl/color.ts';
 import { MeshBuilder, type MeshPart } from '../webgl/Mesh.ts';
 
-// Peças sólidas feitas por código: bastões e caixas, com a luz já na cor. É a base do que se mexe no ateliê, na academia e no estande de tiro, nos dois modos de desenho.
+// Peças sólidas feitas por código: bastões e caixas, com a luz já na cor. É a base do que se mexe no ateliê, na academia, no estande de tiro e na sala de cardio, nos dois modos de desenho.
 //
 // A régua de cada peça: x = direita, y = altura, z = para o vidro, a partir do eixo em que ela gira. Nas listas, o ponto já sai em profundidade.
 

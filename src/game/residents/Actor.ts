@@ -53,7 +53,7 @@ export class Actor {
     const { state, activity } = this.resident;
     return (
       this.clip === 'ride' &&
-      !(state === 'doing' && (activity === 'idle' || activity === 'bedroom' || activity === 'cook' || activity === 'eat' || activity === 'storage' || activity === 'clinic' || activity === 'lab' || activity === 'factory' || activity === 'atelier' || activity === 'gym' || activity === 'range'))
+      !(state === 'doing' && (activity === 'idle' || activity === 'bedroom' || activity === 'cook' || activity === 'eat' || activity === 'storage' || activity === 'clinic' || activity === 'lab' || activity === 'factory' || activity === 'atelier' || activity === 'gym' || activity === 'range' || activity === 'cardio'))
     );
   }
 
