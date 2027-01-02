@@ -36,8 +36,8 @@ describe('trabalhar ou ficar à toa', () => {
     expect(finished.size).toBeGreaterThan(6);
   });
 
-  it('quem vai a uma sala de vidro fica à toa, em pé', () => {
-    const world = new World(1, new Layout(readPlan(['v'])));
+  it('quem está na entrada, a única sala de vidro em que se entra, fica à toa, em pé', () => {
+    const world = new World(1, new Layout(readPlan(['nnn'])));
     const resident = world.add(someone)!;
     for (let i = 0; i < 400 && resident.state !== 'doing'; i++) world.step();
     expect(resident).toMatchObject({ state: 'doing', activity: 'idle', spot: null });

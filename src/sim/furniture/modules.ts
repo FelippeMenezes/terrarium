@@ -15,8 +15,8 @@ export const isAllGlass = (activity: Activity): boolean => activity === 'glass' 
 /** Quantos módulos vizinhos e iguais formam a sala. */
 export type Modules = 1 | 2 | 3;
 
-/** Em que tamanhos um ambiente existe. A entrada, a fábrica e o ateliê são sempre grandes, e a sala de localização, média (regras do dono). */
-export const sizesOf = (activity: Activity): Modules[] => (activity === 'entrance' || activity === 'factory' || activity === 'atelier' ? [3] : activity === 'radar' ? [2] : [1, 2, 3]);
+/** Em que tamanhos um ambiente existe. O de vidro não entra na conta: é um vão de qualquer largura, desenhado por código (glassHall.ts). A entrada, a fábrica e o ateliê são sempre grandes, e a sala de localização, média (regras do dono). */
+export const sizesOf = (activity: Activity): Modules[] => (activity === 'glass' ? [] : activity === 'entrance' || activity === 'factory' || activity === 'atelier' ? [3] : activity === 'radar' ? [2] : [1, 2, 3]);
 
 /** Só pode haver uma no aquário inteiro (regra do dono). */
 export const isUnique = (activity: Activity): boolean => activity === 'entrance' || activity === 'radar';

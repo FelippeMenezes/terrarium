@@ -1,8 +1,7 @@
-import type { Layout } from '../../sim/aquarium/layout.ts';
-import type { Modules } from '../../sim/furniture/index.ts';
+import type { Layout, Room } from '../../sim/aquarium/layout.ts';
 import type { Place } from '../residents/ResidentMotion.ts';
 import {
-  DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLAT_EYE_Y, flatScale, floorY, innerHalf, SHAFT_WIDTH, WALL_WIDTH,
+  DOOR_DEPTH, DOOR_HALF, DOOR_HEIGHT, FLAT_EYE_Y, flatScale, floorY, SHAFT_WIDTH, WALL_WIDTH,
 } from '../scenery/rooms.ts';
 
 // A perspectiva das fotos. Cada sala foi fotografada uma vez, do meio dela, e a foto não muda quando a câmera anda. Por
@@ -22,10 +21,12 @@ export const GAP = (() => {
   };
 })();
 
+/** Do meio da sala até o lado de dentro da parede. */
+const halfOf = ({ width }: Pick<Room, 'width'>) => width / 2 - WALL_WIDTH;
 /** Do meio da sala até a beirada do vão mais perto do vidro. */
-export const gapNear = (modules: Modules) => innerHalf(modules) * GAP.near;
+export const gapNear = (room: Pick<Room, 'width'>) => halfOf(room) * GAP.near;
 /** Quanto maior a sala, mais de lado se vê a parede, e mais largo o vão. */
-export const gapWidth = (modules: Modules) => innerHalf(modules) * (GAP.near - GAP.far);
+export const gapWidth = (room: Pick<Room, 'width'>) => halfOf(room) * (GAP.near - GAP.far);
 
 /**
  * Lugar na tela de quem está em um ponto do mapa. A foto da sala foi tirada do meio dela; a do elevador, sem perspectiva.
@@ -40,7 +41,7 @@ export function projectFlat(layout: Layout, x: number, floor: number, depth: num
   const room = layout.roomAt(x, storey);
   if (!room) return { x, y, scale };
   const center = room.left + room.width / 2;
-  const near = gapNear(room.modules);
+  const near = gapNear(room);
   const eyeY = floorY(floor) - FLAT_EYE_Y;
   return { x: center + (x - center) * scale, y: eyeY + (y - eyeY) * scale, scale, from: center - near, to: center + near };
 }

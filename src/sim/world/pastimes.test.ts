@@ -12,7 +12,7 @@ describe('Reds à toa', () => {
     for (let i = 0; i < 30; i++) {
       const resident = world.add(someone)!;
       expect(resident).toMatchObject({ activity: 'idle', state: 'doing', spot: null });
-      expect(['idle', 'glass', 'bedroom']).toContain(world.layout.roomAt(resident.x, resident.floor)?.activity);
+      expect(['idle', 'bedroom']).toContain(world.layout.roomAt(resident.x, resident.floor)?.activity);
       const [nearest, deepest] = world.layout.depthRange(resident.x, resident.floor);
       expect(resident.depth >= nearest && resident.depth <= deepest).toBe(true);
     }

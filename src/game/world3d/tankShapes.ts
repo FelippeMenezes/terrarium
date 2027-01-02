@@ -1,4 +1,6 @@
+import type { Room } from '../../sim/aquarium/layout.ts';
 import { createRandom } from '../../sim/random.ts';
+import { boardUnder, hallFaces, hallShade, type HallFace } from '../scenery/glassHall.ts';
 import { GLASS, JOINT, JOINT_HALF, type RimPart } from '../scenery/glass.ts';
 import {
   BOARD_THICKNESS,
@@ -160,6 +162,20 @@ export function buildRims(gl: WebGLRenderingContext, rims: RimPart[]): ColorMesh
       part.vertex([x, y, GLASS_RECESS - OVER_BOARD], hex(i < 2 ? from : to)))) as [number, number, number, number];
     part.quad(a, b, c, d);
   }
+  return new ColorMesh(gl, part);
+}
+
+/** Todos os vãos de vidro em uma malha só: são poucas faces, e não há imagem nenhuma. */
+export function buildHalls(gl: WebGLRenderingContext, halls: readonly Room[]): ColorMesh {
+  const part = new MeshBuilder(3);
+  const add = ({ corners, from, to }: HallFace) => {
+    const [a, b, c, d] = corners.map((point, i) => {
+      const [color, alpha] = i < 2 ? from : to;
+      return part.vertex(point, hex(color), alpha * 255);
+    }) as [number, number, number, number];
+    part.quad(a, b, c, d);
+  };
+  for (const hall of halls) [...hallFaces(hall), ...hallShade(hall, false), boardUnder(hall)].forEach(add);
   return new ColorMesh(gl, part);
 }
 

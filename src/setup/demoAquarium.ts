@@ -3,6 +3,7 @@
 import { addEntrance } from '../sim/aquarium/entrance.ts';
 import { addGlassFloor } from '../sim/aquarium/glassFloor.ts';
 import { Layout } from '../sim/aquarium/layout.ts';
+import { clearLockedRooms, removeIdleElevators } from '../sim/aquarium/openSpace.ts';
 import { addWorkRooms, randomPlan } from '../sim/aquarium/randomPlan.ts';
 import { createRandom } from '../sim/random.ts';
 
@@ -38,5 +39,7 @@ export function createDemoAquarium(): Layout {
   const withCardio = addWorkRooms(withRanges, random, 'cardio', [1]);
   const withCardios = addWorkRooms(withCardio, random, 'cardio', [3, 2]);
   const withCircuit = addWorkRooms(withCardios, random, 'circuit', [1]);
-  return new Layout(addWorkRooms(withCircuit, random, 'circuit', [3, 2]));
+  const withCircuits = addWorkRooms(withCircuit, random, 'circuit', [3, 2]);
+  // Por último: só agora se sabe que salas estão em uso e, com isso, que elevadores fazem falta
+  return new Layout(removeIdleElevators(clearLockedRooms(withCircuits)));
 }

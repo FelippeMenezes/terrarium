@@ -6,7 +6,7 @@ import { NEARBY_ROOMS } from './settings.ts';
 import { middleOf, pick, type WorldState } from './WorldState.ts';
 
 /** Salas em que não há nada para fazer: quem está nelas fica parado, à toa. */
-export const RESTING_ROOMS: readonly Activity[] = ['idle', 'glass', 'entrance', 'radar', 'bedroom'];
+export const RESTING_ROOMS: readonly Activity[] = ['idle', 'entrance', 'radar', 'bedroom'];
 
 /** Distância aproximada até uma sala. Trocar de andar pesa mais do que andar de lado. */
 const distanceTo = (room: Room, { x, floor }: Resident): number =>

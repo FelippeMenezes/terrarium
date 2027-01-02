@@ -1,7 +1,7 @@
 import { HATCH, isUnique, middlesOf, type Modules, type Obstacle, obstaclesOf, sizesOf, workSpotsOf } from '../furniture/index.ts';
 import type { Activity, Stop } from '../types.ts';
 import {
-  CELL_WIDTH, CELLS, DOOR_DEPTH, FLOORS, FREE_DEPTH, MODULE_CELLS, MODULE_WIDTH, SHAFT_WIDTH,
+  CELL_WIDTH, CELLS, DOOR_DEPTH, FLOORS, FREE_DEPTH, MODULE_CELLS, SHAFT_WIDTH,
   UNFURNISHED_DEPTH, WALL_WIDTH,
 } from './map.ts';
 
@@ -9,14 +9,18 @@ import {
 // cozinha no andar 2, casa 9". Salas, portas e caminhos são sempre calculados a partir dela.
 
 /**
- * Uma peça da planta. `cell`: a primeira casa que ela ocupa. `locked`: módulo de uma sala trancada. `apart`: não se
- * funde com o da esquerda.
+ * Uma peça da planta. `cell`: a primeira casa que ela ocupa. `locked`: módulo de uma sala trancada. `narrow`: só no vidro, um
+ * pedaço de uma casa, no lugar em que havia um elevador.
  */
-export interface Placement { kind: Activity | 'elevator'; floor: number; cell: number; locked?: boolean; apart?: boolean }
+export interface Placement { kind: Activity | 'elevator'; floor: number; cell: number; locked?: boolean; narrow?: boolean }
+
+/** Quantas casas a peça ocupa. */
+const cellsOf = ({ kind, narrow }: Placement): number => (kind === 'elevator' || narrow ? 1 : MODULE_CELLS);
 
 /** Um ou mais módulos iguais e vizinhos, já fundidos. */
 export interface Room {
   activity: Activity;
+  /** O vão de vidro não tem tamanho máximo: nele, só `width` diz o tamanho, e aqui fica no máximo 3. */
   modules: Modules;
   floor: number;
   /** Borda esquerda. */
@@ -197,8 +201,10 @@ export class Layout {
   /** Recusa uma planta impossível: peça fora do aquário ou uma em cima da outra. */
   private checkPlan(plan: Placement[]): void {
     const taken = new Set<number>();
-    for (const { kind, floor, cell } of plan) {
-      const size = kind === 'elevator' ? 1 : MODULE_CELLS;
+    for (const piece of plan) {
+      const { kind, floor, cell, narrow } = piece;
+      if (narrow && kind !== 'glass') throw new Error(`Só o vidro cabe em uma casa: ${kind} no andar ${floor}, casa ${cell}`);
+      const size = cellsOf(piece);
       if (floor < 0 || floor >= FLOORS || cell < 0 || cell + size > CELLS) {
         throw new Error(`Peça fora do aquário: ${kind} no andar ${floor}, casa ${cell}`);
       }
@@ -218,19 +224,25 @@ export class Layout {
   private checkRooms(): void {
     const seen = new Set<Activity>();
     for (const { activity, modules } of this.rooms) {
-      if (!sizesOf(activity).includes(modules)) throw new Error(`A sala ${activity} não existe com ${modules} módulo(s).`);
+      if (activity !== 'glass' && !sizesOf(activity).includes(modules)) throw new Error(`A sala ${activity} não existe com ${modules} módulo(s).`);
       if (isUnique(activity) && seen.has(activity)) throw new Error(`Só pode haver uma sala ${activity} no aquário.`);
       seen.add(activity);
     }
   }
 
-  /** Um andar, da esquerda para a direita: funde módulos iguais e vizinhos, até MAX_MODULES. */
+  /**
+   * Um andar, da esquerda para a direita: funde módulos iguais e vizinhos, até MAX_MODULES. O vidro se funde sem limite, porque o
+   * dono o quer sem divisórias, e está sempre trancado (regra dele): de vidro, os Reds só usam a entrada.
+   */
   private arrange(pieces: Placement[]): void {
     let end = -1;
     let room = null as Room | null;
-    for (const { kind, floor, cell, locked = false, apart = false } of pieces) {
+    for (const piece of pieces) {
+      const { kind, floor, cell } = piece;
+      const locked = kind === 'glass' || !!piece.locked;
+      const size = cellsOf(piece);
       const touches = cell === end;
-      const merges = touches && !apart && room?.activity === kind && room.locked === locked && room.modules < MAX_MODULES;
+      const merges = touches && room?.activity === kind && room.locked === locked && (kind === 'glass' || room.modules < MAX_MODULES);
       // Sala trancada é um corredor à parte: o que vem depois dela já é outro.
       if (!touches || (!merges && (locked || room?.locked))) this.areas.push(this.areas.length);
       const corridor = this.areas.length - 1;
@@ -241,13 +253,13 @@ export class Layout {
         elevator = { x: left + SHAFT_WIDTH / 2, floor, shaft: -1, doors: [null, null] };
         this.elevators.push(elevator);
       } else if (room && merges) {
-        room.modules++;
-        room.width += MODULE_WIDTH;
+        room.modules = Math.min(MAX_MODULES, room.modules + 1) as Modules;
+        room.width += size * CELL_WIDTH;
       } else {
-        room = { activity: kind, modules: 1, floor, left, width: MODULE_WIDTH, locked };
+        room = { activity: kind, modules: 1, floor, left, width: size * CELL_WIDTH, locked };
         this.rooms.push(room);
       }
-      end = cell + (elevator ? 1 : MODULE_CELLS);
+      end = cell + size;
       for (let i = cell; i < end; i++) this.spots[floor * CELLS + i] = { room, elevator, corridor };
     }
   }

@@ -51,12 +51,26 @@ describe('Layout: salas', () => {
   });
 });
 
-describe('Layout: módulos separados', () => {
-  it('um módulo `apart` começa outra sala, com porta entre as duas', () => {
-    const plan = readPlan(['vvv']).map((piece) => ({ ...piece, apart: piece.cell === 3 }));
-    const layout = new Layout(plan);
-    expect(layout.rooms.map(({ modules }) => modules)).toEqual([1, 2]);
-    expect(layout.doors.filter(({ leadsTo }) => leadsTo === 'room').every(({ locked }) => !locked)).toBe(true);
+describe('Layout: vão de vidro', () => {
+  it('se funde sem limite, sem nenhuma divisória no meio', () => {
+    const layout = layoutOf('vvvvv');
+    expect(layout.rooms.map(({ left, width }) => [left, width / CELL_WIDTH])).toEqual([[0, 15]]);
+    expect(layout.doors).toHaveLength(2);
+  });
+
+  it('também ocupa uma casa só, no lugar de um elevador, e se junta aos vizinhos', () => {
+    const layout = new Layout([
+      { kind: 'glass', floor: 0, cell: 0 }, { kind: 'glass', floor: 0, cell: 3, narrow: true }, { kind: 'glass', floor: 0, cell: 4 },
+    ]);
+    expect(layout.rooms.map(({ width }) => width / CELL_WIDTH)).toEqual([7]);
+    expect(() => new Layout([{ kind: 'idle', floor: 0, cell: 0, narrow: true }])).toThrow('Só o vidro');
+  });
+
+  it('está sempre trancado e não serve de passagem (regra do dono)', () => {
+    const layout = layoutOf('ivi');
+    expect(layout.rooms.map(({ locked }) => locked)).toEqual([false, true, false]);
+    expect(layout.doors.every(({ locked }) => locked)).toBe(true);
+    expect(layout.reachable({ x: 1, floor: 0 }, { x: layout.rooms[2]!.left + 1, floor: 0 })).toBe(false);
   });
 });
 

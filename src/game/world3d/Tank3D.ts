@@ -1,10 +1,11 @@
 import type { Layout } from '../../sim/aquarium/layout.ts';
 import { FLOORS, MODULE_WIDTH } from '../../sim/aquarium/map.ts';
 import { glassJoints, glassRims, glassWalls, JOINT_HALF, onRoof, raisedGravel } from '../scenery/glass.ts';
+import { isHall } from '../scenery/glassHall.ts';
 import { BOARD_THICKNESS, FLOOR_HEIGHT, floorY, MAP_HEIGHT, MAP_WIDTH, WALL_WIDTH } from '../scenery/rooms.ts';
 import type { ColorMesh, Placement } from '../webgl/ColorMesh.ts';
 import type { View } from '../webgl/gl.ts';
-import { buildFrame, buildGlass, buildGravel, buildJoint, buildPane, buildRims, buildShine } from './tankShapes.ts';
+import { buildFrame, buildGlass, buildGravel, buildHalls, buildJoint, buildPane, buildRims, buildShine } from './tankShapes.ts';
 
 /** Um lugar em que uma peça de vidro se repete: onde desenhar, e o trecho do andar que ela ocupa. */
 interface GlassPlace extends Placement { left: number; width: number; floor: number }
@@ -36,6 +37,8 @@ export class Tank3D {
   private readonly lying: RepeatedGlass[];
   /** A beirada das salas de vidro. null: não há nenhuma. */
   private readonly rims: ColorMesh | null;
+  /** Os vãos de vidro. null: não há nenhum. */
+  private readonly halls: ColorMesh | null;
   /** Os vidros em pé. */
   private readonly standing: RepeatedGlass;
 
@@ -44,6 +47,9 @@ export class Tank3D {
     this.gravel = buildGravel(gl, raisedGravel(layout));
     const rims = glassRims(layout);
     this.rims = rims.length ? buildRims(gl, rims) : null;
+
+    const halls = layout.rooms.filter(isHall);
+    this.halls = halls.length ? buildHalls(gl, halls) : null;
 
     // O andar -1 é o vidro em cima do aquário.
     const plates = Array.from({ length: FLOORS + 1 }, (_, i): GlassPlace => (
@@ -71,13 +77,14 @@ export class Tank3D {
     if (view.y + view.height / 2 > MAP_HEIGHT - 40) this.gravel.draw(view);
   }
 
-  /** Todo o vidro, com as emendas e os reflexos nas salas. */
+  /** Todo o vidro, com os vãos, as emendas e os reflexos nas salas. */
   drawGlass(view: View): void {
     const { gl } = this;
     const first = Math.floor((view.y - view.height / 2) / FLOOR_HEIGHT) - 1;
     const last = Math.floor((view.y + view.height / 2) / FLOOR_HEIGHT);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    this.halls?.draw(view);
     for (const glass of this.lying) glass.draw(view, first, last);
     this.rims?.draw(view);
     // Um andar a mais: a emenda de cima fica no teto, que é da laje do andar de cima.
@@ -91,8 +98,8 @@ const glassY = (floor: number) => floorY(floor) + BOARD_THICKNESS;
 
 /** Um reflexo por módulo de sala. As do primeiro andar têm outro em cima, no vidro do alto do aquário. */
 function shinePlaces({ rooms }: Layout): GlassPlace[] {
-  return rooms.flatMap(({ left, width, modules, floor: storey }) => (storey === 0 ? [-1, 0] : [storey]).flatMap((floor) => (
-    Array.from({ length: modules }, (_, i): GlassPlace => {
+  return rooms.flatMap(({ left, width, floor: storey }) => (storey === 0 ? [-1, 0] : [storey]).flatMap((floor) => (
+    Array.from({ length: Math.floor(width / MODULE_WIDTH) }, (_, i): GlassPlace => {
       // Muda de lugar de uma sala para outra, para a repetição não saltar aos olhos.
       const shift = (((floor + 4) * 5 + i * 3 + left / MODULE_WIDTH) % 4) * 45;
       return { x: left + i * MODULE_WIDTH + 40 + shift, y: glassY(floor), left, width, floor };

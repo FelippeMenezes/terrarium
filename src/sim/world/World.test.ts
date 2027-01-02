@@ -48,7 +48,7 @@ describe('World', () => {
       }
     }
     expect([...places].sort()).toEqual([
-      'cook: cook', 'drink: water', 'eat: cook', 'generate: generate', 'idle: bedroom', 'idle: glass', 'idle: idle', 'toilet: water',
+      'cook: cook', 'drink: water', 'eat: cook', 'generate: generate', 'idle: bedroom', 'idle: idle', 'toilet: water',
       'water: water',
     ]);
   });
