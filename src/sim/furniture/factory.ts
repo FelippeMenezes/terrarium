@@ -21,14 +21,14 @@ export const FACTORY = {
    * A impressora 3D, no meio da sala e do maior tamanho que cabe: o que a limita é a saída de ar do teto. Quatro barras roscadas, um trilho
    * de gaveta e o bico de uma pistola de cola quente. `nozzle`: a altura da ponta dele, que é até onde o robô já foi impresso.
    */
-  printer: { x: 0, depth: 176, halfWidth: 168, halfDepth: 48, base: 14, top: 166, bed: 19, nozzle: 96, rod: 0.4 * CM },
-  /** O robô pela metade: o mesmo REDBOT, maior: inteiro, ele ainda cabe embaixo do trilho lá no alto. */
-  print: { scale: 1.28 },
+  printer: { x: 0, depth: 176, halfWidth: 168, halfDepth: 48, base: 14, top: 166, bed: 19, nozzle: 79, rod: 0.4 * CM },
+  /** O robô pela metade: o mesmo REDBOT, do mesmo tamanho (1 = igual; pedido do dono: antes era 28% maior). */
+  print: { scale: 1 },
   /**
-   * O REDBOT, da altura de um Red: treina com eles, e se esquiva dos socos (mechanisms/factoryMachines.ts). De lado para o vidro, virado para a
-   * direita. Metade da largura dele, de ombro a ombro, e quanto as costas e as mãos saem do meio.
+   * O REDBOT, da altura de um Red: treina com eles, e se esquiva dos socos (mechanisms/factoryMachines.ts). De costas para a parede do
+   * fundo, virado para o vidro (pedido do dono). Metade da largura dele, de ombro a ombro, e quanto as costas e as mãos saem do meio.
    */
-  robot: { x: 432, depth: 137, halfWidth: 17, back: 5.6, front: 11.6, height: RED_HEIGHT_CM * CM },
+  robot: { x: 452, depth: 137, halfWidth: 17, back: 5.6, front: 11.6, height: RED_HEIGHT_CM * CM },
   /** O drone que se pilota, de 5,5 cm, pousado no chão. `half`: metade dele, com as hélices. */
   drone: { x: -272, depth: 150, half: 2.75 * CM },
   /** Peças de robô e de drone espalhadas no chão. `half`: até onde cada monte vai. */
@@ -58,8 +58,8 @@ export const FACTORY_POSTS: Record<FactoryTask, { x: number; depth: number }> = 
   bench: { x: FACTORY.bench.x - 14, depth: 109 },
   panel: { x: -98, depth: 84 },
   belt: { x: FACTORY.belt.x - 12, depth: 110 },
-  // A distância é a de um braço esticado: mais perto, o soco sairia para cima
-  spar: { x: FACTORY.robot.x + 39, depth: FACTORY.robot.depth },
+  // A distância é a de um braço esticado: mais perto, o soco sairia para cima. Na diagonal, porque bem na frente do robô o Red o esconderia
+  spar: { x: FACTORY.robot.x + 26, depth: FACTORY.robot.depth - 27 },
   print: { x: 96, depth: 96 },
   fly: { x: FACTORY.drone.x - 55, depth: 108 },
 };

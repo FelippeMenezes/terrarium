@@ -25,7 +25,7 @@ export class FactoryDrawings {
       const add = (depth: number, key = '__DEFAULT') => scene.add.image(0, 0, key).setOrigin(0).setDepth(depth).setVisible(false);
       const { robot, drone } = FACTORY;
       const under = add(0.2, SHADOW).setOrigin(0.5);
-      const spot = project(unit.x + robot.x + 2, unit.floor, robot.depth, 0);
+      const spot = project(unit.x + robot.x, unit.floor, robot.depth - 2, 0);
       under.setPosition(spot.x, spot.y).setDisplaySize(50 * spot.scale, 13).setVisible(true);
       return { unit, robot: add(layerAt(robot.depth)), drone: add(layerAt(drone.depth)), shadow: add(0.2, SHADOW).setOrigin(0.5) };
     });

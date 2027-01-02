@@ -66,4 +66,4 @@ export function moveFactory(units: readonly FactoryUnit[], residents: readonly V
 }
 
 /** Onde estava a frente da cabeça do robô: é ali que o soco passa. */
-export const ROBOT_FACE = { x: FACTORY.robot.x + 3, y: 78, depth: FACTORY.robot.depth };
+export const ROBOT_FACE = { x: FACTORY.robot.x, y: 78, depth: FACTORY.robot.depth - 3 };

@@ -77,7 +77,7 @@ export class FactoryMachines3D {
     for (const { room, x, floor, height } of this.units) {
       if (!rooms.has(room)) continue;
       const y = floorY(floor) - 0.8;
-      shadows.add(x + FACTORY.robot.x + 2, y, FACTORY.robot.depth, 24, 27);
+      shadows.add(x + FACTORY.robot.x, y, FACTORY.robot.depth - 2, 27, 24);
       const size = 30 / (1 + height / 90);
       shadows.add(x + FACTORY.drone.x, y, FACTORY.drone.depth, size, size);
     }

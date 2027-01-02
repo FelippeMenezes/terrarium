@@ -29,10 +29,12 @@ describe('o robô e o drone da fábrica de armas', () => {
     expect(FLIGHT_TOP).toBeGreaterThan(FACTORY.robot.height * 1.4);
   });
 
-  it('o robô abaixa a cabeça para o lado do vidro e volta; os pesos das poses somam sempre 1', () => {
+  it('o robô, de frente para o vidro, abaixa a cabeça para longe de quem dá o soco e volta; os pesos das poses somam sempre 1', () => {
     const [up, down] = [robotHead(1), robotHead(2)];
     expect(up.y - down.y).toBeGreaterThan(15);
-    expect(down.depth).toBeLessThan(up.depth - 8);
+    expect(up.depth).toBeLessThan(FACTORY.robot.depth);
+    expect(FACTORY_POSTS.spar.x).toBeGreaterThan(FACTORY.robot.x);
+    expect(down.x).toBeLessThan(up.x - 8);
     for (let t = 0; t <= 1; t += 0.02) expect(poseWeights(dodgeAt(t)).reduce((sum, one) => sum + one)).toBeCloseTo(1, 6);
     expect([dodgeAt(0), dodgeAt(1)]).toEqual([0, 0]);
   });

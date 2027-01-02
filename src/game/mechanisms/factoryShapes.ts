@@ -10,8 +10,7 @@ import { lettering } from './fridgeDoor.ts';
 // O robô não tem ossos: cada ponto da malha guarda o seu lugar em três poses (parado, na guarda e esquivando), e o desenho
 // mistura duas delas. Isso se chama "morph target", e sai mais barato que um esqueleto para quem só faz um movimento.
 //
-// A régua do robô: x = lado (+x é o fundo da sala), y = altura, z = para onde ele olha, a direita da sala. A do drone: x =
-// direita, y = altura, z = para o vidro.
+// A régua dos dois: x = direita, y = altura, z = para o vidro, que é para onde o robô olha.
 
 /** As três poses do robô: quanto a guarda está erguida e quanto ele se esquiva. */
 const POSES = [{ guard: 0, duck: 0 }, { guard: 1, duck: 0 }, { guard: 1, duck: 1 }] as const;
@@ -49,10 +48,10 @@ function joint(from: Vec3, to: Vec3, first: number, second: number, pole: Vec3):
 }
 
 const PELVIS: Vec3 = [0, 41.5, 0];
-/** Onde fica cada junta do robô em uma pose. `side`: 1 = lado do fundo. */
+/** Onde fica cada junta do robô em uma pose. `side`: 1 = direita da sala. */
 function robotPose({ guard, duck }: (typeof POSES)[number]) {
   const pelvis: Vec3 = [-2 * duck, PELVIS[1] - 13 * duck, 0.5 * duck];
-  // Inclina o tronco para o lado do vidro, e um pouco para a frente
+  // Inclina o tronco para a esquerda, para longe de quem dá o soco, e um pouco para a frente
   const turn = mul(rotX(0.2 * duck), rotZ(0.5 * duck));
   /** Um ponto do tronco, dado como na pose parada. */
   const upper = (point: Vec3): Vec3 => add(pelvis, apply(turn, sub(point, PELVIS)));
@@ -80,7 +79,7 @@ export const poseWeights = (dodge: number): Vec3 => (dodge <= 1 ? [1 - dodge, do
 export function robotHead(dodge: number): { x: number; y: number; depth: number } {
   const weights = poseWeights(dodge);
   const [x, y, z] = ROBOT_POSES.reduce<Vec3>((sum, { upper }, i) => add(sum, scale(upper(HEAD), weights[i]!)), [0, 0, 0]);
-  return { x: FACTORY.robot.x + z, y, depth: FACTORY.robot.depth + x };
+  return { x: FACTORY.robot.x + x, y, depth: FACTORY.robot.depth - z };
 }
 
 /** Números de cada ponto: o lugar nas três poses. O do drone é o mesmo em todas. */
@@ -102,30 +101,29 @@ export class FactoryShapes extends MeshBuilder {
     this.robot = this.part(() => this.addRobot());
     this.drone = this.part(() => this.addDrone());
     this.blade = this.part(() => {
-      for (const side of [-1, 1]) this.solid(fixed([side * 5.7, 0, 0]), [5.7, 0.5, 2.1], 1, COLORS.dark, [8, 4], false);
+      for (const side of [-1, 1]) this.solid(fixed([side * 5.7, 0, 0]), [5.7, 0.5, 2.1], 1, COLORS.dark, [8, 4]);
     });
   }
 
-  /** Um ponto, com a luz já na cor: vem de cima, do vidro e da direita. `robot`: na régua dele. */
-  private put(frames: Frames, point: Vec3, normal: Vec3, color: Color, robot: boolean, glow = false): number {
+  /** Um ponto, com a luz já na cor: vem de cima, do vidro e da direita. */
+  private put(frames: Frames, point: Vec3, normal: Vec3, color: Color, glow = false): number {
     const numbers = frames.flatMap(({ at, turn }) => {
       const [x, y, z] = add(at, apply(turn, point));
-      return robot ? [z, y, x] : [x, y, -z];
+      return [x, y, -z];
     });
-    const [nx, ny, nz] = apply(frames[0]!.turn, normal);
-    const [right, glass] = robot ? [nz, -nx] : [nx, nz];
+    const [right, ny, glass] = apply(frames[0]!.turn, normal);
     const light = 0.5 + 0.34 * Math.max(0, ny) + 0.24 * Math.max(0, glass) + 0.2 * Math.max(0, right) - 0.12 * Math.max(0, -ny);
     const shine = Math.max(0, ny * 0.6 + glass * 0.65 + right * 0.45) ** 16 * 55;
     return this.vertex(numbers, glow ? color : lit(color, light).map((v) => Math.min(255, v + shine)));
   }
 
   /** Uma grade de pontos em volta de um eixo, já ligada em faces. `at`: o ponto e a normal de cada volta (u) e anel (v). */
-  private grid(frames: Frames, [turns, rings]: readonly [number, number], color: (point: Vec3) => Color, robot: boolean,
+  private grid(frames: Frames, [turns, rings]: readonly [number, number], color: (point: Vec3) => Color,
     at: (u: number, v: number) => { point: Vec3; normal: Vec3 }): void {
     const first = this.vertexCount;
     for (let i = 0; i <= turns; i++) for (let j = 0; j <= rings; j++) {
       const { point, normal } = at(i / turns, j / rings);
-      this.put(frames, point, normal, color(point), robot);
+      this.put(frames, point, normal, color(point));
     }
     for (let i = 0; i < turns; i++) for (let j = 0; j < rings; j++) {
       const a = first + i * (rings + 1) + j;
@@ -134,9 +132,9 @@ export class FactoryShapes extends MeshBuilder {
   }
 
   /** Elipse (`round` = 1) ou caixa de quinas macias (perto de 0,3). */
-  private solid(frames: Frames, size: Vec3, round: number, color: Color | ((point: Vec3) => Color), detail: readonly [number, number], robot = true): void {
+  private solid(frames: Frames, size: Vec3, round: number, color: Color | ((point: Vec3) => Color), detail: readonly [number, number]): void {
     const power = (value: number, by: number) => Math.sign(value) * Math.abs(value) ** by;
-    this.grid(frames, detail, typeof color === 'function' ? color : () => color, robot, (u, v) => {
+    this.grid(frames, detail, typeof color === 'function' ? color : () => color, (u, v) => {
       const [a, b] = [u * Math.PI * 2, (v - 0.5) * Math.PI];
       const way = (by: number): Vec3 => [power(Math.cos(b), by) * power(Math.cos(a), by), power(Math.sin(b), by), power(Math.cos(b), by) * power(Math.sin(a), by)];
       return { point: way(round).map((value, i) => value * size[i]!) as Vec3, normal: unit(way(2 - round).map((value, i) => value / size[i]!) as Vec3) };
@@ -144,10 +142,10 @@ export class FactoryShapes extends MeshBuilder {
   }
 
   /** Um membro de pontas redondas, com esta grossura em cada uma. `ends`: onde começa e acaba, em cada pose. */
-  private limb(ends: readonly (readonly [Vec3, Vec3])[], from: number, to: number, color: Color, robot = true): void {
+  private limb(ends: readonly (readonly [Vec3, Vec3])[], from: number, to: number, color: Color): void {
     const frames = ends.map(([a, b]) => ({ at: a, turn: along(sub(b, a)) }));
     const long = Math.hypot(...sub(ends[0]![1], ends[0]![0]));
-    this.grid(frames, [9, 6], () => color, robot, (u, v) => {
+    this.grid(frames, [9, 6], () => color, (u, v) => {
       const [a, top] = [u * Math.PI * 2, v > 0.5];
       // Metade dos anéis em cada ponta redonda
       const b = top ? (v - 0.5 - 1 / 12) * 1.2 * Math.PI : (v - 5 / 12) * 1.2 * Math.PI;
@@ -172,7 +170,7 @@ export class FactoryShapes extends MeshBuilder {
     this.narrow(waist, onTorso(CHEST));
     // O nome no peito: traços soltos, quase encostados nele
     for (const outline of lettering({ text: 'REDBOT', x: 0, y: 4, letter: [1.5, 2.4], step: 2.3 }, 0.5)) {
-      const [a, b, c, d] = outline.map(([x, y]) => this.put(onTorso(CHEST), [x, y, 5.6], [0, 0, 1], ink, true)) as [number, number, number, number];
+      const [a, b, c, d] = outline.map(([x, y]) => this.put(onTorso(CHEST), [x, y, 5.6], [0, 0, 1], ink)) as [number, number, number, number];
       this.quad(a, b, c, d);
     }
 
@@ -188,7 +186,7 @@ export class FactoryShapes extends MeshBuilder {
       const [out, front] = [after[1] - before[1], before[0] - after[0]];
       for (let k = 0; k <= 18; k++) {
         const [x, y] = [Math.cos((k / 18) * Math.PI * 2), Math.sin((k / 18) * Math.PI * 2)];
-        this.put(head, [x * radius, y * radius, z], unit([x * out, y * out, front]), color, true);
+        this.put(head, [x * radius, y * radius, z], unit([x * out, y * out, front]), color);
         if (i && k < 18) {
           const at = first + i * 19 + k;
           this.quad(at - 19, at - 18, at + 1, at);
@@ -197,7 +195,7 @@ export class FactoryShapes extends MeshBuilder {
     });
     // O risco de luz do visor
     const [a, b, c, d] = ([[-2.8, -0.3], [2.8, -0.3], [2.8, 1.2], [-2.8, 1.2]] as const).map(
-      ([x, y]) => this.put(head, [x, y, 4.1], [0, 0, 1], light, true, true)) as [number, number, number, number];
+      ([x, y]) => this.put(head, [x, y, 4.1], [0, 0, 1], light, true)) as [number, number, number, number];
     this.quad(a, b, c, d);
 
     for (const side of [1, -1] as const) {
@@ -223,26 +221,26 @@ export class FactoryShapes extends MeshBuilder {
   private narrow(first: number, frames: Frames): void {
     for (let vertex = first; vertex < this.vertexCount; vertex++) frames.forEach(({ at, turn }, pose) => {
       const start = vertex * NUMBERS + pose * 3;
-      const [z, y, x] = this.numbers.slice(start, start + 3) as [number, number, number];
-      const away = sub([x, y, z], at);
+      const [x, y, back] = this.numbers.slice(start, start + 3) as [number, number, number];
+      const away = sub([x, y, -back], at);
       const local: Vec3 = [0, 1, 2].map((i) => turn[0]![i]! * away[0] + turn[1]![i]! * away[1] + turn[2]![i]! * away[2]) as Vec3;
       const [px, py, pz] = add(at, apply(turn, [local[0] * (0.72 + 0.28 * smooth(local[1], -11, 9)), local[1], local[2]]));
-      this.numbers.splice(start, 3, pz, py, px);
+      this.numbers.splice(start, 3, px, py, -pz);
     });
   }
 
   /** O drone: o corpo laranja, com uma faixa preta e dois olhos acesos, quatro braços, motores e pernas. */
   private addDrone(): void {
     const { orange, dark, shell, light } = COLORS;
-    this.solid(fixed([0, 8.5, 0]), [10, 4.8, 11], 1, ([x, y]) => (Math.abs(x) < 1.6 && y > 1 ? dark : orange), [20, 10], false);
-    for (const side of [-1, 1]) this.solid(fixed([side * 3.6, 8.8, 10.2]), [1.6, 1.6, 1], 1, light, [8, 5], false);
+    this.solid(fixed([0, 8.5, 0]), [10, 4.8, 11], 1, ([x, y]) => (Math.abs(x) < 1.6 && y > 1 ? dark : orange), [20, 10]);
+    for (const side of [-1, 1]) this.solid(fixed([side * 3.6, 8.8, 10.2]), [1.6, 1.6, 1], 1, light, [8, 5]);
     for (const [x, , z] of MOTORS) {
       const [sx, sz] = [Math.sign(x), Math.sign(z)];
       const arm: [Vec3, Vec3] = [[sx * 3, 8, sz * 3], [x, 8, z]];
-      this.limb(POSES.map(() => arm), 1.8, 1.7, shell, false);
-      this.solid(fixed([x, 9, z]), [2.7, 4.2, 2.7], 0.6, shell, [9, 5], false);
+      this.limb(POSES.map(() => arm), 1.8, 1.7, shell);
+      this.solid(fixed([x, 9, z]), [2.7, 4.2, 2.7], 0.6, shell, [9, 5]);
       const leg: [Vec3, Vec3] = [[x, 5.5, z], [x, 1.5, z]];
-      this.limb(POSES.map(() => leg), 1.5, 1.5, orange, false);
+      this.limb(POSES.map(() => leg), 1.5, 1.5, orange);
     }
   }
 }
