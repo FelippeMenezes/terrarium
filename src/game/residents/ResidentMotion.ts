@@ -22,7 +22,7 @@ import { IDLE_SECONDS, moodShown, RUN_CYCLE, WALK_CYCLE, type Clip } from './cha
 /** Segundos de um ciclo de tremor do choque. */
 const SHOCK_SECONDS = 0.45;
 
-/** O que se vê em cada posto da fábrica e do ateliê, e quantas vezes o gesto se repete em um turno. */
+/** O que se vê em cada posto da fábrica, do ateliê e da academia, e quantas vezes o gesto se repete em um turno. */
 const SHIFT_CLIPS: Partial<Record<SpotKind, { clip: Clip; cycles: number }>> = {
   bench: { clip: 'assemble', cycles: 2 },
   panel: { clip: 'tune', cycles: 1 },
@@ -37,6 +37,9 @@ const SHIFT_CLIPS: Partial<Record<SpotKind, { clip: Clip; cycles: number }>> = {
   wire: { clip: 'wire', cycles: 1 },
   design: { clip: 'design', cycles: 1 },
   fit: { clip: 'fit', cycles: 1 },
+  // O mesmo relógio que move a barra e os pesos (moveGym)
+  lift: { clip: 'lift', cycles: 1 },
+  pull: { clip: 'pull', cycles: 1 },
 };
 
 /** Arredonda as curvas do caminho. Quanto maior, mais macio e mais atrasado. */

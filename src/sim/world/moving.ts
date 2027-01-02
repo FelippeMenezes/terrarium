@@ -81,7 +81,8 @@ function secondsAt(world: WorldState, { spot, activity }: Resident): number {
     case 'quantum': return QUANTUM_SECONDS;
     case 'ray': return RAY_SECONDS;
     case 'bench': case 'panel': case 'belt': case 'spar': case 'print': case 'fly':
-    case 'cut': case 'sew': case 'forge': case 'wire': case 'design': case 'fit': return SHIFT_SECONDS;
+    case 'cut': case 'sew': case 'forge': case 'wire': case 'design': case 'fit':
+    case 'lift': case 'pull': return SHIFT_SECONDS;
     case 'fountain': return DRINK_SECONDS;
     case 'toilet': return VISIT.seconds;
     case 'stove': return lasting(world, COOK_SECONDS);

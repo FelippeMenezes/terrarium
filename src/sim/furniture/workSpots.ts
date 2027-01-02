@@ -5,6 +5,7 @@ import type { Activity } from '../types.ts';
 import { atelierSpotsOf } from './atelier.ts';
 import { clinicSpotsOf } from './clinic.ts';
 import { factorySpotsOf } from './factory.ts';
+import { gymSpotsOf } from './gym.ts';
 import { kitchenSpotsOf } from './kitchen.ts';
 import { labSpotsOf } from './lab.ts';
 import type { Modules } from './modules.ts';
@@ -22,6 +23,7 @@ const WORK_SPOTS: Partial<Record<Activity, (modules: Modules) => PlacedSpot[]>> 
   lab: labSpotsOf,
   factory: factorySpotsOf,
   atelier: atelierSpotsOf,
+  gym: gymSpotsOf,
 };
 
 /**

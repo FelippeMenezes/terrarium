@@ -12,7 +12,7 @@ import { createRandom } from '../sim/random.ts';
  */
 const SEED = 2;
 
-/** Sorteia o aquário e põe nele o andar de vidro, as salas de água, as cozinhas, a entrada, os depósitos, os ambientes clínicos, os laboratórios, a sala de localização, a fábrica de armas e o ateliê. */
+/** Sorteia o aquário e põe nele o andar de vidro, as salas de água, as cozinhas, a entrada, os depósitos, os ambientes clínicos, os laboratórios, a sala de localização, a fábrica de armas, o ateliê e a academia. */
 export function createDemoAquarium(): Layout {
   const random = createRandom(SEED);
   const rooms = addGlassFloor(randomPlan(random));
@@ -29,5 +29,8 @@ export function createDemoAquarium(): Layout {
   const withLabs = addWorkRooms(withLab, random, 'lab', [3, 2]);
   const withRadar = addWorkRooms(withLabs, random, 'radar');
   const withFactory = addWorkRooms(withRadar, random, 'factory');
-  return new Layout(addWorkRooms(withFactory, random, 'atelier'));
+  const withAtelier = addWorkRooms(withFactory, random, 'atelier');
+  // A pequena primeiro, como no ambiente clínico
+  const withGym = addWorkRooms(withAtelier, random, 'gym', [1]);
+  return new Layout(addWorkRooms(withGym, random, 'gym', [3, 2]));
 }

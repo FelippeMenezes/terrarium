@@ -63,9 +63,9 @@ export const RAY_SECONDS = 10.4;
 /** Quanto se pensa diante do telão, sozinho. Com um parceiro, quem dita é ele: ver workRounds.ts. */
 export const COMPUTE_SECONDS: Duration = { least: 9, extra: 5 };
 
-// ---- Fábrica de armas e ateliê ----
+// ---- Fábrica de armas, ateliê e academia ----
 
-/** Segundos em cada um dos seis postos (regra do dono), nas duas salas. Com a sala cheia, é o mínimo: ver shiftRoutine.ts. */
+/** Segundos em cada posto (regra do dono), nas três salas: seis postos na fábrica e no ateliê, e dois aparelhos em cada módulo da academia. Com a sala cheia, é o mínimo: ver shiftRoutine.ts. */
 export const SHIFT_SECONDS = 5;
 
 // ---- Paradas rápidas, na sala de água ----

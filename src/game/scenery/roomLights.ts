@@ -96,6 +96,11 @@ const ROOM_LIGHTS: Partial<Record<Activity, (modules: Modules) => Lighting>> = {
     ambient: [0.31, 0.3, 0.31],
     lamps: withFill(modules, leds(modules, [1, 0.96, 0.88], 1), (x) => lamp([x, 150, 110], [1, 0.9, 0.76], 0.55, 185)),
   }),
+  // Branca e forte, como a de toda academia, com um pouco de luz quente embaixo
+  gym: (modules) => ({
+    ambient: [0.32, 0.33, 0.36],
+    lamps: withFill(modules, leds(modules, [0.94, 0.98, 1], 1.1), (x) => lamp([x, 130, 90], [1, 0.9, 0.78], 0.62, 200)),
+  }),
   // Penumbra, como em toda sala de radar: LEDs fracas e, no meio, o brilho verde da tela
   radar: (modules) => ({
     ambient: [0.23, 0.27, 0.28],

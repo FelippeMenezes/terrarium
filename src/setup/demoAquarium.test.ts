@@ -6,7 +6,7 @@ describe('aquário que está no ar', () => {
   const layout = createDemoAquarium();
   const roomsOf = (activity: Activity) => layout.rooms.filter((room) => room.activity === activity);
 
-  it.each(['bedroom', 'generate', 'water', 'cook', 'storage', 'clinic', 'lab'] as const)('%s: uma sala de cada tamanho, e nenhuma trancada', (activity) => {
+  it.each(['bedroom', 'generate', 'water', 'cook', 'storage', 'clinic', 'lab', 'gym'] as const)('%s: uma sala de cada tamanho, e nenhuma trancada', (activity) => {
     expect(roomsOf(activity).map(({ modules }) => modules).sort()).toEqual([1, 2, 3]);
     expect(roomsOf(activity).some(({ locked }) => locked)).toBe(false);
   });
@@ -18,15 +18,15 @@ describe('aquário que está no ar', () => {
     expect(layout.reachable({ x: layout.entrance!.left + 1, floor: layout.entrance!.floor }, { x: radar!.left, floor: radar!.floor })).toBe(true);
   });
 
-  it.each(['factory', 'atelier'] as const)('há uma sala %s, grande e aberta, e da entrada se chega a ela', (activity) => {
+  it.each([['factory', 3], ['atelier', 3]] as const)('há uma sala %s, de %i módulo(s) e aberta, e da entrada se chega a ela', (activity, modules) => {
     const [room, ...others] = roomsOf(activity);
     expect(others).toEqual([]);
-    expect([room!.modules, room!.locked]).toEqual([3, false]);
+    expect([room!.modules, room!.locked]).toEqual([modules, false]);
     expect(layout.reachable({ x: layout.entrance!.left + 1, floor: layout.entrance!.floor }, { x: room!.left, floor: room!.floor })).toBe(true);
   });
 
-  it('da entrada se chega aos três depósitos, aos três ambientes clínicos e aos três laboratórios', () => {
+  it('da entrada se chega aos três depósitos, aos três ambientes clínicos, aos três laboratórios e às três academias', () => {
     const entrance = { x: layout.entrance!.left + 1, floor: layout.entrance!.floor };
-    expect([...roomsOf('storage'), ...roomsOf('clinic'), ...roomsOf('lab')].every(({ left, floor }) => layout.reachable(entrance, { x: left, floor }))).toBe(true);
+    expect([...roomsOf('storage'), ...roomsOf('clinic'), ...roomsOf('lab'), ...roomsOf('gym')].every(({ left, floor }) => layout.reachable(entrance, { x: left, floor }))).toBe(true);
   });
 });

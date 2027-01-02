@@ -26,7 +26,7 @@ export const firstFreePost = (world: WorldState, room: Room, resident: Resident)
 
 /**
  * Quem sai da sala cheia para outro entrar: o que tem menos da habilidade daquele trabalho (WORK_ATTRIBUTE: Vigor na
- * energia, Observação na água, Agilidade na cozinha). No depósito, no ambiente clínico, no laboratório, na fábrica e no ateliê, que ainda não têm a sua, e no empate, o de menos pontos somando todos os VALORES. Se ainda houver empate, um deles, por
+ * energia, Observação na água, Agilidade na cozinha). No depósito, no ambiente clínico, no laboratório, na fábrica, no ateliê e na academia, que ainda não têm a sua, e no empate, o de menos pontos somando todos os VALORES. Se ainda houver empate, um deles, por
  * sorteio. Quem ainda está a caminho também conta, menos quem está chegando agora (`newcomer`).
  */
 export function whoLeaves(world: WorldState, room: Room, newcomer: Resident): Resident | undefined {

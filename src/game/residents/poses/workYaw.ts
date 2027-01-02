@@ -50,6 +50,9 @@ export const WORK_YAW = {
   wire: 2.6,
   design: 2.8,
   fit: -2.62,
+  // Na academia: de frente para o vidro, com a barra nas costas; e de lado, para o puxador, à direita
+  lift: 0,
+  pull: 1.25,
   // Um pouco virado, como a cadeira
   settle: Math.PI - STORAGE.chair.turn,
   write: Math.PI - STORAGE.chair.turn,
