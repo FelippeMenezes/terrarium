@@ -5,6 +5,7 @@
 import type { Layout, Room } from '../aquarium/layout.ts';
 import type { Resident } from '../types.ts';
 import { type Duration, WALL_MARGIN } from './settings.ts';
+import type { Tires } from './tires.ts';
 
 /** A tampa da sala de entrada: 0 = fechada, 1 = fora do lugar. O valor de antes serve ao desenho, para suavizar. */
 export interface Hatch { open: number; previousOpen: number }
@@ -14,6 +15,8 @@ export interface WorldState {
   readonly residents: Resident[];
   readonly layout: Layout;
   readonly hatch: Hatch;
+  /** De que lado está cada pneu da sala de circuito. */
+  readonly tires: Tires;
   /** Sorteio de 0 a 1, com semente. A ORDEM das chamadas faz parte do resultado: trocá-la muda a história do jogo. */
   readonly random: () => number;
 }

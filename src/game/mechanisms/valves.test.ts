@@ -39,7 +39,7 @@ describe('registros de água', () => {
 
   it('gira pelo lado direito: a mão desce, e o volante vai no sentido do relógio', () => {
     expect(WATER_POSTS.valve.x).toBeGreaterThan(0);
-    expect(workYaw({ spot: 'valve', state: 'doing', stool: null, romance: null, seated: 0, elapsed: 0 })).toBeLessThan(0);
+    expect(workYaw({ spot: 'valve', state: 'doing', stool: null, romance: null, seated: 0, targetX: 0, moduleAt: 0, elapsed: 0 })).toBeLessThan(0);
     expect(valveTurn(0, 300).angle).toBeLessThan(valveTurn(0, 0).angle);
   });
 

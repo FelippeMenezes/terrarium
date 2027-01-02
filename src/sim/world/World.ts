@@ -17,6 +17,7 @@ import { isInsideToilet } from './quickStops.ts';
 import { isInBunk } from './romanceRoutine.ts';
 import { RESTING_ROOMS } from './roomChoice.ts';
 import { ARRIVAL_SECONDS, MAX_RESIDENTS, STEP_SECONDS } from './settings.ts';
+import type { Tires } from './tires.ts';
 import { middleOf, type WorldState } from './WorldState.ts';
 
 /** O mundo do jogo. Não sabe que existe tela: por isso pode ser testado sozinho e, um dia, rodar em um servidor. */
@@ -25,6 +26,7 @@ export class World implements WorldState {
   readonly layout: Layout;
   readonly random: () => number;
   readonly hatch = { open: 0, previousOpen: 0 };
+  readonly tires: Tires = new Map();
   /** Segundos até a próxima chegada. */
   untilArrival = ARRIVAL_SECONDS;
   private nextId = 1;

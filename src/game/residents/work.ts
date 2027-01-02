@@ -1,11 +1,12 @@
 import { WATER_POSTS } from '../../sim/furniture/index.ts';
 import type { Resident } from '../../sim/types.ts';
 import { ROMANCE } from '../../sim/residents/romance.ts';
+import { throwWay } from '../mechanisms/circuitMachines.ts';
 import { toiletYaw } from '../mechanisms/toilets.ts';
 import { WORK_YAW } from './poses/index.ts';
 
 /**
- * Para onde se vira quem está em um lugar da sala de água, da cozinha, da mesa, do depósito, do ambiente clínico, do laboratório, da fábrica, do ateliê, da academia, do estande de tiro, da sala de cardio ou do quarto, ou no banheiro: positivo = direita.
+ * Para onde se vira quem está em um lugar da sala de água, da cozinha, da mesa, do depósito, do ambiente clínico, do laboratório, da fábrica, do ateliê, da academia, do estande de tiro, da sala de cardio, da de circuito ou do quarto, ou no banheiro: positivo = direita.
  * null: em nenhum deles.
  */
 export function workYaw({
@@ -15,7 +16,9 @@ export function workYaw({
   seated,
   elapsed,
   romance,
-}: Pick<Resident, 'spot' | 'state' | 'stool' | 'seated' | 'elapsed' | 'romance'>): number | null {
+  targetX,
+  moduleAt,
+}: Pick<Resident, 'spot' | 'state' | 'stool' | 'seated' | 'elapsed' | 'romance' | 'targetX' | 'moduleAt'>): number | null {
   // Também ao se sentar e ao se levantar, quando `spot` já pode ser o próximo lugar
   if (stool === 'desk' && seated > 0) return WORK_YAW.write;
   if (stool && seated > 0) return stool === 'stoolBack' ? WORK_YAW.eat : WORK_YAW.eatAway;
@@ -71,7 +74,10 @@ export function workYaw({
     case 'pull':
     case 'rifle':
     case 'bow':
+    case 'ropes':
       return WORK_YAW[spot];
+    case 'flip':
+      return throwWay({ spot, targetX, moduleAt }) * WORK_YAW.flip;
     case 'bike':
       return WORK_YAW.pedal;
     // Na esteira, como na roda de hamster: um pouco para o vidro, para o rosto aparecer

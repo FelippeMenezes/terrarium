@@ -240,8 +240,8 @@ export function modelClip(clip: Clip): ModelClip {
   return clip === 'runAway' || clip === 'runToward' ? 'run' : clip;
 }
 
-/** Quem está parado tem um ciclo de quase 10 segundos, e o coice de um tiro dura um instante: por isso, mais amostras. */
-const samplesIn = (clip: ModelClip) => (clip === 'ride' || clip === 'rifle' || clip === 'bow' ? 96 : 32);
+/** Quem está parado tem um ciclo de quase 10 segundos, e o coice de um tiro dura um instante, e o pneu é erguido aos trancos: por isso, mais amostras. */
+const samplesIn = (clip: ModelClip) => (clip === 'ride' || clip === 'rifle' || clip === 'bow' || clip === 'flip' ? 96 : 32);
 /** Nestas, quem vira o Red é o jogo: a pose sai de frente. */
 const FORWARD: ModelClip[] = [
   'walk',
@@ -290,6 +290,8 @@ const FORWARD: ModelClip[] = [
   'rifle',
   'bow',
   'pedal',
+  'ropes',
+  'flip',
 ];
 const tables = new Map<string, Float32Array[]>();
 

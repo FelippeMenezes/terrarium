@@ -28,7 +28,7 @@ export class AquariumScene extends Phaser.Scene {
   /** Só sem placa de vídeo. */
   private sprites: ResidentSprites | null = null;
   private readonly doors = new Doors(world.layout);
-  private readonly machinery = new Machinery(world.layout, world.hatch);
+  private readonly machinery = new Machinery(world.layout, world.hatch, world.tires);
   private readonly sounds = new Sounds();
   private map!: AquariumMap;
   private control!: CameraControl;

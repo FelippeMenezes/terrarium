@@ -1,5 +1,5 @@
 // Lugares que um Red pode reservar só para si, em qualquer ambiente. Aqui ficam só os tipos: quem diz onde cada lugar
-// está é o arquivo do ambiente (powerRoom.ts, waterRoom.ts, kitchen.ts, storage.ts, clinic.ts, lab.ts, factory.ts, atelier.ts, gym.ts e range.ts).
+// está é o arquivo do ambiente (powerRoom.ts, waterRoom.ts, kitchen.ts, storage.ts, clinic.ts, lab.ts, factory.ts, atelier.ts, gym.ts, range.ts, cardio.ts e circuit.ts).
 
 /** Que tipo de lugar é. O nome é também o que o desenho usa para saber a pose de quem está nele. */
 export type SpotKind =
@@ -26,7 +26,9 @@ export type SpotKind =
   // Estande de tiro: a raia do rifle e a do arco
   | 'rifle' | 'bow'
   // Sala de cardio: a esteira e a bicicleta ergométrica
-  | 'treadmill' | 'bike';
+  | 'treadmill' | 'bike'
+  // Sala de circuito: a corda e o pneu
+  | 'ropes' | 'flip';
 
 /** Um lugar que se reserva: roda, cadeira, buffet... */
 export interface Spot {

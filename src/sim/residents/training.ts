@@ -1,7 +1,8 @@
-// O treino: o que um Red ganha por se exercitar na academia (Vigor) e na sala de cardio (Estamina), e por atirar no alvo (Observação).
+// O treino: o que um Red ganha por se exercitar na academia (Vigor), na sala de cardio (Estamina) e na de circuito (Agilidade), e por atirar no alvo (Observação).
 //
 // REGRAS DO DONO, ainda por escrever: por enquanto, treinar não muda nada. Na academia, a rotina já chama `skillAfterSet` a cada série completa (5 segundos em um aparelho) e já conta as séries de
 // cada Red (`Resident.sets`). Na sala de cardio é igual, com `staminaAfterSet` e `Resident.cardioSets`, mas sem trocar de aparelho. No estande, ela chama `observationAfterRound` a cada rodada de três tiros e conta as rodadas (`Resident.rounds`).
+// Na sala de circuito é como na academia, com `agilityAfterSet` e `Resident.circuitSets`.
 // Falta só a conta de cada um.
 
 import type { Resident } from '../types.ts';
@@ -15,6 +16,9 @@ export const skillAfterSet = (points: number, _sets: number): number => points;
 
 /** O mesmo para a Estamina, depois de mais uma série na esteira ou na bicicleta. `sets`: só as da sala de cardio. */
 export const staminaAfterSet = (points: number, _sets: number): number => points;
+
+/** O mesmo para a Agilidade, depois de mais uma série na corda ou no pneu. `sets`: só as da sala de circuito. */
+export const agilityAfterSet = (points: number, _sets: number): number => points;
 
 /** O mesmo para a Observação, depois de mais uma rodada no estande de tiro. `rounds`: quantas ele já completou na vida, com esta. */
 export const observationAfterRound = (points: number, _rounds: number): number => points;
