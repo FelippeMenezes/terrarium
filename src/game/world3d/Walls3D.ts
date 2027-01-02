@@ -2,6 +2,7 @@ import type { Door, Layout, Room } from '../../sim/aquarium/layout.ts';
 import { isAllGlass } from '../../sim/furniture/index.ts';
 import type { Activity } from '../../sim/types.ts';
 import type { Doors } from '../mechanisms/Doors.ts';
+import { HALL_DOOR_LIGHT, isHall } from '../scenery/glassHall.ts';
 import { isUnlit } from '../scenery/roomLights.ts';
 import { FLOOR_HEIGHT, floorY, SHAFT_WIDTH, WALL_WIDTH } from '../scenery/rooms.ts';
 import type { Color } from '../webgl/color.ts';
@@ -120,6 +121,7 @@ export class Walls3D {
         if (!this.layout.elevatorAt(shaft, floor + 1)) mesh.draw(parts.board);
       }
       if (isUnlit(room)) gl.uniform3f(uniforms.uTint!, ...UNLIT);
+      else if (isHall(room)) gl.uniform3f(uniforms.uTint!, ...HALL_DOOR_LIGHT);
       mesh.draw(parts.door);
       mesh.draw(isAllGlass(room.activity) ? parts.frames.glass : parts.frames.board);
       mesh.draw(locked ? parts.lamps.locked : parts.lamps.free);

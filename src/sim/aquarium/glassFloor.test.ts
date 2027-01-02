@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createRandom } from '../random.ts';
 import { addGlassFloor } from './glassFloor.ts';
-import { Layout, type Room } from './layout.ts';
+import { Layout } from './layout.ts';
 import { addWorkRooms, randomPlan } from './randomPlan.ts';
 
-const shapeOf = ({ left, width, locked }: Room) => ({ left, width, locked });
 const onFloor = (layout: Layout, floor: number) => layout.rooms.filter((room) => room.floor === floor);
 
 describe('addGlassFloor', () => {
@@ -16,10 +15,9 @@ describe('addGlassFloor', () => {
     expect(onFloor(after, 1).map((room) => ({ ...room, floor: 0 }))).toEqual(onFloor(before, 0));
   });
 
-  it('o último andar fica com as mesmas salas, todas de vidro', () => {
-    expect(onFloor(after, 0).map(shapeOf)).toEqual(onFloor(before, 0).map(shapeOf));
+  it('o último andar fica todo de vidro, só com os elevadores no meio', () => {
     expect(onFloor(after, 0).every(({ activity }) => activity === 'glass')).toBe(true);
-    expect(new Set(onFloor(after, 0).map(({ modules }) => modules)).size).toBe(3);
+    expect(onFloor(after, 0)).toHaveLength(after.elevators.filter(({ floor }) => floor === 0).length + 1);
   });
 
   it('os outros andares não mudam', () => {

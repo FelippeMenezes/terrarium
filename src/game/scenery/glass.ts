@@ -1,6 +1,7 @@
 import type { Layout } from '../../sim/aquarium/layout.ts';
 import { BOARD_THICKNESS, FLOORS, WALL_WIDTH, WORLD_WIDTH } from '../../sim/aquarium/map.ts';
 import { isAllGlass } from '../../sim/furniture/index.ts';
+import { isHall, shaded } from './glassHall.ts';
 import { floorY, ROOM_INNER, SIDE_MARGIN } from './rooms.ts';
 
 // O vidro que separa os ambientes e as emendas dele: medidas e lugares, iguais nos dois modos de desenho.
@@ -37,8 +38,8 @@ export function glassWalls({ doors }: Layout): Joint[] {
 }
 
 type Point = [x: number, y: number];
-/** Um pedaço da beirada: dois cantos do lado da sala e dois do lado do vidro, em volta, com a cor de cada lado. */
-export interface RimPart { corners: [Point, Point, Point, Point]; from: string; to: string }
+/** Um pedaço da beirada: dois cantos do lado da sala e dois do lado do vidro, em volta, com a cor de cada lado. `hall`: de um vão trancado, e não da entrada. */
+export interface RimPart { corners: [Point, Point, Point, Point]; from: string; to: string; hall: boolean }
 
 /** Cores da beirada, da sala até o vidro. Continuam as que `clearGlass` (rooms.glsl) dá à frente da sala. */
 const RIM = { floor: ['#86acaa', '#8fb6b3'], ceiling: ['#5f8184', '#658a8c'], wall: ['#729c9a', '#7ba6a3'], corner: '#a3c8c4' } as const;
@@ -50,7 +51,9 @@ const THREAD = 0.9;
  * dela, e ali o piso, o teto e as paredes da própria sala continuam até o vidro.
  */
 export const glassRims = ({ rooms }: Layout): RimPart[] => rooms.filter(({ activity }) => isAllGlass(activity))
-  .flatMap(({ left, width, floor }): RimPart[] => {
+  .flatMap((room): RimPart[] => {
+    const { left, width, floor } = room;
+    const hall = isHall(room);
     const [from, to] = [left + WALL_WIDTH, left + width - WALL_WIDTH];
     const [top, bottom] = [floorY(floor) - ROOM_INNER.height, floorY(floor)];
     // Em volta, a partir do alto à esquerda
@@ -58,14 +61,15 @@ export const glassRims = ({ rooms }: Layout): RimPart[] => rooms.filter(({ activ
     const outer = inner.map(([x, y]): Point => [
       x + (x === from ? -BOARD_THICKNESS : BOARD_THICKNESS), y + (y === top ? -BOARD_THICKNESS : BOARD_THICKNESS),
     ]);
+    const tone = (color: string) => (hall ? shaded(color) : color);
     const sides = [RIM.ceiling, RIM.wall, RIM.floor, RIM.wall].map(([near, far], i): RimPart => {
       const next = (i + 1) % 4;
-      return { corners: [inner[i]!, inner[next]!, outer[next]!, outer[i]!], from: near, to: far };
+      return { corners: [inner[i]!, inner[next]!, outer[next]!, outer[i]!], from: tone(near), to: tone(far), hall };
     });
     const threads = inner.map(([x, y], i): RimPart => {
       const [farX, farY] = outer[i]!;
       return {
-        corners: [[x - THREAD, y], [x + THREAD, y], [farX + THREAD, farY], [farX - THREAD, farY]], from: RIM.corner, to: RIM.corner,
+        corners: [[x - THREAD, y], [x + THREAD, y], [farX + THREAD, farY], [farX - THREAD, farY]], from: tone(RIM.corner), to: tone(RIM.corner), hall,
       };
     });
     return [...sides, ...threads];

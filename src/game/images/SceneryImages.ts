@@ -6,6 +6,7 @@ import type { Machinery } from '../mechanisms/Machinery.ts';
 import type { Project } from '../residents/ResidentMotion.ts';
 import { pipeSide } from '../scenery/pipeBrand.ts';
 import { raisedGravel } from '../scenery/glass.ts';
+import { isHall } from '../scenery/glassHall.ts';
 import {
   BOARD_THICKNESS, DOOR_HEIGHT, FLOOR_HEIGHT, floorY, GLASS_THICKNESS, GRAVEL_HEIGHT, MAP_HEIGHT, MAP_WIDTH, ROOM_INNER,
   SHAFT_WIDTH, SIDE_MARGIN, STRIP_HALF, TOP_MARGIN,
@@ -199,7 +200,9 @@ export class SceneryImages {
         BOARD_THICKNESS,
       );
     if (!this.layout.elevatorAt(x, floor - 1)) addEnd('shaft-cap', floor);
-    if (!this.layout.elevatorAt(x, floor + 1)) addEnd('shaft-board', floor + 1);
+    // Em cima de um vão de vidro, a beirada dele faz as vezes da tábua (glassPhotos.ts)
+    const below = this.layout.roomAt(x, floor + 1);
+    if (!this.layout.elevatorAt(x, floor + 1) && !(below && isHall(below))) addEnd('shaft-board', floor + 1);
   }
 
   /** Os vãos escuros das portas que abrem. */
@@ -209,9 +212,9 @@ export class SceneryImages {
       const image = this.scene.add
         .image(0, floorY(floor) - GAP.bottom, side ? 'gap-right' : 'gap-left')
         .setOrigin(side ? 1 : 0, 1)
-        .setX(room.left + room.width / 2 + (side ? 1 : -1) * gapNear(room.modules))
+        .setX(room.left + room.width / 2 + (side ? 1 : -1) * gapNear(room))
         .setDepth(LAYER.gap)
-        .setDisplaySize(gapWidth(room.modules), GAP.height)
+        .setDisplaySize(gapWidth(room), GAP.height)
         .setVisible(false);
       this.gaps.push({ image, door });
     });

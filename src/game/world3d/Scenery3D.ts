@@ -1,4 +1,5 @@
 import type { Layout, Room } from '../../sim/aquarium/layout.ts';
+import { MODULE_WIDTH } from '../../sim/aquarium/map.ts';
 import { KITCHEN, KITCHEN_POSTS, RANGE_TASKS } from '../../sim/furniture/index.ts';
 import { moodOf } from '../../sim/residents/mood.ts';
 import type { AtelierUnit } from '../mechanisms/atelierMachines.ts';
@@ -140,7 +141,7 @@ export class Scenery3D {
     for (const room of this.layout.rooms) {
       if (!isVisible(room, view)) continue;
       visible.add(room);
-      modules += room.modules;
+      modules += room.width / MODULE_WIDTH;
     }
     const far = screenWidth / view.width < FAR_ZOOM;
     if (still && modules > MANY_MODULES) {

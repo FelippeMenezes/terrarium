@@ -51,7 +51,6 @@ export const FREE_DEPTH: Partial<Record<Activity, number>> = {
   bedroom: 118,
   idle: 200,
   generate: 100,
-  glass: 200,
   entrance: 200,
   water: 100,
   cook: 84,

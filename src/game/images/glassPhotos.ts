@@ -101,7 +101,8 @@ function addRims(scene: Phaser.Scene, layout: Layout): GlassPiece[] {
     const key = `glass-rim-${part.corners.map(([x, y]) => `${Math.round(x - left)}.${Math.round(y - top)}`).join('-')}`;
     if (!painted.has(key)) paint(scene, key, width, height, (context) => paintRim(context, part, left, top));
     painted.add(key);
-    return { key, left, top, width, height, depth: 0.65 };
+    // Na frente da ponta de um elevador (22,5): ali não há Red nenhum. Na entrada, atrás deles
+    return { key, left, top, width, height, depth: part.hall ? 22.6 : 0.65 };
   });
 }
 

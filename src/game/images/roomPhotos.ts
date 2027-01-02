@@ -7,8 +7,10 @@ import { TOILET_DOOR } from '../mechanisms/toiletDoor.ts';
 import { brandsOf, CLOSET_SHEET } from '../scenery/closetBrand.ts';
 import { closetsIn } from '../scenery/closets.ts';
 import { isUnlit } from '../scenery/roomLights.ts';
+import { isHall } from '../scenery/glassHall.ts';
 import { ROOM_INNER, VIEW_RESOLUTION, WALL_WIDTH } from '../scenery/rooms.ts';
 import { paintCloset } from './closetPhotos.ts';
+import { addHallPhoto, HALL_SOURCE, hallName } from './hallPhotos.ts';
 import { addPhoto, canvasOf } from './photo.ts';
 
 // As fotos das salas, tiradas por `npm run bake:rooms`. Há uma para cada ambiente e tamanho, e o que muda de uma sala para
@@ -16,9 +18,9 @@ import { addPhoto, canvasOf } from './photo.ts';
 
 /** A foto como veio da ferramenta. Nela, os armários não têm portas. */
 const flatName = ({ activity, modules }: Pick<Room, 'activity' | 'modules'>) => `${activity}-${modules}-flat`;
-/** A mesma foto, já com as portas dos armários. */
+/** A mesma foto, já com as portas dos armários. A de um vão de vidro é pintada ao abrir o jogo. */
 export const finishedName = (room: Room) =>
-  hasCloset(room.activity) ? `${flatName(room)}-${brandsOf(room).flat().join('-')}` : flatName(room);
+  isHall(room) ? hallName(room) : hasCloset(room.activity) ? `${flatName(room)}-${brandsOf(room).flat().join('-')}` : flatName(room);
 /** A foto que vai para a tela: apagada, se for o caso. */
 export const photoName = (room: Room) => (isUnlit(room) ? `${finishedName(room)}-unlit` : finishedName(room));
 /** Quanto da luz sobra em uma sala trancada. No 3D, varia com a profundidade (RoomMeshes). */
@@ -26,8 +28,9 @@ const UNLIT = '#3f4458';
 
 /** Baixa e prepara todas as fotos do cenário. */
 export async function loadRoomPhotos(scene: Phaser.Scene, layout: Layout): Promise<void> {
-  const names = new Set(['gravel', 'shaft-back', 'shaft-front', CLOSET_SHEET, TOILET_DOOR.name, STORAGE_PRINTS.name, ...layout.rooms.map(flatName)]);
+  const names = new Set(['gravel', 'shaft-back', 'shaft-front', CLOSET_SHEET, TOILET_DOOR.name, STORAGE_PRINTS.name, HALL_SOURCE, ...layout.rooms.filter((room) => !isHall(room)).map(flatName)]);
   await Promise.all([...names].map((name) => loadPhoto(scene, name)));
+  for (const room of layout.rooms) if (isHall(room)) addHallPhoto(scene, room);
   addClosets(scene, layout);
   addUnlit(scene, layout);
 }

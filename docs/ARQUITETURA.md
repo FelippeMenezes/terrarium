@@ -36,7 +36,7 @@ Os dois mostram a mesma coisa, porque o que decide movimento e pose fica fora de
 
 ### `src/sim`: as regras
 
-- `aquarium/`: o prédio. `map.ts` tem as medidas; `layout.ts` lê a planta e calcula salas, portas e caminhos; `randomPlan.ts` sorteia uma planta; `glassFloor.ts` faz o andar de vidro; `entrance.ts` põe a sala por onde os Reds chegam; `readPlan.ts` lê plantas escritas como texto, para os testes
+- `aquarium/`: o prédio. `map.ts` tem as medidas; `layout.ts` lê a planta e calcula salas, portas e caminhos; `randomPlan.ts` sorteia uma planta; `glassFloor.ts` faz o andar de vidro; `openSpace.ts` troca por vãos de vidro as salas trancadas que sobram e os elevadores que não fazem falta; `entrance.ts` põe a sala por onde os Reds chegam; `readPlan.ts` lê plantas escritas como texto, para os testes
 - `furniture/`: o tamanho e o lugar de cada móvel, um arquivo por ambiente, em centímetros de verdade. O do depósito é `storage.ts`, e o do ambiente clínico, `clinic.ts`, e o do laboratório, `lab.ts`: quem trabalha nos três segue `world/workRounds.ts`. O da sala de localização é `radarRoom.ts`: nela ninguém trabalha. O da fábrica de armas é `factory.ts`: quem trabalha nela segue `world/shiftRoutine.ts`, a troca de postos em grupo. O do ateliê, com a mesma rotina, é `atelier.ts`, e o da academia, `gym.ts`, em que cada módulo tem a sua dupla. O do estande de tiro é `range.ts`: cada um fica na sua raia, pela regra dos postos, e `world/rangeRoutine.ts` só conta as rodadas. O da sala de cardio é `cardio.ts`, com a mesma regra dos postos, e `world/cardioRoutine.ts` só conta as séries. O da sala de circuito é `circuit.ts`, com o rodízio da academia, e `world/tires.ts` guarda de que lado o pneu está. `modules.ts` diz em que tamanhos cada ambiente existe (`sizesOf`) e qual só pode aparecer uma vez (`isUnique`), e o `Layout` recusa a planta que não obedecer. `ownPaths.ts` junta os lugares a que só se chega contornando um móvel
 - `residents/`: o que um Red pode ser, vestir e comer, as habilidades dele (`attributes.ts`), o jeito dele (`mood.ts`), as armas (`weapons.ts`: as medidas e o lugar de cada mão) e os relógios do banheiro e do casal no quarto (`romance.ts`)
 - `world/`: a vida deles. `World.ts` é a porta de entrada; `settings.ts` tem os números que ditam o ritmo; os outros arquivos cuidam de um assunto cada (caminhada, chegada pela tampa da entrada, passatempos de quem está à toa, cozinha, postos de trabalho, troca de postos da fábrica, do ateliê, da academia e da sala de circuito, rodadas de tiro, séries da sala de cardio, casal no quarto...)
@@ -95,6 +95,7 @@ O jogo é pensado para computadores antigos. Estas são as regras que o mantêm 
 - **Quadro (*frame*):** uma imagem da tela. **FPS** é quantas aparecem por segundo.
 - **Módulo:** o tamanho da menor sala. As salas têm 1, 2 ou 3.
 - **Casa (*cell*):** a menor divisão de um andar. Um elevador ocupa 1, e um módulo, 3.
+- **Vão (*hall*):** um espaço só de vidro, de qualquer largura, sempre trancado. Não tem foto nem malha prontas: é desenhado por código (`game/scenery/glassHall.ts`).
 - **Lugar (*spot*):** o que só um Red usa por vez, como uma cadeira ou uma roda.
 - **Planta (*plan*):** a lista de peças do aquário. O **`Layout`** é a planta já entendida, com portas e caminhos.
 - **Semente (*seed*):** o número de que todo sorteio sai. A mesma semente dá sempre a mesma história.
