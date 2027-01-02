@@ -3642,23 +3642,41 @@ vec3 corkSheet(vec2 u, float worn, out float gloss) {
   float path = smoothstep(42., 16., abs(u.y - 44.) + (fbm(u * vec2(.018, .05) + 21.) - .5) * 34.) * worn;
   return mix(c, vec3(.3, .22, .15) * (.7 + .5 * noise(u * vec2(.06, .6))), path * .5);
 }
-/** Paredes da sala de cardio: esteiras de mesa, de ripas de bambu de 6 mm em pé, costuradas com linha de algodão. Só pintadas. */
+/** Onde começa o colmo `i`: cada um tem uma grossura, de uns 4 a 6 cm. */
+float caneEdge(float i) { return (i * 5. + (hash(vec2(i, 3.)) - .5) * 1.1) * uCm; }
+/**
+ * Paredes da sala de cardio: colmos de bambu em pé, encostados, no tamanho real (pedido do dono): uns 5 cm de grossura, meio Red, e um nó a cada 25 a
+ * 30 cm. Como a sala tem 22 cm de altura, cada um mostra um nó ou nenhum. Só pintados.
+ */
 vec3 bamboo(vec2 u, out float gloss) {
-  gloss = .22;
-  float slat = .6 * uCm, mat_ = 45. * uCm;
-  float i = floor(u.x / slat), f = fract(u.x / slat), seed = hash(vec2(i, 5.));
-  vec3 c = mix(vec3(.6, .47, .26), vec3(.8, .69, .46), seed) * (.88 + .2 * noise(vec2(u.x * 1.3, u.y * .05 + seed * 90.)));
-  // Ripa roliça: clara no meio, escura na emenda
-  c *= mix(.42, 1.05, smoothstep(0., .3, min(f, 1. - f)));
-  // O nó do bambu, em uma altura diferente em cada ripa
-  float knot = abs(mod(u.y + seed * 140., 118.) - 59.);
-  c *= mix(.66, 1., smoothstep(.5, 1.8, knot));
-  // A linha passa por cima de uma ripa e por baixo da outra
-  float row = abs(mod(u.y + 8., 4.6 * uCm) - 2.3 * uCm);
-  if (row < 1.1 && mod(i, 2.) < .5) { gloss = .04; c = vec3(.78, .76, .7) * (.75 + .3 * smoothstep(0., .4, min(f, 1. - f))); }
-  // A beirada de pano, entre uma esteira e outra
-  float edge_ = abs(mod(u.x + mat_ * .5, mat_) - mat_ * .5);
-  if (edge_ < 3.) { gloss = .04; c = vec3(.03, .2, .25) * (.8 + .3 * hash(floor(u * 1.2))); }
+  float i = floor(u.x / (5. * uCm));
+  i += u.x < caneEdge(i) ? -1. : u.x >= caneEdge(i + 1.) ? 1. : 0.;
+  float from = caneEdge(i), wide = caneEdge(i + 1.) - from;
+  float seed = hash(vec2(i, 11.)), other = hash(vec2(i, 29.));
+  /** -1 e 1 nas beiradas do colmo, 0 no meio. */
+  float f = (u.x - from) / wide * 2. - 1.;
+  gloss = .3;
+
+  // Bambu seco, do palha ao mel, com um ou outro ainda esverdeado
+  vec3 c = mix(vec3(.6, .42, .15), vec3(.46, .27, .08), seed);
+  c = mix(c, vec3(.36, .38, .12), .6 * smoothstep(.72, .95, other));
+  // As fibras, compridas e em pé, e as manchas de quem secou ao sol
+  c *= .86 + .16 * noise(vec2(u.x * .55 + seed * 70., u.y * .014)) + .1 * noise(vec2(u.x * 1.6 + seed * 40., u.y * .03));
+  c *= .84 + .3 * fbm(u * vec2(.05, .016) + seed * 50.);
+  c = mix(c, vec3(.27, .15, .05), .4 * smoothstep(.62, .82, fbm(u * vec2(.11, .05) + seed * 31.)));
+
+  // O nó: um anel saliente, com um sulco escuro embaixo e a cera clara em volta. Curva um pouco, porque o colmo é roliço
+  float apart = (25. + 5. * other) * uCm;
+  float y = mod(u.y + seed * apart + f * f * 2.5, apart) - apart * .5;
+  c = mix(c, vec3(.68, .57, .34), .5 * smoothstep(13., 3., abs(y + 7.)));
+  c *= 1. + .22 * smoothstep(3.4, 0., abs(y - 2.6));
+  c *= 1. - .62 * smoothstep(1.9, .5, abs(y + .9));
+  c *= 1. - .3 * smoothstep(1.5, .4, abs(y - 6.2));
+
+  // Roliço: o brilho à esquerda do meio, e a sombra funda onde um encosta no outro
+  float round_ = sqrt(max(0., 1. - f * f));
+  c *= mix(.1, 1., round_ * round_) * (1. - .2 * smoothstep(-.3, 1., f));
+  c += vec3(.13, .11, .06) * smoothstep(.3, 0., abs(f + .3));
   return c;
 }
 /** Piso e teto da sala de cardio: um tapete de ioga azul-petróleo, com a textura em zigue-zague que não deixa escorregar. `worn`: como em rubber. */

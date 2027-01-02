@@ -155,7 +155,7 @@ Um Red tem 10 cm de altura, e tudo no jogo é proporcional a ele. A régua é `C
 - **Esteira da sala de cardio:** uma tira de câmara de ar de bicicleta em volta de dois protetores labiais de 7 cm, entre dois palitos de picolé; o painel é um pedômetro apoiado em lápis
 - **Bicicleta ergométrica:** lápis de cor, um hand spinner de 4,6 cm como roda, um botão de camisa como coroa, clipes de papel como pedivela e guidão, um elástico como correia e uma palheta de violão como selim
 - **Sala de cardio, em volta:** um barbante com tampas de caneta como corda de pular, uma moeda como medalha, um paninho de limpar óculos como toalha, uma bolinha de pingue-pongue como bola de pilates e uma atadura enrolada como colchonete
-- **Sala de cardio, piso e paredes:** o piso e o teto são um tapete de ioga; as paredes, esteiras de bambu de mesa
+- **Sala de cardio, piso e paredes:** o piso e o teto são um tapete de ioga; as paredes, colmos de bambu de verdade, de uns 5 cm de grossura, meio Red
 - **Corda da sala de circuito:** um cadarço de bota de 4,5 mm, preso ao chão por um pitão, com as ponteiras como pegadores
 - **Pneu da sala de circuito:** o de um carrinho de controle remoto, de 6,2 cm, com 2,4 cm de largura; há outro de reserva, apoiado na parede
 - **Sala de circuito, em volta:** um cubo mágico de chaveiro como caixa de saltos, dois cadarços iguais ao do exercício, pendurados em alfinetes de cabeça branca, como cordas de escalar, um papel adesivo com o treino do dia e um cronômetro de cozinha
